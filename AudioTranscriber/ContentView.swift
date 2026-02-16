@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
@@ -6,56 +7,107 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var dragOffset: CGFloat = 0
     @State private var cancelled = false
+    @State private var pulseScale: CGFloat = 1.0
+    @State private var pulseOpacity: Double = 0.6
+    @State private var hasTriggeredCancelHaptic = false
+    @State private var showKeyboardInput = false
+    @State private var keyboardText = ""
+    @FocusState private var isKeyboardFocused: Bool
 
     private let cancelThreshold: CGFloat = -80
 
     var body: some View {
         VStack(spacing: 12) {
-            // Transcribe section — compact at top
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Transcribe")
+            // Transcribe section
+            VStack(alignment: .leading, spacing: 6) {
+                Label(showKeyboardInput ? "Type to translate" : "Transcribe",
+                      systemImage: showKeyboardInput ? "keyboard" : "waveform")
                     .font(.caption)
+                    .fontWeight(.medium)
                     .foregroundColor(.secondary)
-                    .padding(.horizontal)
+                    .padding(.horizontal, 4)
 
-                ScrollView {
-                    Text(speechRecognizer.transcribedText.isEmpty
-                         ? "Hold the button and start speaking..."
-                         : speechRecognizer.transcribedText)
+                if showKeyboardInput {
+                    TextField("Type to translate...", text: $keyboardText)
                         .font(.subheadline)
-                        .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(12)
+                        .focused($isKeyboardFocused)
+                        .submitLabel(.done)
+                        .onSubmit {
+                            isKeyboardFocused = false
+                            showKeyboardInput = false
+                            let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
+                            guard !trimmed.isEmpty else { return }
+                            speechRecognizer.transcribedText = keyboardText
+                            Task {
+                                await deepSeek.translate(text: keyboardText)
+                            }
+                        }
+                        .onChange(of: isKeyboardFocused) { focused in
+                            if focused && !speechRecognizer.transcribedText.isEmpty {
+                                keyboardText = ""
+                                speechRecognizer.transcribedText = ""
+                                deepSeek.translatedText = ""
+                            }
+                        }
+                } else {
+                    ScrollView {
+                        Text(speechRecognizer.transcribedText.isEmpty
+                             ? "Hold the button and start speaking..."
+                             : speechRecognizer.transcribedText)
+                            .font(.subheadline)
+                            .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary.opacity(0.6) : .primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal)
+                            .padding(.vertical, 8)
+                    }
+                    .frame(maxHeight: 80)
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(12)
                 }
-                .frame(maxHeight: 80)
-                .background(Color(.systemGray6))
-                .cornerRadius(12)
             }
 
-            // Translate section — takes most space
-            VStack(alignment: .leading, spacing: 4) {
+            // Translate section
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Translate")
+                    Label("Translate", systemImage: "textformat")
                         .font(.caption)
+                        .fontWeight(.medium)
                         .foregroundColor(.secondary)
 
                     if deepSeek.isTranslating {
                         ProgressView()
                             .scaleEffect(0.7)
                     }
+
+                    Spacer()
+
+                    // Copy button
+                    if !deepSeek.translatedText.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = deepSeek.translatedText
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 4)
 
                 ScrollView {
                     Text(translateDisplayText)
                         .font(.body)
-                        .foregroundColor(deepSeek.translatedText.isEmpty ? .secondary : .primary)
+                        .foregroundColor(deepSeek.translatedText.isEmpty ? .secondary.opacity(0.6) : .primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
                 }
                 .frame(maxHeight: .infinity)
-                .background(Color(.systemGray6))
+                .background(.ultraThinMaterial)
                 .cornerRadius(16)
             }
             .frame(maxHeight: .infinity)
@@ -67,25 +119,29 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
             }
 
+            // Bottom bar
             HStack {
                 Button {
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 24))
+                        .font(.system(size: 22))
                         .foregroundColor(.secondary)
                         .frame(width: 48, height: 48)
                 }
 
                 Spacer()
 
+                // Mic button
                 ZStack {
-                    // Cancel X that appears above when swiping up
+                    // Cancel indicator
                     if speechRecognizer.isRecording {
                         VStack(spacing: 4) {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: isCancelling ? 40 : 28))
                                 .foregroundColor(isCancelling ? .red : .secondary)
+                                .scaleEffect(isCancelling ? 1.1 : 1.0)
+                                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isCancelling)
                             Text("Cancel")
                                 .font(.caption2)
                                 .foregroundColor(isCancelling ? .red : .secondary)
@@ -95,16 +151,47 @@ struct ContentView: View {
                         .animation(.easeOut(duration: 0.15), value: dragOffset)
                     }
 
-                    // Mic button
+                    // Pulse ring
+                    if speechRecognizer.isRecording && !isCancelling {
+                        Circle()
+                            .stroke(Color.red.opacity(pulseOpacity), lineWidth: 3)
+                            .frame(width: 80, height: 80)
+                            .scaleEffect(pulseScale)
+                            .onAppear {
+                                withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
+                                    pulseScale = 1.4
+                                    pulseOpacity = 0.0
+                                }
+                            }
+                            .onDisappear {
+                                pulseScale = 1.0
+                                pulseOpacity = 0.6
+                            }
+                    }
+
+                    // Button circle
                     Circle()
-                        .fill(isCancelling ? Color.gray : (speechRecognizer.isRecording ? Color.red : Color.blue))
+                        .fill(micButtonFill)
                         .frame(width: 80, height: 80)
                         .scaleEffect(speechRecognizer.isRecording ? 1.15 : 1.0)
-                        .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: speechRecognizer.isRecording)
 
-                    Image(systemName: isCancelling ? "xmark" : "mic.fill")
-                        .font(.system(size: 32))
-                        .foregroundColor(.white)
+                    // Progressive red background tint approaching cancel
+                    if speechRecognizer.isRecording && dragOffset < -20 {
+                        Circle()
+                            .fill(Color.red.opacity(cancelProgress * 0.3))
+                            .frame(width: 80, height: 80)
+                            .scaleEffect(speechRecognizer.isRecording ? 1.15 : 1.0)
+                    }
+
+                    // Icon / waveform bars
+                    if speechRecognizer.isRecording && !isCancelling {
+                        WaveformBars()
+                    } else {
+                        Image(systemName: isCancelling ? "xmark" : "mic.fill")
+                            .font(.system(size: 32))
+                            .foregroundColor(.white)
+                    }
                 }
                 .offset(y: speechRecognizer.isRecording ? max(dragOffset * 0.3, -30) : 0)
                 .gesture(
@@ -112,11 +199,22 @@ struct ContentView: View {
                         .onChanged { value in
                             if !speechRecognizer.isRecording {
                                 cancelled = false
+                                hasTriggeredCancelHaptic = false
+                                // Haptic on record start
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 Task {
                                     await speechRecognizer.startRecording()
                                 }
                             }
                             dragOffset = value.translation.height
+
+                            // Haptic at cancel threshold crossing
+                            if isCancelling && !hasTriggeredCancelHaptic {
+                                hasTriggeredCancelHaptic = true
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } else if !isCancelling {
+                                hasTriggeredCancelHaptic = false
+                            }
                         }
                         .onEnded { _ in
                             if speechRecognizer.isRecording {
@@ -124,8 +222,10 @@ struct ContentView: View {
                                     cancelled = true
                                     speechRecognizer.cancelRecording()
                                     speechRecognizer.transcribedText = ""
+                                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
                                 } else {
                                     speechRecognizer.stopRecording()
+                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                                 }
                             }
                             dragOffset = 0
@@ -134,8 +234,22 @@ struct ContentView: View {
 
                 Spacer()
 
-                Color.clear
-                    .frame(width: 48, height: 48)
+                Button {
+                    showKeyboardInput.toggle()
+                    if showKeyboardInput {
+                        keyboardText = ""
+                        speechRecognizer.transcribedText = ""
+                        deepSeek.translatedText = ""
+                        isKeyboardFocused = true
+                    } else {
+                        isKeyboardFocused = false
+                    }
+                } label: {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 20))
+                        .foregroundColor(showKeyboardInput ? .indigo : .secondary)
+                        .frame(width: 48, height: 48)
+                }
             }
             .padding(.bottom, 24)
         }
@@ -165,6 +279,27 @@ struct ContentView: View {
         dragOffset < cancelThreshold
     }
 
+    private var cancelProgress: Double {
+        guard dragOffset < -20 else { return 0 }
+        return min(Double(abs(dragOffset + 20)) / Double(abs(cancelThreshold + 20)), 1.0)
+    }
+
+    private var micButtonFill: some ShapeStyle {
+        if isCancelling {
+            return AnyShapeStyle(Color.gray)
+        } else if speechRecognizer.isRecording {
+            return AnyShapeStyle(Color.red)
+        } else {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [.indigo, .blue],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+    }
+
     private var translateDisplayText: String {
         if deepSeek.isTranslating {
             return "Translating..."
@@ -176,6 +311,47 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Waveform Bars
+
+struct WaveformBars: View {
+    @State private var animating = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.white)
+                    .frame(width: 4, height: animating ? barHeight(for: index) : 8)
+                    .animation(
+                        .easeInOut(duration: barDuration(for: index))
+                            .repeatForever(autoreverses: true),
+                        value: animating
+                    )
+            }
+        }
+        .onAppear { animating = true }
+    }
+
+    private func barHeight(for index: Int) -> CGFloat {
+        switch index {
+        case 0: return 20
+        case 1: return 28
+        case 2: return 16
+        default: return 20
+        }
+    }
+
+    private func barDuration(for index: Int) -> Double {
+        switch index {
+        case 0: return 0.5
+        case 1: return 0.4
+        case 2: return 0.6
+        default: return 0.5
+        }
+    }
+}
+
 #Preview {
     ContentView()
+        .preferredColorScheme(.dark)
 }
