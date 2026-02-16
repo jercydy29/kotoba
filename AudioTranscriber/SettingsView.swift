@@ -53,6 +53,7 @@ struct SettingsView: View {
                             systemPrompt = Self.defaultPrompt
                         }
                         .font(.caption)
+                        .foregroundColor(.indigo)
                     }
                 } footer: {
                     Text("Instructions for how DeepSeek processes your transcription.")
@@ -65,6 +66,7 @@ struct SettingsView: View {
                     Button("Done") {
                         dismiss()
                     }
+                    .foregroundColor(.indigo)
                 }
             }
             .onAppear {
@@ -78,4 +80,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
+        .preferredColorScheme(.dark)
 }
