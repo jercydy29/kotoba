@@ -4,6 +4,10 @@ struct ContentView: View {
     @StateObject private var speechRecognizer = SpeechRecognizer()
     @StateObject private var deepSeek = DeepSeekService()
     @State private var showSettings = false
+    @State private var dragOffset: CGFloat = 0
+    @State private var cancelled = false
+
+    private let cancelThreshold: CGFloat = -80
 
     var body: some View {
         VStack(spacing: 12) {
@@ -76,29 +80,53 @@ struct ContentView: View {
                 Spacer()
 
                 ZStack {
+                    // Cancel X that appears above when swiping up
+                    if speechRecognizer.isRecording {
+                        VStack(spacing: 4) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: isCancelling ? 40 : 28))
+                                .foregroundColor(isCancelling ? .red : .secondary)
+                            Text("Cancel")
+                                .font(.caption2)
+                                .foregroundColor(isCancelling ? .red : .secondary)
+                        }
+                        .offset(y: -80)
+                        .opacity(dragOffset < -20 ? 1 : 0)
+                        .animation(.easeOut(duration: 0.15), value: dragOffset)
+                    }
+
+                    // Mic button
                     Circle()
-                        .fill(speechRecognizer.isRecording ? Color.red : Color.blue)
+                        .fill(isCancelling ? Color.gray : (speechRecognizer.isRecording ? Color.red : Color.blue))
                         .frame(width: 80, height: 80)
                         .scaleEffect(speechRecognizer.isRecording ? 1.15 : 1.0)
                         .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
-                    Image(systemName: speechRecognizer.isRecording ? "mic.fill" : "mic.fill")
+                    Image(systemName: isCancelling ? "xmark" : "mic.fill")
                         .font(.system(size: 32))
                         .foregroundColor(.white)
                 }
+                .offset(y: speechRecognizer.isRecording ? max(dragOffset * 0.3, -30) : 0)
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
+                        .onChanged { value in
                             if !speechRecognizer.isRecording {
+                                cancelled = false
                                 Task {
                                     await speechRecognizer.startRecording()
                                 }
                             }
+                            dragOffset = value.translation.height
                         }
                         .onEnded { _ in
                             if speechRecognizer.isRecording {
+                                if isCancelling {
+                                    cancelled = true
+                                    speechRecognizer.transcribedText = ""
+                                }
                                 speechRecognizer.stopRecording()
                             }
+                            dragOffset = 0
                         }
                 )
 
@@ -114,12 +142,16 @@ struct ContentView: View {
             SettingsView()
         }
         .onChange(of: speechRecognizer.isRecording) { newValue in
-            if !newValue && !speechRecognizer.transcribedText.isEmpty {
+            if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 Task {
                     await deepSeek.translate(text: speechRecognizer.transcribedText)
                 }
             }
         }
+    }
+
+    private var isCancelling: Bool {
+        dragOffset < cancelThreshold
     }
 
     private var translateDisplayText: String {
