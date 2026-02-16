@@ -20,7 +20,9 @@ struct SettingsView: View {
     - Keep responses concise. No explanations or commentary unless the meaning is ambiguous.
     """
 
+    @AppStorage("provider") private var provider = "deepseek"
     @AppStorage("apiKey") private var apiKey = ""
+    @AppStorage("geminiApiKey") private var geminiApiKey = ""
     @AppStorage("modelName") private var modelName = "deepseek-chat"
     @AppStorage("systemPrompt") private var systemPrompt = ""
     @Environment(\.dismiss) private var dismiss
@@ -29,17 +31,51 @@ struct SettingsView: View {
         NavigationView {
             Form {
                 Section {
-                    SecureField("API Key", text: $apiKey)
-                        .textContentType(.password)
-                        .autocorrectionDisabled()
-                    Picker("Model", selection: $modelName) {
-                        Text("deepseek-chat").tag("deepseek-chat")
-                        Text("deepseek-reasoner").tag("deepseek-reasoner")
+                    Picker("Provider", selection: $provider) {
+                        Text("DeepSeek").tag("deepseek")
+                        Text("Gemini").tag("gemini")
+                    }
+                    .onChange(of: provider) { newValue in
+                        if newValue == "deepseek" && !["deepseek-chat", "deepseek-reasoner"].contains(modelName) {
+                            modelName = "deepseek-chat"
+                        } else if newValue == "gemini" && !modelName.hasPrefix("gemini") {
+                            modelName = "gemini-2.5-flash"
+                        }
                     }
                 } header: {
                     Text("Provider")
-                } footer: {
-                    Text("Chat is fast general-purpose. Reasoner enables chain-of-thought thinking.")
+                }
+
+                if provider == "deepseek" {
+                    Section {
+                        SecureField("DeepSeek API Key", text: $apiKey)
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                        Picker("Model", selection: $modelName) {
+                            Text("deepseek-chat").tag("deepseek-chat")
+                            Text("deepseek-reasoner").tag("deepseek-reasoner")
+                        }
+                    } header: {
+                        Text("DeepSeek")
+                    } footer: {
+                        Text("Chat is fast general-purpose. Reasoner enables chain-of-thought thinking.")
+                    }
+                } else {
+                    Section {
+                        SecureField("Gemini API Key", text: $geminiApiKey)
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                        Picker("Model", selection: $modelName) {
+                            Text("gemini-3-flash-preview").tag("gemini-3-flash-preview")
+                            Text("gemini-3-pro-preview").tag("gemini-3-pro-preview")
+                            Text("gemini-2.5-flash").tag("gemini-2.5-flash")
+                            Text("gemini-2.5-pro").tag("gemini-2.5-pro")
+                        }
+                    } header: {
+                        Text("Gemini")
+                    } footer: {
+                        Text("3 Flash/Pro are latest preview. 2.5 Flash/Pro are stable.")
+                    }
                 }
 
                 Section {
@@ -56,7 +92,7 @@ struct SettingsView: View {
                         .foregroundColor(.indigo)
                     }
                 } footer: {
-                    Text("Instructions for how DeepSeek processes your transcription.")
+                    Text("Instructions for how the provider processes your transcription.")
                 }
             }
             .navigationTitle("Settings")

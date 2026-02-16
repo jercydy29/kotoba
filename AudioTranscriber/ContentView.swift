@@ -18,6 +18,8 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            Spacer()
+
             // Transcribe section
             VStack(alignment: .leading, spacing: 6) {
                 Label(showKeyboardInput ? "Type to translate" : "Transcribe",
@@ -54,23 +56,17 @@ struct ContentView: View {
                             }
                         }
                 } else {
-                    ScrollView {
-                        Text(speechRecognizer.transcribedText.isEmpty
-                             ? "Hold the button and start speaking..."
-                             : speechRecognizer.transcribedText)
-                            .font(.custom("FiraCode-Regular", size: 14))
-                            .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary.opacity(0.6) : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal)
-                            .padding(.vertical, 8)
-                    }
-                    .frame(maxHeight: 80)
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(12)
+                    Text(speechRecognizer.transcribedText.isEmpty
+                         ? "Hold the button and start speaking..."
+                         : speechRecognizer.transcribedText)
+                        .font(.custom("FiraCode-Regular", size: 14))
+                        .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary.opacity(0.6) : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(12)
                 }
             }
-
-            Spacer()
 
             // Translate section
             VStack(alignment: .leading, spacing: 6) {
@@ -100,42 +96,42 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 4)
 
-                ScrollView {
-                    if deepSeek.translatedText.isEmpty {
-                        Text(translateDisplayText)
-                            .font(.custom("FiraCode-Regular", size: 15))
-                            .foregroundColor(.secondary.opacity(0.6))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                    } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            ForEach(parsedSections, id: \.title) { section in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(section.title)
-                                            .font(.custom("FiraCode-Bold", size: 11))
+                if deepSeek.translatedText.isEmpty {
+                    Text(translateDisplayText)
+                        .font(.custom("FiraCode-Regular", size: 15))
+                        .foregroundColor(.secondary.opacity(0.6))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(16)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(parsedSections, id: \.title) { section in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(section.title)
+                                        .font(.custom("FiraCode-Bold", size: 11))
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Button {
+                                        UIPasteboard.general.string = section.content
+                                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                    } label: {
+                                        Image(systemName: "doc.on.doc")
+                                            .font(.caption2)
                                             .foregroundColor(.secondary)
-                                        Spacer()
-                                        Button {
-                                            UIPasteboard.general.string = section.content
-                                            UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                        } label: {
-                                            Image(systemName: "doc.on.doc")
-                                                .font(.caption2)
-                                                .foregroundColor(.secondary)
-                                        }
                                     }
-                                    Text(section.content)
-                                        .font(.custom("FiraCode-Regular", size: 15))
-                                        .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                Text(section.content)
+                                    .font(.custom("FiraCode-Regular", size: 15))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .padding()
                     }
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(16)
                 }
-                .background(.ultraThinMaterial)
-                .cornerRadius(16)
             }
 
             if let error = speechRecognizer.errorMessage ?? deepSeek.errorMessage {
