@@ -3,10 +3,13 @@ import Speech
 
 @MainActor
 class SpeechRecognizer: ObservableObject {
+    static let shared = SpeechRecognizer()
+
     @Published var transcribedText = ""
     @Published var isRecording = false
     @Published var isFinalizing = false
     @Published var errorMessage: String?
+    @Published var shouldAutoRecord = false
 
     private var audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?

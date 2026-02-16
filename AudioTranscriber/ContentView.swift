@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var speechRecognizer = SpeechRecognizer()
+    @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var deepSeek = DeepSeekService()
     @State private var showSettings = false
     @State private var dragOffset: CGFloat = 0
@@ -147,6 +147,15 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 Task {
                     await deepSeek.translate(text: speechRecognizer.transcribedText)
+                }
+            }
+        }
+        .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
+            if newValue {
+                speechRecognizer.shouldAutoRecord = false
+                cancelled = false
+                Task {
+                    await speechRecognizer.startRecording()
                 }
             }
         }
