@@ -122,9 +122,11 @@ struct ContentView: View {
                             if speechRecognizer.isRecording {
                                 if isCancelling {
                                     cancelled = true
+                                    speechRecognizer.cancelRecording()
                                     speechRecognizer.transcribedText = ""
+                                } else {
+                                    speechRecognizer.stopRecording()
                                 }
-                                speechRecognizer.stopRecording()
                             }
                             dragOffset = 0
                         }
@@ -141,7 +143,7 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
-        .onChange(of: speechRecognizer.isRecording) { newValue in
+        .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 Task {
                     await deepSeek.translate(text: speechRecognizer.transcribedText)

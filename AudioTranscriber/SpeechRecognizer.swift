@@ -5,12 +5,14 @@ import Speech
 class SpeechRecognizer: ObservableObject {
     @Published var transcribedText = ""
     @Published var isRecording = false
+    @Published var isFinalizing = false
     @Published var errorMessage: String?
 
     private var audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private var finalizeContinuation: CheckedContinuation<Void, Never>?
 
     func requestPermissions() async -> Bool {
         let speechStatus = await withCheckedContinuation { continuation in
@@ -70,11 +72,12 @@ class SpeechRecognizer: ObservableObject {
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest else { return }
         recognitionRequest.shouldReportPartialResults = true
+        recognitionRequest.taskHint = .dictation
 
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
 
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: recordingFormat) { buffer, _ in
             recognitionRequest.append(buffer)
         }
 
@@ -83,9 +86,16 @@ class SpeechRecognizer: ObservableObject {
                 guard let self else { return }
                 if let result {
                     self.transcribedText = result.bestTranscription.formattedString
+
+                    if result.isFinal {
+                        self.finalizeContinuation?.resume()
+                        self.finalizeContinuation = nil
+                    }
                 }
-                if error != nil || (result?.isFinal ?? false) {
-                    self.stopRecording()
+                if let error = error as? NSError, error.code != 216 {
+                    // 216 = recognition cancelled, not a real error
+                    self.finalizeContinuation?.resume()
+                    self.finalizeContinuation = nil
                 }
             }
         }
@@ -102,12 +112,47 @@ class SpeechRecognizer: ObservableObject {
     }
 
     func stopRecording() {
+        guard isRecording else { return }
+        isRecording = false
+        isFinalizing = true
+
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
+
+        // Signal end of audio — lets the recognizer finish processing remaining buffers
         recognitionRequest?.endAudio()
+
+        // Wait for the final result before cleaning up
+        Task {
+            // Give the recognizer time to return the final transcription
+            await withCheckedContinuation { continuation in
+                self.finalizeContinuation = continuation
+
+                // Timeout after 2 seconds in case final result never comes
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    if self.finalizeContinuation != nil {
+                        self.finalizeContinuation?.resume()
+                        self.finalizeContinuation = nil
+                    }
+                }
+            }
+
+            recognitionTask = nil
+            recognitionRequest = nil
+            isFinalizing = false
+        }
+    }
+
+    func cancelRecording() {
+        audioEngine.stop()
+        audioEngine.inputNode.removeTap(onBus: 0)
         recognitionTask?.cancel()
         recognitionRequest = nil
         recognitionTask = nil
+        finalizeContinuation?.resume()
+        finalizeContinuation = nil
         isRecording = false
+        isFinalizing = false
     }
 }
