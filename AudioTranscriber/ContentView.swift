@@ -22,14 +22,13 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(showKeyboardInput ? "Type to translate" : "Transcribe",
                       systemImage: showKeyboardInput ? "keyboard" : "waveform")
-                    .font(.caption)
-                    .fontWeight(.medium)
+                    .font(.custom("FiraCode-Bold", size: 11))
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 4)
 
                 if showKeyboardInput {
                     TextField("Type to translate...", text: $keyboardText)
-                        .font(.subheadline)
+                        .font(.custom("FiraCode-Regular", size: 14))
                         .padding(.horizontal)
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,7 +58,7 @@ struct ContentView: View {
                         Text(speechRecognizer.transcribedText.isEmpty
                              ? "Hold the button and start speaking..."
                              : speechRecognizer.transcribedText)
-                            .font(.subheadline)
+                            .font(.custom("FiraCode-Regular", size: 14))
                             .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary.opacity(0.6) : .primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal)
@@ -71,12 +70,13 @@ struct ContentView: View {
                 }
             }
 
+            Spacer()
+
             // Translate section
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Label("Translate", systemImage: "textformat")
-                        .font(.caption)
-                        .fontWeight(.medium)
+                        .font(.custom("FiraCode-Bold", size: 11))
                         .foregroundColor(.secondary)
 
                     if deepSeek.isTranslating {
@@ -90,6 +90,7 @@ struct ContentView: View {
                     if !deepSeek.translatedText.isEmpty {
                         Button {
                             UIPasteboard.general.string = deepSeek.translatedText
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
                         } label: {
                             Image(systemName: "doc.on.doc")
                                 .font(.caption)
@@ -100,21 +101,46 @@ struct ContentView: View {
                 .padding(.horizontal, 4)
 
                 ScrollView {
-                    Text(translateDisplayText)
-                        .font(.body)
-                        .foregroundColor(deepSeek.translatedText.isEmpty ? .secondary.opacity(0.6) : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if deepSeek.translatedText.isEmpty {
+                        Text(translateDisplayText)
+                            .font(.custom("FiraCode-Regular", size: 15))
+                            .foregroundColor(.secondary.opacity(0.6))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(parsedSections, id: \.title) { section in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(section.title)
+                                            .font(.custom("FiraCode-Bold", size: 11))
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        Button {
+                                            UIPasteboard.general.string = section.content
+                                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                        } label: {
+                                            Image(systemName: "doc.on.doc")
+                                                .font(.caption2)
+                                                .foregroundColor(.secondary)
+                                        }
+                                    }
+                                    Text(section.content)
+                                        .font(.custom("FiraCode-Regular", size: 15))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
                         .padding()
+                    }
                 }
-                .frame(maxHeight: .infinity)
                 .background(.ultraThinMaterial)
                 .cornerRadius(16)
             }
-            .frame(maxHeight: .infinity)
 
             if let error = speechRecognizer.errorMessage ?? deepSeek.errorMessage {
                 Text(error)
-                    .font(.caption)
+                    .font(.custom("FiraCode-Regular", size: 11))
                     .foregroundColor(.red)
                     .multilineTextAlignment(.center)
             }
@@ -143,7 +169,7 @@ struct ContentView: View {
                                 .scaleEffect(isCancelling ? 1.1 : 1.0)
                                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isCancelling)
                             Text("Cancel")
-                                .font(.caption2)
+                                .font(.custom("FiraCode-Regular", size: 10))
                                 .foregroundColor(isCancelling ? .red : .secondary)
                         }
                         .offset(y: -80)
@@ -300,6 +326,34 @@ struct ContentView: View {
         }
     }
 
+    private var parsedSections: [TranslationSection] {
+        let text = deepSeek.translatedText
+        let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:"]
+        var sections: [TranslationSection] = []
+
+        for (i, marker) in markers.enumerated() {
+            guard let startRange = text.range(of: marker) else { continue }
+            let contentStart = startRange.upperBound
+            let contentEnd: String.Index
+            if i + 1 < markers.count, let nextRange = text.range(of: markers[i + 1]) {
+                contentEnd = nextRange.lowerBound
+            } else {
+                contentEnd = text.endIndex
+            }
+            let content = text[contentStart..<contentEnd].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty {
+                sections.append(TranslationSection(title: marker, content: content))
+            }
+        }
+
+        // Fallback: if no markers found, show as single section
+        if sections.isEmpty && !text.isEmpty {
+            sections.append(TranslationSection(title: "Translation", content: text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+
+        return sections
+    }
+
     private var translateDisplayText: String {
         if deepSeek.isTranslating {
             return "Translating..."
@@ -309,6 +363,14 @@ struct ContentView: View {
             return deepSeek.translatedText
         }
     }
+}
+
+// MARK: - Translation Section
+
+struct TranslationSection: Identifiable {
+    let title: String
+    let content: String
+    var id: String { title }
 }
 
 // MARK: - Waveform Bars
