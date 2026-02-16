@@ -1,0 +1,26 @@
+# Xcode
+.DS_Store
+**/*.xcodeproj/xcuserdata/
+**/*.xcodeproj/project.xcworkspace/xcuserdata/
+**/*.pbxuser
+**/*.mode1v3
+**/*.mode2v3
+**/*.perspectivev3
+**/*.xcworkspace/xcuserdata/
+build/
+DerivedData/
+
+# Swift
+*.swiftpm/xcode/package.xcworkspace/xcuserdata/
+.build/
+
+# CocoaPods
+Pods/
+Podfile.lock
+
+# Carthage
+Carthage/Build/
+
+# Environment
+.env
+.env.local
