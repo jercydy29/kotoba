@@ -39,7 +39,7 @@ struct SettingsView: View {
                         if newValue == "deepseek" && !["deepseek-chat", "deepseek-reasoner"].contains(modelName) {
                             modelName = "deepseek-chat"
                         } else if newValue == "gemini" && !modelName.hasPrefix("gemini") {
-                            modelName = "gemini-2.5-flash"
+                            modelName = "gemini-3-flash-preview"
                         }
                     }
                 } header: {
@@ -67,14 +67,14 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                         Picker("Model", selection: $modelName) {
                             Text("gemini-3-flash-preview").tag("gemini-3-flash-preview")
-                            Text("gemini-3-pro-preview").tag("gemini-3-pro-preview")
                             Text("gemini-2.5-flash").tag("gemini-2.5-flash")
-                            Text("gemini-2.5-pro").tag("gemini-2.5-pro")
+                            Text("gemini-3-pro-preview (paid)").tag("gemini-3-pro-preview")
+                            Text("gemini-2.5-pro (paid)").tag("gemini-2.5-pro")
                         }
                     } header: {
                         Text("Gemini")
                     } footer: {
-                        Text("3 Flash/Pro are latest preview. 2.5 Flash/Pro are stable.")
+                        Text("Flash models are free tier. Pro models require a paid API key.")
                     }
                 }
 

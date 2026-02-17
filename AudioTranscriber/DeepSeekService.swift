@@ -146,8 +146,16 @@ class DeepSeekService: ObservableObject {
             }
 
             guard httpResponse.statusCode == 200 else {
-                let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
-                errorMessage = "API error (\(httpResponse.statusCode)): \(errorBody)"
+                if httpResponse.statusCode == 429 {
+                    errorMessage = "Rate limit exceeded. The free tier may not support \(modelName) — try switching models in Settings."
+                } else if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let error = json["error"] as? [String: Any],
+                          let message = error["message"] as? String {
+                    errorMessage = "API error (\(httpResponse.statusCode)): \(message)"
+                } else {
+                    let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
+                    errorMessage = "API error (\(httpResponse.statusCode)): \(errorBody)"
+                }
                 isTranslating = false
                 return
             }
