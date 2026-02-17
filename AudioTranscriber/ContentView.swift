@@ -4,6 +4,7 @@ import UIKit
 struct ContentView: View {
     @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var deepSeek = DeepSeekService()
+    @ObservedObject private var recentPhrases = RecentPhraseStore.shared
     @State private var showSettings = false
     @State private var dragOffset: CGFloat = 0
     @State private var cancelled = false
@@ -18,7 +19,61 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Spacer()
+            // Recent phrases
+            if recentPhrases.phrases.isEmpty {
+                Spacer()
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("Recent", systemImage: "clock.arrow.circlepath")
+                            .font(.custom("FiraCode-Bold", size: 11))
+                            .foregroundColor(.secondary)
+
+                        Spacer()
+
+                        Button {
+                            recentPhrases.clear()
+                        } label: {
+                            Text("Clear")
+                                .font(.custom("FiraCode-Regular", size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+
+                    ScrollView {
+                        LazyVStack(spacing: 8) {
+                            ForEach(recentPhrases.phrases) { phrase in
+                                Button {
+                                    speechRecognizer.transcribedText = phrase.sourceText
+                                    Task {
+                                        await deepSeek.translate(text: phrase.sourceText)
+                                    }
+                                } label: {
+                                    HStack {
+                                        Text(phrase.sourceText)
+                                            .font(.custom("FiraCode-Regular", size: 13))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+
+                                        Spacer()
+
+                                        Image(systemName: "arrow.right.circle")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .background(.ultraThinMaterial)
+                                    .cornerRadius(10)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 8)
+            }
 
             // Transcribe section
             VStack(alignment: .leading, spacing: 6) {
@@ -44,6 +99,7 @@ struct ContentView: View {
                             let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
                             guard !trimmed.isEmpty else { return }
                             speechRecognizer.transcribedText = keyboardText
+                            recentPhrases.add(trimmed)
                             Task {
                                 await deepSeek.translate(text: keyboardText)
                             }
@@ -281,8 +337,10 @@ struct ContentView: View {
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
+                let text = speechRecognizer.transcribedText
+                recentPhrases.add(text)
                 Task {
-                    await deepSeek.translate(text: speechRecognizer.transcribedText)
+                    await deepSeek.translate(text: text)
                 }
             }
         }
