@@ -18,7 +18,9 @@ struct ContentView: View {
     private let cancelThreshold: CGFloat = -80
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 12) {
             // Recent phrases
             if recentPhrases.phrases.isEmpty {
                 Spacer()
@@ -196,6 +198,9 @@ struct ContentView: View {
                     .foregroundColor(.red)
                     .multilineTextAlignment(.center)
             }
+                } // end inner VStack
+                .padding()
+            } // end ScrollView
 
             // Bottom bar
             HStack {
@@ -329,9 +334,9 @@ struct ContentView: View {
                         .frame(width: 48, height: 48)
                 }
             }
+            .padding(.horizontal)
             .padding(.bottom, 24)
         }
-        .padding()
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -350,6 +355,14 @@ struct ContentView: View {
                 cancelled = false
                 Task {
                     await speechRecognizer.startRecording()
+                }
+            }
+        }
+        .onChange(of: speechRecognizer.shouldAutoStop) { newValue in
+            if newValue {
+                speechRecognizer.shouldAutoStop = false
+                Task {
+                    await speechRecognizer.stopRecording()
                 }
             }
         }

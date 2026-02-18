@@ -10,6 +10,7 @@ class SpeechRecognizer: ObservableObject {
     @Published var isFinalizing = false
     @Published var errorMessage: String?
     @Published var shouldAutoRecord = false
+    @Published var shouldAutoStop = false
 
     private var audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?

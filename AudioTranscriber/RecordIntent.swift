@@ -8,7 +8,11 @@ struct StartRecordingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        SpeechRecognizer.shared.shouldAutoRecord = true
+        if SpeechRecognizer.shared.isRecording {
+            SpeechRecognizer.shared.shouldAutoStop = true
+        } else {
+            SpeechRecognizer.shared.shouldAutoRecord = true
+        }
         return .result()
     }
 }
