@@ -6,6 +6,7 @@ struct AudioTranscriberApp: App {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.dark)
+                .tint(.indigo)
         }
     }
 }

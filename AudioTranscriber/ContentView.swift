@@ -14,306 +14,373 @@ struct ContentView: View {
     @State private var showKeyboardInput = false
     @State private var keyboardText = ""
     @FocusState private var isKeyboardFocused: Bool
+    @State private var copiedId: String?
 
     private let cancelThreshold: CGFloat = -80
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 12) {
-            // Recent phrases
-            if recentPhrases.phrases.isEmpty {
+        ZStack {
+            backgroundGradient.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                headerBar
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        if !recentPhrases.phrases.isEmpty {
+                            recentChips
+                        }
+
+                        sourceCard
+
+                        translationCards
+
+                        if let error = speechRecognizer.errorMessage ?? deepSeek.errorMessage {
+                            errorBanner(error)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 180)
+                }
+            }
+
+            VStack {
                 Spacer()
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label("Recent", systemImage: "clock.arrow.circlepath")
-                            .font(.custom("FiraCode-Bold", size: 11))
-                            .foregroundColor(.secondary)
-
-                        Spacer()
-
-                        Button {
-                            recentPhrases.clear()
-                        } label: {
-                            Text("Clear")
-                                .font(.custom("FiraCode-Regular", size: 11))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 4)
-
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(recentPhrases.phrases) { phrase in
-                                Button {
-                                    speechRecognizer.transcribedText = phrase.sourceText
-                                    Task {
-                                        await deepSeek.translate(text: phrase.sourceText)
-                                    }
-                                } label: {
-                                    HStack {
-                                        Text(phrase.sourceText)
-                                            .font(.custom("FiraCode-Regular", size: 13))
-                                            .foregroundColor(.primary)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-
-                                        Spacer()
-
-                                        Image(systemName: "arrow.right.circle")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(.ultraThinMaterial)
-                                    .cornerRadius(10)
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 8)
+                bottomBar
             }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .onChange(of: speechRecognizer.isFinalizing) { newValue in
+            if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
+                let text = speechRecognizer.transcribedText
+                recentPhrases.add(text)
+                Task { await deepSeek.translate(text: text) }
+            }
+        }
+        .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
+            if newValue {
+                speechRecognizer.shouldAutoRecord = false
+                cancelled = false
+                Task { await speechRecognizer.startRecording() }
+            }
+        }
+        .onChange(of: speechRecognizer.shouldAutoStop) { newValue in
+            if newValue {
+                speechRecognizer.shouldAutoStop = false
+                Task { await speechRecognizer.stopRecording() }
+            }
+        }
+    }
 
-            // Transcribe section
-            VStack(alignment: .leading, spacing: 6) {
-                Label(showKeyboardInput ? "Type to translate" : "Transcribe",
-                      systemImage: showKeyboardInput ? "keyboard" : "waveform")
-                    .font(.custom("FiraCode-Bold", size: 11))
+    // MARK: - Background
+
+    private var backgroundGradient: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.05, green: 0.05, blue: 0.12),
+                Color(red: 0.07, green: 0.04, blue: 0.15),
+                Color(red: 0.03, green: 0.03, blue: 0.09)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Transcriber")
+                    .font(.system(size: 26, weight: .bold))
+                Text("Speak  ·  Translate  ·  Learn")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
-                    .padding(.horizontal, 4)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
 
-                if showKeyboardInput {
-                    TextField("Type to translate...", text: $keyboardText)
-                        .font(.custom("FiraCode-Regular", size: 14))
-                        .padding(.horizontal)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.ultraThinMaterial)
-                        .cornerRadius(12)
-                        .focused($isKeyboardFocused)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            isKeyboardFocused = false
-                            showKeyboardInput = false
-                            let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
-                            guard !trimmed.isEmpty else { return }
-                            speechRecognizer.transcribedText = keyboardText
-                            recentPhrases.add(trimmed)
-                            Task {
-                                await deepSeek.translate(text: keyboardText)
-                            }
-                        }
-                        .onChange(of: isKeyboardFocused) { focused in
-                            if focused && !speechRecognizer.transcribedText.isEmpty {
-                                keyboardText = ""
-                                speechRecognizer.transcribedText = ""
-                                deepSeek.translatedText = ""
-                            }
-                        }
-                } else {
-                    Text(speechRecognizer.transcribedText.isEmpty
-                         ? "Hold the button and start speaking..."
-                         : speechRecognizer.transcribedText)
-                        .font(.custom("FiraCode-Regular", size: 14))
-                        .foregroundColor(speechRecognizer.transcribedText.isEmpty ? .secondary.opacity(0.6) : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(.ultraThinMaterial)
-                        .cornerRadius(12)
+    // MARK: - Recent Phrases
+
+    private var recentChips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Recent", systemImage: "clock.arrow.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    withAnimation(.easeOut(duration: 0.25)) { recentPhrases.clear() }
+                } label: {
+                    Text("Clear")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary.opacity(0.7))
                 }
             }
+            .padding(.horizontal, 4)
 
-            // Translate section
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(recentPhrases.phrases) { phrase in
+                        Button {
+                            speechRecognizer.transcribedText = phrase.sourceText
+                            Task { await deepSeek.translate(text: phrase.sourceText) }
+                        } label: {
+                            Text(phrase.sourceText)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Source Card
+
+    private var sourceCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Label(showKeyboardInput ? "Type" : "Transcription",
+                      systemImage: showKeyboardInput ? "keyboard" : "waveform")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.secondary)
+
+                if speechRecognizer.isRecording {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(.red)
+                            .frame(width: 6, height: 6)
+                        Text("Recording")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.red)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+            .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
+
+            if showKeyboardInput {
+                TextField("Type something to translate...", text: $keyboardText)
+                    .font(.custom("FiraCode-Regular", size: 15))
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .focused($isKeyboardFocused)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        isKeyboardFocused = false
+                        showKeyboardInput = false
+                        let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
+                        guard !trimmed.isEmpty else { return }
+                        speechRecognizer.transcribedText = keyboardText
+                        recentPhrases.add(trimmed)
+                        Task { await deepSeek.translate(text: keyboardText) }
+                    }
+                    .onChange(of: isKeyboardFocused) { focused in
+                        if focused && !speechRecognizer.transcribedText.isEmpty {
+                            keyboardText = ""
+                            speechRecognizer.transcribedText = ""
+                            deepSeek.translatedText = ""
+                        }
+                    }
+            } else {
+                Text(speechRecognizer.transcribedText.isEmpty
+                     ? "Hold the mic button and start speaking..."
+                     : speechRecognizer.transcribedText)
+                    .font(.custom("FiraCode-Regular", size: 15))
+                    .foregroundColor(speechRecognizer.transcribedText.isEmpty
+                                    ? .secondary.opacity(0.4) : .primary)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(speechRecognizer.isRecording
+                                    ? Color.red.opacity(0.4) : Color.clear,
+                                    lineWidth: 1.5)
+                    )
+                    .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
+            }
+        }
+    }
+
+    // MARK: - Translation Cards
+
+    private var translationCards: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Translation", systemImage: "translate")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.secondary)
+
+                if deepSeek.isTranslating {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .tint(.secondary)
+                }
+
+                Spacer()
+
+                if !deepSeek.translatedText.isEmpty {
+                    copyButton(text: deepSeek.translatedText, id: "all")
+                }
+            }
+            .padding(.horizontal, 4)
+
+            if deepSeek.translatedText.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "text.bubble")
+                        .font(.system(size: 32, weight: .light))
+                        .foregroundColor(.secondary.opacity(0.25))
+                    Text(deepSeek.isTranslating
+                         ? "Translating..."
+                         : "Translation will appear here")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary.opacity(0.35))
+                }
+                .frame(maxWidth: .infinity, minHeight: 120)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(parsedSections) { section in
+                        translationCard(for: section)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: deepSeek.translatedText)
+            }
+        }
+    }
+
+    private func translationCard(for section: TranslationSection) -> some View {
+        let accent = accentColor(for: section.title)
+
+        return HStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 3)
+                .padding(.vertical, 14)
+
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label("Translate", systemImage: "textformat")
-                        .font(.custom("FiraCode-Bold", size: 11))
-                        .foregroundColor(.secondary)
-
-                    if deepSeek.isTranslating {
-                        ProgressView()
-                            .scaleEffect(0.7)
-                    }
-
+                    Text(section.title)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(accent)
                     Spacer()
-
-                    // Copy button
-                    if !deepSeek.translatedText.isEmpty {
-                        Button {
-                            UIPasteboard.general.string = deepSeek.translatedText
-                            UINotificationFeedbackGenerator().notificationOccurred(.success)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    copyButton(text: section.content, id: section.id)
                 }
-                .padding(.horizontal, 4)
+                Text(section.content)
+                    .font(.custom("FiraCode-Regular", size: 16))
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 14)
+            .padding(.vertical, 14)
+        }
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
 
-                if deepSeek.translatedText.isEmpty {
-                    Text(translateDisplayText)
-                        .font(.custom("FiraCode-Regular", size: 15))
-                        .foregroundColor(.secondary.opacity(0.6))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(.ultraThinMaterial)
-                        .cornerRadius(16)
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(parsedSections, id: \.title) { section in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(section.title)
-                                        .font(.custom("FiraCode-Bold", size: 11))
-                                        .foregroundColor(.secondary)
-                                    Spacer()
-                                    Button {
-                                        UIPasteboard.general.string = section.content
-                                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                    } label: {
-                                        Image(systemName: "doc.on.doc")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                    }
-                                }
-                                Text(section.content)
-                                    .font(.custom("FiraCode-Regular", size: 15))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                    .padding()
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(16)
+    private func accentColor(for title: String) -> Color {
+        if title.contains("English") { return .cyan }
+        if title.contains("Japanese") || title.contains("🇯🇵") { return .pink }
+        if title.contains("Read") || title.contains("📖") { return .orange }
+        return .indigo
+    }
+
+    // MARK: - Copy Button
+
+    private func copyButton(text: String, id: String) -> some View {
+        Button {
+            UIPasteboard.general.string = text
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if copiedId == id { copiedId = nil }
                 }
             }
-
-            if let error = speechRecognizer.errorMessage ?? deepSeek.errorMessage {
-                Text(error)
-                    .font(.custom("FiraCode-Regular", size: 11))
-                    .foregroundColor(.red)
-                    .multilineTextAlignment(.center)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: copiedId == id ? "checkmark" : "doc.on.doc")
+                if copiedId == id {
+                    Text("Copied")
+                        .font(.system(size: 10, weight: .medium))
+                }
             }
-                } // end inner VStack
-                .padding()
-            } // end ScrollView
+            .font(.system(size: 11))
+            .foregroundColor(copiedId == id ? .green : .secondary)
+        }
+    }
 
-            // Bottom bar
-            HStack {
-                Button {
-                    showSettings = true
-                } label: {
+    // MARK: - Error Banner
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13))
+                .foregroundColor(.red)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.red.opacity(0.9))
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.red.opacity(0.2), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Bottom Bar
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            if speechRecognizer.isRecording {
+                VStack(spacing: 4) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: isCancelling ? 36 : 24))
+                        .foregroundColor(isCancelling ? .red : .secondary)
+                        .scaleEffect(isCancelling ? 1.1 : 1.0)
+                        .animation(.spring(response: 0.25, dampingFraction: 0.6),
+                                   value: isCancelling)
+                    Text("Swipe up to cancel")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(isCancelling ? .red : .secondary)
+                }
+                .opacity(dragOffset < -20 ? 1 : 0)
+                .animation(.easeOut(duration: 0.15), value: dragOffset)
+                .padding(.bottom, 8)
+            }
+
+            HStack(alignment: .center) {
+                Button { showSettings = true } label: {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                         .foregroundColor(.secondary)
                         .frame(width: 48, height: 48)
                 }
 
                 Spacer()
 
-                // Mic button
-                ZStack {
-                    // Cancel indicator
-                    if speechRecognizer.isRecording {
-                        VStack(spacing: 4) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: isCancelling ? 40 : 28))
-                                .foregroundColor(isCancelling ? .red : .secondary)
-                                .scaleEffect(isCancelling ? 1.1 : 1.0)
-                                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isCancelling)
-                            Text("Cancel")
-                                .font(.custom("FiraCode-Regular", size: 10))
-                                .foregroundColor(isCancelling ? .red : .secondary)
-                        }
-                        .offset(y: -80)
-                        .opacity(dragOffset < -20 ? 1 : 0)
-                        .animation(.easeOut(duration: 0.15), value: dragOffset)
-                    }
-
-                    // Pulse ring
-                    if speechRecognizer.isRecording && !isCancelling {
-                        Circle()
-                            .stroke(Color.red.opacity(pulseOpacity), lineWidth: 3)
-                            .frame(width: 80, height: 80)
-                            .scaleEffect(pulseScale)
-                            .onAppear {
-                                withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                                    pulseScale = 1.4
-                                    pulseOpacity = 0.0
-                                }
-                            }
-                            .onDisappear {
-                                pulseScale = 1.0
-                                pulseOpacity = 0.6
-                            }
-                    }
-
-                    // Button circle
-                    Circle()
-                        .fill(micButtonFill)
-                        .frame(width: 80, height: 80)
-                        .scaleEffect(speechRecognizer.isRecording ? 1.15 : 1.0)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: speechRecognizer.isRecording)
-
-                    // Progressive red background tint approaching cancel
-                    if speechRecognizer.isRecording && dragOffset < -20 {
-                        Circle()
-                            .fill(Color.red.opacity(cancelProgress * 0.3))
-                            .frame(width: 80, height: 80)
-                            .scaleEffect(speechRecognizer.isRecording ? 1.15 : 1.0)
-                    }
-
-                    // Icon / waveform bars
-                    if speechRecognizer.isRecording && !isCancelling {
-                        WaveformBars()
-                    } else {
-                        Image(systemName: isCancelling ? "xmark" : "mic.fill")
-                            .font(.system(size: 32))
-                            .foregroundColor(.white)
-                    }
-                }
-                .offset(y: speechRecognizer.isRecording ? max(dragOffset * 0.3, -30) : 0)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if !speechRecognizer.isRecording {
-                                cancelled = false
-                                hasTriggeredCancelHaptic = false
-                                // Haptic on record start
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                Task {
-                                    await speechRecognizer.startRecording()
-                                }
-                            }
-                            dragOffset = value.translation.height
-
-                            // Haptic at cancel threshold crossing
-                            if isCancelling && !hasTriggeredCancelHaptic {
-                                hasTriggeredCancelHaptic = true
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            } else if !isCancelling {
-                                hasTriggeredCancelHaptic = false
-                            }
-                        }
-                        .onEnded { _ in
-                            if speechRecognizer.isRecording {
-                                if isCancelling {
-                                    cancelled = true
-                                    speechRecognizer.cancelRecording()
-                                    speechRecognizer.transcribedText = ""
-                                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                } else {
-                                    speechRecognizer.stopRecording()
-                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                }
-                            }
-                            dragOffset = 0
-                        }
-                )
+                micButton
 
                 Spacer()
 
@@ -329,48 +396,121 @@ struct ContentView: View {
                     }
                 } label: {
                     Image(systemName: "keyboard")
-                        .font(.system(size: 20))
-                        .foregroundColor(showKeyboardInput ? .indigo : .secondary)
+                        .font(.system(size: 18))
+                        .foregroundColor(showKeyboardInput ? .white : .secondary)
                         .frame(width: 48, height: 48)
+                        .background(
+                            Group {
+                                if showKeyboardInput {
+                                    LinearGradient(
+                                        colors: [.indigo, .purple],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .animation(.easeInOut(duration: 0.2), value: showKeyboardInput)
                 }
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-        }
-        .onChange(of: speechRecognizer.isFinalizing) { newValue in
-            if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
-                let text = speechRecognizer.transcribedText
-                recentPhrases.add(text)
-                Task {
-                    await deepSeek.translate(text: text)
-                }
-            }
-        }
-        .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
-            if newValue {
-                speechRecognizer.shouldAutoRecord = false
-                cancelled = false
-                Task {
-                    await speechRecognizer.startRecording()
-                }
-            }
-        }
-        .onChange(of: speechRecognizer.shouldAutoStop) { newValue in
-            if newValue {
-                speechRecognizer.shouldAutoStop = false
-                Task {
-                    await speechRecognizer.stopRecording()
-                }
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+            .background(.ultraThinMaterial)
         }
     }
 
-    private var isCancelling: Bool {
-        dragOffset < cancelThreshold
+    // MARK: - Mic Button
+
+    private var micButton: some View {
+        ZStack {
+            if speechRecognizer.isRecording && !isCancelling {
+                ForEach(0..<2, id: \.self) { i in
+                    Circle()
+                        .stroke(Color.red.opacity(0.3), lineWidth: 2)
+                        .frame(width: 72, height: 72)
+                        .scaleEffect(pulseScale + CGFloat(i) * 0.15)
+                        .opacity(pulseOpacity - Double(i) * 0.2)
+                        .onAppear {
+                            withAnimation(.easeInOut(duration: 1.2)
+                                .repeatForever(autoreverses: true)) {
+                                pulseScale = 1.5
+                                pulseOpacity = 0.0
+                            }
+                        }
+                        .onDisappear {
+                            pulseScale = 1.0
+                            pulseOpacity = 0.6
+                        }
+                }
+            }
+
+            Circle()
+                .fill(micButtonFill)
+                .frame(width: 72, height: 72)
+                .shadow(color: micShadowColor,
+                        radius: speechRecognizer.isRecording ? 20 : 8, y: 4)
+                .scaleEffect(speechRecognizer.isRecording ? 1.12 : 1.0)
+                .animation(.spring(response: 0.3, dampingFraction: 0.6),
+                           value: speechRecognizer.isRecording)
+
+            if speechRecognizer.isRecording && dragOffset < -20 {
+                Circle()
+                    .fill(Color.red.opacity(cancelProgress * 0.3))
+                    .frame(width: 72, height: 72)
+                    .scaleEffect(speechRecognizer.isRecording ? 1.12 : 1.0)
+            }
+
+            if speechRecognizer.isRecording && !isCancelling {
+                WaveformBars()
+            } else {
+                Image(systemName: isCancelling ? "xmark" : "mic.fill")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundColor(.white)
+            }
+        }
+        .offset(y: speechRecognizer.isRecording ? max(dragOffset * 0.3, -30) : 0)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if !speechRecognizer.isRecording {
+                        cancelled = false
+                        hasTriggeredCancelHaptic = false
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Task { await speechRecognizer.startRecording() }
+                    }
+                    dragOffset = value.translation.height
+
+                    if isCancelling && !hasTriggeredCancelHaptic {
+                        hasTriggeredCancelHaptic = true
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } else if !isCancelling {
+                        hasTriggeredCancelHaptic = false
+                    }
+                }
+                .onEnded { _ in
+                    if speechRecognizer.isRecording {
+                        if isCancelling {
+                            cancelled = true
+                            speechRecognizer.cancelRecording()
+                            speechRecognizer.transcribedText = ""
+                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        } else {
+                            speechRecognizer.stopRecording()
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        }
+                    }
+                    dragOffset = 0
+                }
+        )
     }
+
+    // MARK: - Computed Properties
+
+    private var isCancelling: Bool { dragOffset < cancelThreshold }
 
     private var cancelProgress: Double {
         guard dragOffset < -20 else { return 0 }
@@ -385,12 +525,18 @@ struct ContentView: View {
         } else {
             return AnyShapeStyle(
                 LinearGradient(
-                    colors: [.indigo, .blue],
+                    colors: [.indigo, .purple],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
         }
+    }
+
+    private var micShadowColor: Color {
+        if isCancelling { return .clear }
+        if speechRecognizer.isRecording { return .red.opacity(0.4) }
+        return .indigo.opacity(0.3)
     }
 
     private var parsedSections: [TranslationSection] {
@@ -407,28 +553,21 @@ struct ContentView: View {
             } else {
                 contentEnd = text.endIndex
             }
-            let content = text[contentStart..<contentEnd].trimmingCharacters(in: .whitespacesAndNewlines)
+            let content = text[contentStart..<contentEnd]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             if !content.isEmpty {
                 sections.append(TranslationSection(title: marker, content: content))
             }
         }
 
-        // Fallback: if no markers found, show as single section
         if sections.isEmpty && !text.isEmpty {
-            sections.append(TranslationSection(title: "Translation", content: text.trimmingCharacters(in: .whitespacesAndNewlines)))
+            sections.append(TranslationSection(
+                title: "Translation",
+                content: text.trimmingCharacters(in: .whitespacesAndNewlines)
+            ))
         }
 
         return sections
-    }
-
-    private var translateDisplayText: String {
-        if deepSeek.isTranslating {
-            return "Translating..."
-        } else if deepSeek.translatedText.isEmpty {
-            return "Translation will appear here..."
-        } else {
-            return deepSeek.translatedText
-        }
     }
 }
 
@@ -445,38 +584,23 @@ struct TranslationSection: Identifiable {
 struct WaveformBars: View {
     @State private var animating = false
 
+    private let heights: [CGFloat] = [16, 24, 20, 28, 14]
+    private let durations: [Double] = [0.5, 0.35, 0.45, 0.3, 0.55]
+
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { index in
+        HStack(spacing: 3) {
+            ForEach(0..<5, id: \.self) { index in
                 RoundedRectangle(cornerRadius: 2)
                     .fill(Color.white)
-                    .frame(width: 4, height: animating ? barHeight(for: index) : 8)
+                    .frame(width: 3, height: animating ? heights[index] : 6)
                     .animation(
-                        .easeInOut(duration: barDuration(for: index))
+                        .easeInOut(duration: durations[index])
                             .repeatForever(autoreverses: true),
                         value: animating
                     )
             }
         }
         .onAppear { animating = true }
-    }
-
-    private func barHeight(for index: Int) -> CGFloat {
-        switch index {
-        case 0: return 20
-        case 1: return 28
-        case 2: return 16
-        default: return 20
-        }
-    }
-
-    private func barDuration(for index: Int) -> Double {
-        switch index {
-        case 0: return 0.5
-        case 1: return 0.4
-        case 2: return 0.6
-        default: return 0.5
-        }
     }
 }
 

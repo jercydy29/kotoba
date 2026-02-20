@@ -31,9 +31,34 @@ struct SettingsView: View {
         NavigationView {
             Form {
                 Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "waveform.circle.fill")
+                            .font(.system(size: 40))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [.indigo, .purple],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Transcriber")
+                                .font(.system(size: 18, weight: .bold))
+                            Text("Speech to Japanese Translation")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
                     Picker("Provider", selection: $provider) {
-                        Text("DeepSeek").tag("deepseek")
-                        Text("Gemini").tag("gemini")
+                        Label("DeepSeek", systemImage: "brain")
+                            .tag("deepseek")
+                        Label("Gemini", systemImage: "sparkles")
+                            .tag("gemini")
                     }
                     .onChange(of: provider) { newValue in
                         if newValue == "deepseek" && !["deepseek-chat", "deepseek-reasoner"].contains(modelName) {
@@ -43,12 +68,12 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Provider")
+                    Label("AI Provider", systemImage: "cpu")
                 }
 
                 if provider == "deepseek" {
                     Section {
-                        SecureField("DeepSeek API Key", text: $apiKey)
+                        SecureField("API Key", text: $apiKey)
                             .textContentType(.password)
                             .autocorrectionDisabled()
                         Picker("Model", selection: $modelName) {
@@ -56,13 +81,13 @@ struct SettingsView: View {
                             Text("deepseek-reasoner").tag("deepseek-reasoner")
                         }
                     } header: {
-                        Text("DeepSeek")
+                        Label("DeepSeek", systemImage: "brain")
                     } footer: {
                         Text("Chat is fast general-purpose. Reasoner enables chain-of-thought thinking.")
                     }
                 } else {
                     Section {
-                        SecureField("Gemini API Key", text: $geminiApiKey)
+                        SecureField("API Key", text: $geminiApiKey)
                             .textContentType(.password)
                             .autocorrectionDisabled()
                         Picker("Model", selection: $modelName) {
@@ -72,7 +97,7 @@ struct SettingsView: View {
                             Text("gemini-2.5-pro (paid)").tag("gemini-2.5-pro")
                         }
                     } header: {
-                        Text("Gemini")
+                        Label("Gemini", systemImage: "sparkles")
                     } footer: {
                         Text("Flash models are free tier. Pro models require a paid API key.")
                     }
@@ -80,10 +105,11 @@ struct SettingsView: View {
 
                 Section {
                     TextEditor(text: $systemPrompt)
+                        .font(.system(size: 13))
                         .frame(minHeight: 200)
                 } header: {
                     HStack {
-                        Text("System Prompt")
+                        Label("System Prompt", systemImage: "text.quote")
                         Spacer()
                         Button("Reset Default") {
                             systemPrompt = Self.defaultPrompt
@@ -97,12 +123,11 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(.indigo)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundColor(.indigo)
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
             .onAppear {
