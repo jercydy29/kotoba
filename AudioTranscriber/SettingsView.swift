@@ -23,6 +23,7 @@ struct SettingsView: View {
     @AppStorage("provider") private var provider = "deepseek"
     @AppStorage("apiKey") private var apiKey = ""
     @AppStorage("geminiApiKey") private var geminiApiKey = ""
+    @AppStorage("openaiApiKey") private var openaiApiKey = ""
     @AppStorage("modelName") private var modelName = "deepseek-chat"
     @AppStorage("systemPrompt") private var systemPrompt = ""
     @Environment(\.dismiss) private var dismiss
@@ -59,12 +60,16 @@ struct SettingsView: View {
                             .tag("deepseek")
                         Label("Gemini", systemImage: "sparkles")
                             .tag("gemini")
+                        Label("OpenAI", systemImage: "atom")
+                            .tag("openai")
                     }
                     .onChange(of: provider) { newValue in
                         if newValue == "deepseek" && !["deepseek-chat", "deepseek-reasoner"].contains(modelName) {
                             modelName = "deepseek-chat"
                         } else if newValue == "gemini" && !modelName.hasPrefix("gemini") {
                             modelName = "gemini-3-flash-preview"
+                        } else if newValue == "openai" && !["gpt-5.2", "gpt-5.3-codex"].contains(modelName) {
+                            modelName = "gpt-5.2"
                         }
                     }
                 } header: {
@@ -85,7 +90,7 @@ struct SettingsView: View {
                     } footer: {
                         Text("Chat is fast general-purpose. Reasoner enables chain-of-thought thinking.")
                     }
-                } else {
+                } else if provider == "gemini" {
                     Section {
                         SecureField("API Key", text: $geminiApiKey)
                             .textContentType(.password)
@@ -100,6 +105,20 @@ struct SettingsView: View {
                         Label("Gemini", systemImage: "sparkles")
                     } footer: {
                         Text("Flash models are free tier. Pro models require a paid API key.")
+                    }
+                } else {
+                    Section {
+                        SecureField("API Key", text: $openaiApiKey)
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                        Picker("Model", selection: $modelName) {
+                            Text("gpt-5.2").tag("gpt-5.2")
+                            Text("gpt-5.3-codex").tag("gpt-5.3-codex")
+                        }
+                    } header: {
+                        Label("OpenAI", systemImage: "atom")
+                    } footer: {
+                        Text("gpt-5.2 and gpt-5.3-codex offer maximum quality. Note: gpt-5.3-codex API access is coming soon.")
                     }
                 }
 
