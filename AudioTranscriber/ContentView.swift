@@ -56,8 +56,10 @@ struct ContentView: View {
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
-                recentPhrases.add(text)
-                Task { await deepSeek.translate(text: text) }
+                Task {
+                    await deepSeek.translate(text: text)
+                    recentPhrases.add(text, translatedText: deepSeek.translatedText)
+                }
             }
         }
         .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
@@ -130,7 +132,7 @@ struct ContentView: View {
                     ForEach(recentPhrases.phrases) { phrase in
                         Button {
                             speechRecognizer.transcribedText = phrase.sourceText
-                            Task { await deepSeek.translate(text: phrase.sourceText) }
+                            deepSeek.translatedText = phrase.translatedText
                         } label: {
                             Text(phrase.sourceText)
                                 .font(.system(size: 13, weight: .medium))
@@ -187,8 +189,11 @@ struct ContentView: View {
                         let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
                         guard !trimmed.isEmpty else { return }
                         speechRecognizer.transcribedText = keyboardText
-                        recentPhrases.add(trimmed)
-                        Task { await deepSeek.translate(text: keyboardText) }
+                        let inputText = keyboardText
+                        Task {
+                            await deepSeek.translate(text: inputText)
+                            recentPhrases.add(trimmed, translatedText: deepSeek.translatedText)
+                        }
                     }
                     .onChange(of: isKeyboardFocused) { focused in
                         if focused && !speechRecognizer.transcribedText.isEmpty {

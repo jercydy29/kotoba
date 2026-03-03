@@ -3,11 +3,13 @@ import Foundation
 struct RecentPhrase: Codable, Identifiable, Equatable {
     let id: UUID
     let sourceText: String
+    let translatedText: String
     let timestamp: Date
 
-    init(sourceText: String) {
+    init(sourceText: String, translatedText: String) {
         self.id = UUID()
         self.sourceText = sourceText
+        self.translatedText = translatedText
         self.timestamp = Date()
     }
 }
@@ -25,7 +27,7 @@ class RecentPhraseStore: ObservableObject {
         load()
     }
 
-    func add(_ text: String) {
+    func add(_ text: String, translatedText: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -33,7 +35,7 @@ class RecentPhraseStore: ObservableObject {
         phrases.removeAll { $0.sourceText == trimmed }
 
         // Insert at front
-        phrases.insert(RecentPhrase(sourceText: trimmed), at: 0)
+        phrases.insert(RecentPhrase(sourceText: trimmed, translatedText: translatedText), at: 0)
 
         // Cap size
         if phrases.count > maxCount {
