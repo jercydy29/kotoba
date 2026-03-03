@@ -6,7 +6,7 @@ class DeepSeekService: ObservableObject {
     @Published var isTranslating = false
     @Published var errorMessage: String?
 
-    func translate(text: String) async {
+    func translate(text: String, context: String = "") async {
         let provider = UserDefaults.standard.string(forKey: "provider") ?? "deepseek"
         let systemPrompt = UserDefaults.standard.string(forKey: "systemPrompt") ?? ""
         let modelName = UserDefaults.standard.string(forKey: "modelName") ?? "deepseek-chat"
@@ -18,12 +18,16 @@ class DeepSeekService: ObservableObject {
             return
         }
 
+        let userMessage = context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? text
+            : "Context: \(context.trimmingCharacters(in: .whitespacesAndNewlines))\n\nText: \(text)"
+
         if provider == "gemini" {
-            await translateWithGemini(text: text, systemPrompt: systemPrompt, modelName: modelName)
+            await translateWithGemini(text: userMessage, systemPrompt: systemPrompt, modelName: modelName)
         } else if provider == "openai" {
-            await translateWithOpenAI(text: text, systemPrompt: systemPrompt, modelName: modelName)
+            await translateWithOpenAI(text: userMessage, systemPrompt: systemPrompt, modelName: modelName)
         } else {
-            await translateWithDeepSeek(text: text, systemPrompt: systemPrompt, modelName: modelName)
+            await translateWithDeepSeek(text: userMessage, systemPrompt: systemPrompt, modelName: modelName)
         }
     }
 

@@ -15,6 +15,9 @@ struct ContentView: View {
     @State private var keyboardText = ""
     @FocusState private var isKeyboardFocused: Bool
     @State private var copiedId: String?
+    @State private var translationContext = ""
+    @State private var showContextInput = false
+    @FocusState private var isContextFocused: Bool
 
     private let cancelThreshold: CGFloat = -80
 
@@ -30,6 +33,8 @@ struct ContentView: View {
                         if !recentPhrases.phrases.isEmpty {
                             recentChips
                         }
+
+                        contextCard
 
                         sourceCard
 
@@ -57,7 +62,7 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
                 Task {
-                    await deepSeek.translate(text: text)
+                    await deepSeek.translate(text: text, context: translationContext)
                     recentPhrases.add(text, translatedText: deepSeek.translatedText)
                 }
             }
@@ -148,6 +153,67 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Context Card
+
+    private var contextCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showContextInput.toggle()
+                    if showContextInput {
+                        isContextFocused = true
+                    } else {
+                        isContextFocused = false
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Label("Context", systemImage: "text.quote")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(showContextInput || !translationContext.isEmpty ? .indigo : .secondary)
+                    if !translationContext.isEmpty {
+                        Text("· \(translationContext)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer()
+                    Image(systemName: showContextInput ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 4)
+            }
+
+            if showContextInput {
+                HStack(spacing: 8) {
+                    TextField("e.g. medical conversation, cooking recipe...", text: $translationContext)
+                        .font(.system(size: 14))
+                        .padding(12)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .focused($isContextFocused)
+                        .submitLabel(.done)
+                        .onSubmit {
+                            isContextFocused = false
+                            withAnimation(.easeInOut(duration: 0.2)) { showContextInput = false }
+                        }
+
+                    if !translationContext.isEmpty {
+                        Button {
+                            translationContext = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundColor(.secondary.opacity(0.6))
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
     // MARK: - Source Card
 
     private var sourceCard: some View {
@@ -191,7 +257,7 @@ struct ContentView: View {
                         speechRecognizer.transcribedText = keyboardText
                         let inputText = keyboardText
                         Task {
-                            await deepSeek.translate(text: inputText)
+                            await deepSeek.translate(text: inputText, context: translationContext)
                             recentPhrases.add(trimmed, translatedText: deepSeek.translatedText)
                         }
                     }
