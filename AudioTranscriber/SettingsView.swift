@@ -68,8 +68,8 @@ struct SettingsView: View {
                             modelName = "deepseek-chat"
                         } else if newValue == "gemini" && !modelName.hasPrefix("gemini") {
                             modelName = "gemini-3-flash-preview"
-                        } else if newValue == "openai" && !["gpt-5.2", "gpt-5.3-codex"].contains(modelName) {
-                            modelName = "gpt-5.2"
+                        } else if newValue == "openai" && modelName != "gpt-5.4" {
+                            modelName = "gpt-5.4"
                         }
                     }
                 } header: {
@@ -112,13 +112,12 @@ struct SettingsView: View {
                             .textContentType(.password)
                             .autocorrectionDisabled()
                         Picker("Model", selection: $modelName) {
-                            Text("gpt-5.2").tag("gpt-5.2")
-                            Text("gpt-5.3-codex").tag("gpt-5.3-codex")
+                            Text("gpt-5.4").tag("gpt-5.4")
                         }
                     } header: {
                         Label("OpenAI", systemImage: "atom")
                     } footer: {
-                        Text("gpt-5.2 and gpt-5.3-codex offer maximum quality. Note: gpt-5.3-codex API access is coming soon.")
+                        Text("GPT-5.4 is OpenAI's latest flagship model with 1M token context.")
                     }
                 }
 
