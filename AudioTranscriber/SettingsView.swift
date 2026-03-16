@@ -37,7 +37,7 @@ struct SettingsView: View {
                             .font(.system(size: 40))
                             .foregroundStyle(
                                 LinearGradient(
-                                    colors: [.indigo, .purple],
+                                    colors: [.vermillion, .deepVermillion],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -133,7 +133,7 @@ struct SettingsView: View {
                             systemPrompt = Self.defaultPrompt
                         }
                         .font(.caption)
-                        .foregroundColor(.indigo)
+                        .foregroundColor(.vermillion)
                     }
                 } footer: {
                     Text("Instructions for how the provider processes your transcription.")
@@ -141,7 +141,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .tint(.indigo)
+            .tint(.vermillion)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }

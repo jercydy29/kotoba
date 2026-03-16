@@ -89,12 +89,12 @@ struct ContentView: View {
     private var backgroundGradient: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.05, green: 0.05, blue: 0.12),
-                Color(red: 0.07, green: 0.04, blue: 0.15),
-                Color(red: 0.03, green: 0.03, blue: 0.09)
+                Color(red: 0.09, green: 0.07, blue: 0.06),
+                Color(red: 0.06, green: 0.05, blue: 0.04),
+                Color(red: 0.04, green: 0.03, blue: 0.03)
             ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+            startPoint: .top,
+            endPoint: .bottom
         )
     }
 
@@ -102,12 +102,20 @@ struct ContentView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text("Transcriber")
-                    .font(.system(size: 26, weight: .bold))
-                Text("Speak  ·  Translate  ·  Learn")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [.white, Color(white: 0.72)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                Text("SPEAK  ·  TRANSLATE  ·  LEARN")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(3)
+                    .foregroundColor(.vermillion.opacity(0.7))
             }
             Spacer()
         }
@@ -172,7 +180,7 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     Label("Context", systemImage: "text.quote")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(showContextInput || !translationContext.isEmpty ? .indigo : .secondary)
+                        .foregroundColor(showContextInput || !translationContext.isEmpty ? .vermillion : .secondary)
                     if !translationContext.isEmpty {
                         Text("· \(translationContext)")
                             .font(.system(size: 12))
@@ -290,7 +298,7 @@ struct ContentView: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.indigo.opacity(0.5), lineWidth: 1.5)
+                            .stroke(Color.vermillion.opacity(0.5), lineWidth: 1.5)
                     )
             } else {
                 Text(speechRecognizer.transcribedText.isEmpty
@@ -396,10 +404,10 @@ struct ContentView: View {
     }
 
     private func accentColor(for title: String) -> Color {
-        if title.contains("English") { return .cyan }
-        if title.contains("Japanese") || title.contains("🇯🇵") { return .pink }
-        if title.contains("Read") || title.contains("📖") { return .orange }
-        return .indigo
+        if title.contains("English") { return .jade }
+        if title.contains("Japanese") || title.contains("🇯🇵") { return .sakura }
+        if title.contains("Read") || title.contains("📖") { return .amber }
+        return .vermillion
     }
 
     // MARK: - Copy Button
@@ -502,7 +510,7 @@ struct ContentView: View {
                             Group {
                                 if showKeyboardInput {
                                     LinearGradient(
-                                        colors: [.indigo, .purple],
+                                        colors: [.vermillion, .deepVermillion],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
@@ -624,7 +632,7 @@ struct ContentView: View {
         } else {
             return AnyShapeStyle(
                 LinearGradient(
-                    colors: [.indigo, .purple],
+                    colors: [.vermillion, .deepVermillion],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -635,7 +643,7 @@ struct ContentView: View {
     private var micShadowColor: Color {
         if isCancelling { return .clear }
         if speechRecognizer.isRecording { return .red.opacity(0.4) }
-        return .indigo.opacity(0.3)
+        return .vermillion.opacity(0.3)
     }
 
     private var parsedSections: [TranslationSection] {
