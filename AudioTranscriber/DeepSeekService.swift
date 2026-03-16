@@ -6,10 +6,14 @@ class DeepSeekService: ObservableObject {
     @Published var isTranslating = false
     @Published var errorMessage: String?
 
-    func translate(text: String, context: String = "") async {
+    func translate(text: String, context: String = "", showVocabulary: Bool = false) async {
         let provider = UserDefaults.standard.string(forKey: "provider") ?? "deepseek"
-        let systemPrompt = UserDefaults.standard.string(forKey: "systemPrompt") ?? ""
+        var systemPrompt = UserDefaults.standard.string(forKey: "systemPrompt") ?? ""
         let modelName = UserDefaults.standard.string(forKey: "modelName") ?? "deepseek-chat"
+
+        if showVocabulary {
+            systemPrompt += SettingsView.vocabularyPrompt
+        }
 
         guard !text.isEmpty else { return }
 

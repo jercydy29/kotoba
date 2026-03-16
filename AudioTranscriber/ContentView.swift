@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var translationContext = ""
     @State private var showContextInput = false
     @FocusState private var isContextFocused: Bool
+    @AppStorage("isSubscribed") private var isSubscribed = true
 
     private let cancelThreshold: CGFloat = -80
 
@@ -64,7 +65,7 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
                 Task {
-                    await deepSeek.translate(text: text, context: translationContext)
+                    await deepSeek.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
                     recentPhrases.add(text, translatedText: deepSeek.translatedText)
                 }
             }
@@ -267,7 +268,7 @@ struct ContentView: View {
                         speechRecognizer.transcribedText = keyboardText
                         let inputText = keyboardText
                         Task {
-                            await deepSeek.translate(text: inputText, context: translationContext)
+                            await deepSeek.translate(text: inputText, context: translationContext, showVocabulary: isSubscribed)
                             recentPhrases.add(trimmed, translatedText: deepSeek.translatedText)
                         }
                     }
@@ -289,7 +290,7 @@ struct ContentView: View {
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
                         Task {
-                            await deepSeek.translate(text: text, context: translationContext)
+                            await deepSeek.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
                             recentPhrases.add(text, translatedText: deepSeek.translatedText)
                         }
                     }
@@ -375,6 +376,7 @@ struct ContentView: View {
 
     private func translationCard(for section: TranslationSection) -> some View {
         let accent = accentColor(for: section.title)
+        let isVocab = section.title.contains("Vocabulary") || section.title.contains("📝")
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -384,21 +386,98 @@ struct ContentView: View {
                 Spacer()
                 copyButton(text: section.content, id: section.id)
             }
-            Text(section.content)
-                .font(.custom("FiraCode-Regular", size: 16))
-                .foregroundColor(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+
+            if isVocab {
+                vocabularyList(from: section.content)
+            } else {
+                Text(section.content)
+                    .font(.custom("FiraCode-Regular", size: 16))
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
+    private func vocabularyList(from content: String) -> some View {
+        let entries = content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        return VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                if index > 0 {
+                    Divider().opacity(0.15).padding(.vertical, 6)
+                }
+                vocabularyRow(entry)
+            }
+        }
+    }
+
+    private func vocabularyRow(_ entry: String) -> some View {
+        let parsed = parseVocabEntry(entry)
+
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(parsed.word)
+                .font(.custom("FiraCode-Bold", size: 16))
+                .foregroundColor(.primary)
+
+            if !parsed.reading.isEmpty {
+                Text("  \(parsed.reading)")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+
+            if !parsed.meaning.isEmpty {
+                Text(parsed.meaning)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.vermillion.opacity(0.8))
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+
+    private func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
+        var cleaned = entry
+        // Strip leading bullet/dash markers
+        if let first = cleaned.first, "•-–—*·".contains(first) {
+            cleaned = String(cleaned.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+
+        // Try to split on " — " or " - " for meaning
+        var word = cleaned
+        var reading = ""
+        var meaning = ""
+
+        for separator in [" — ", " – ", " - "] {
+            if let range = cleaned.range(of: separator) {
+                word = String(cleaned[cleaned.startIndex..<range.lowerBound])
+                meaning = String(cleaned[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
+
+        // Extract (reading) from word part
+        if let parenStart = word.range(of: "("),
+           let parenEnd = word.range(of: ")", range: parenStart.upperBound..<word.endIndex) {
+            reading = String(word[parenStart.lowerBound...parenEnd.lowerBound])
+            word = String(word[word.startIndex..<parenStart.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+
+        return (word, reading, meaning)
+    }
+
     private func accentColor(for title: String) -> Color {
         if title.contains("English") { return .jade }
         if title.contains("Japanese") || title.contains("🇯🇵") { return .sakura }
         if title.contains("Read") || title.contains("📖") { return .amber }
+        if title.contains("Vocabulary") || title.contains("📝") { return .vermillion }
         return .vermillion
     }
 
@@ -640,7 +719,7 @@ struct ContentView: View {
 
     private var parsedSections: [TranslationSection] {
         let text = deepSeek.translatedText
-        let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:"]
+        let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:", "📝 Vocabulary:"]
         var sections: [TranslationSection] = []
 
         for (i, marker) in markers.enumerated() {

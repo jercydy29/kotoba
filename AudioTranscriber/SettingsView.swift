@@ -20,12 +20,19 @@ struct SettingsView: View {
     - Keep responses concise. No explanations or commentary unless the meaning is ambiguous.
     """
 
+    static let vocabularyPrompt = """
+
+    📝 Vocabulary:
+    [List the key words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.]
+    """
+
     @AppStorage("provider") private var provider = "deepseek"
     @AppStorage("apiKey") private var apiKey = ""
     @AppStorage("geminiApiKey") private var geminiApiKey = ""
     @AppStorage("openaiApiKey") private var openaiApiKey = ""
     @AppStorage("modelName") private var modelName = "deepseek-chat"
     @AppStorage("systemPrompt") private var systemPrompt = ""
+    @AppStorage("isSubscribed") private var isSubscribed = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -119,6 +126,14 @@ struct SettingsView: View {
                     } footer: {
                         Text("GPT-5.4 is OpenAI's latest flagship model with 1M token context.")
                     }
+                }
+
+                Section {
+                    Toggle("Vocabulary", isOn: $isSubscribed)
+                } header: {
+                    Label("Subscription", systemImage: "star.fill")
+                } footer: {
+                    Text("Shows key vocabulary from translations. Will be locked behind subscription later.")
                 }
 
                 Section {
