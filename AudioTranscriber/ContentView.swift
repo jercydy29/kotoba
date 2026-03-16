@@ -376,30 +376,22 @@ struct ContentView: View {
     private func translationCard(for section: TranslationSection) -> some View {
         let accent = accentColor(for: section.title)
 
-        return HStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accent)
-                .frame(width: 3)
-                .padding(.vertical, 14)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(section.title)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(accent)
-                    Spacer()
-                    copyButton(text: section.content, id: section.id)
-                }
-                Text(section.content)
-                    .font(.custom("FiraCode-Regular", size: 16))
-                    .foregroundColor(.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(section.title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(accent)
+                Spacer()
+                copyButton(text: section.content, id: section.id)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 14)
-            .padding(.vertical, 14)
+            Text(section.content)
+                .font(.custom("FiraCode-Regular", size: 16))
+                .foregroundColor(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
