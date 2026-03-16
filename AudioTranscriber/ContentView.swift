@@ -15,6 +15,8 @@ struct ContentView: View {
     @State private var keyboardText = ""
     @FocusState private var isKeyboardFocused: Bool
     @State private var copiedId: String?
+    @State private var isEditingTranscription = false
+    @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var showContextInput = false
     @FocusState private var isContextFocused: Bool
@@ -268,6 +270,28 @@ struct ContentView: View {
                             deepSeek.translatedText = ""
                         }
                     }
+            } else if isEditingTranscription {
+                TextField("Type something to translate...", text: $speechRecognizer.transcribedText)
+                    .font(.custom("FiraCode-Regular", size: 15))
+                    .focused($isTranscriptionFocused)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        isEditingTranscription = false
+                        isTranscriptionFocused = false
+                        let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
+                        guard !text.isEmpty else { return }
+                        Task {
+                            await deepSeek.translate(text: text, context: translationContext)
+                            recentPhrases.add(text, translatedText: deepSeek.translatedText)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.indigo.opacity(0.5), lineWidth: 1.5)
+                    )
             } else {
                 Text(speechRecognizer.transcribedText.isEmpty
                      ? "Hold the mic button and start speaking..."
@@ -285,6 +309,10 @@ struct ContentView: View {
                                     lineWidth: 1.5)
                     )
                     .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
+                    .onTapGesture {
+                        isEditingTranscription = true
+                        isTranscriptionFocused = true
+                    }
             }
         }
     }
