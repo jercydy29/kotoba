@@ -5,7 +5,11 @@ struct ContentView: View {
     @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var translationService = TranslationService()
     @ObservedObject private var recentPhrases = RecentPhraseStore.shared
+    @ObservedObject private var favorites = FavoritesStore.shared
     @State private var showSettings = false
+    @State private var showFavorites = false
+    @State private var heartScale: [String: CGFloat] = [:]
+    @State private var showCompletionCheck = false
     @State private var dragOffset: CGFloat = 0
     @State private var cancelled = false
     @State private var pulseScale: CGFloat = 1.0
@@ -61,6 +65,9 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $showFavorites) {
+            FavoritesView()
+        }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
@@ -81,6 +88,19 @@ struct ContentView: View {
             if newValue {
                 speechRecognizer.shouldAutoStop = false
                 Task { await speechRecognizer.stopRecording() }
+            }
+        }
+        .onChange(of: translationService.isTranslating) { isTranslating in
+            if !isTranslating && !translationService.translatedText.isEmpty {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                    showCompletionCheck = true
+                }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    withAnimation(.easeOut(duration: 0.3)) {
+                        showCompletionCheck = false
+                    }
+                }
             }
         }
     }
@@ -339,12 +359,38 @@ struct ContentView: View {
                     ProgressView()
                         .scaleEffect(0.6)
                         .tint(.secondary)
+                } else if showCompletionCheck {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(.green)
+                        .transition(.scale.combined(with: .opacity))
                 }
 
                 Spacer()
 
                 if !translationService.translatedText.isEmpty {
                     copyButton(text: translationService.translatedText, id: "all")
+
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                            favorites.toggleTranslation(
+                                sourceText: speechRecognizer.transcribedText,
+                                translatedText: translationService.translatedText
+                            )
+                            heartScale["translation"] = 1.3
+                        }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                                heartScale["translation"] = 1.0
+                            }
+                        }
+                    } label: {
+                        Image(systemName: favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? "heart.fill" : "heart")
+                            .font(.system(size: 13))
+                            .foregroundColor(favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? .vermillion : .secondary)
+                            .scaleEffect(heartScale["translation"] ?? 1.0)
+                    }
                 }
             }
             .padding(.horizontal, 4)
@@ -440,6 +486,25 @@ struct ContentView: View {
                     .foregroundColor(.vermillion.opacity(0.8))
                     .multilineTextAlignment(.trailing)
             }
+
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                    favorites.toggleWord(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
+                    heartScale[parsed.word] = 1.3
+                }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                        heartScale[parsed.word] = 1.0
+                    }
+                }
+            } label: {
+                Image(systemName: favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? "heart.fill" : "heart")
+                    .font(.system(size: 12))
+                    .foregroundColor(favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? .vermillion : .secondary.opacity(0.5))
+                    .scaleEffect(heartScale[parsed.word] ?? 1.0)
+            }
+            .padding(.leading, 8)
         }
     }
 
@@ -561,6 +626,13 @@ struct ContentView: View {
                 micButton
 
                 Spacer()
+
+                Button { showFavorites = true } label: {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(.secondary)
+                        .frame(width: 44, height: 48)
+                }
 
                 Button {
                     showKeyboardInput.toggle()
