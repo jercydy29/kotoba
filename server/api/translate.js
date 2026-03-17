@@ -52,7 +52,10 @@ export default async function handler(req, res) {
     systemPrompt += VOCABULARY_PROMPT;
   }
 
-  const trimmedContext = (context || "").trim();
+  const trimmedContext = (typeof context === "string" ? context : "").trim();
+  if (trimmedContext.length > 500) {
+    return res.status(400).json({ error: "Context exceeds 500 character limit" });
+  }
   const userMessage = trimmedContext
     ? `Context: ${trimmedContext}\n\nText: ${text}`
     : text;
