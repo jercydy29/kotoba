@@ -3,7 +3,7 @@ import UIKit
 
 struct ContentView: View {
     @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
-    @StateObject private var deepSeek = DeepSeekService()
+    @StateObject private var translationService = TranslationService()
     @ObservedObject private var recentPhrases = RecentPhraseStore.shared
     @State private var showSettings = false
     @State private var dragOffset: CGFloat = 0
@@ -43,7 +43,7 @@ struct ContentView: View {
 
                         translationCards
 
-                        if let error = speechRecognizer.errorMessage ?? deepSeek.errorMessage {
+                        if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
                             errorBanner(error)
                         }
                     }
@@ -65,8 +65,8 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
                 Task {
-                    await deepSeek.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
-                    recentPhrases.add(text, translatedText: deepSeek.translatedText)
+                    await translationService.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
+                    recentPhrases.add(text, translatedText: translationService.translatedText)
                 }
             }
         }
@@ -148,7 +148,7 @@ struct ContentView: View {
                     ForEach(recentPhrases.phrases) { phrase in
                         Button {
                             speechRecognizer.transcribedText = phrase.sourceText
-                            deepSeek.translatedText = phrase.translatedText
+                            translationService.translatedText = phrase.translatedText
                         } label: {
                             Text(phrase.sourceText)
                                 .font(.system(size: 13, weight: .medium))
@@ -268,15 +268,15 @@ struct ContentView: View {
                         speechRecognizer.transcribedText = keyboardText
                         let inputText = keyboardText
                         Task {
-                            await deepSeek.translate(text: inputText, context: translationContext, showVocabulary: isSubscribed)
-                            recentPhrases.add(trimmed, translatedText: deepSeek.translatedText)
+                            await translationService.translate(text: inputText, context: translationContext, showVocabulary: isSubscribed)
+                            recentPhrases.add(trimmed, translatedText: translationService.translatedText)
                         }
                     }
                     .onChange(of: isKeyboardFocused) { focused in
                         if focused && !speechRecognizer.transcribedText.isEmpty {
                             keyboardText = ""
                             speechRecognizer.transcribedText = ""
-                            deepSeek.translatedText = ""
+                            translationService.translatedText = ""
                         }
                     }
             } else if isEditingTranscription {
@@ -290,8 +290,8 @@ struct ContentView: View {
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
                         Task {
-                            await deepSeek.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
-                            recentPhrases.add(text, translatedText: deepSeek.translatedText)
+                            await translationService.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
+                            recentPhrases.add(text, translatedText: translationService.translatedText)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
@@ -335,7 +335,7 @@ struct ContentView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary)
 
-                if deepSeek.isTranslating {
+                if translationService.isTranslating {
                     ProgressView()
                         .scaleEffect(0.6)
                         .tint(.secondary)
@@ -343,18 +343,18 @@ struct ContentView: View {
 
                 Spacer()
 
-                if !deepSeek.translatedText.isEmpty {
-                    copyButton(text: deepSeek.translatedText, id: "all")
+                if !translationService.translatedText.isEmpty {
+                    copyButton(text: translationService.translatedText, id: "all")
                 }
             }
             .padding(.horizontal, 4)
 
-            if deepSeek.translatedText.isEmpty {
+            if translationService.translatedText.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "text.bubble")
                         .font(.system(size: 32, weight: .light))
                         .foregroundColor(.secondary.opacity(0.25))
-                    Text(deepSeek.isTranslating
+                    Text(translationService.isTranslating
                          ? "Translating..."
                          : "Translation will appear here")
                         .font(.system(size: 14, weight: .medium))
@@ -369,7 +369,7 @@ struct ContentView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: deepSeek.translatedText)
+                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: translationService.translatedText)
             }
         }
     }
@@ -567,7 +567,7 @@ struct ContentView: View {
                     if showKeyboardInput {
                         keyboardText = ""
                         speechRecognizer.transcribedText = ""
-                        deepSeek.translatedText = ""
+                        translationService.translatedText = ""
                         isKeyboardFocused = true
                     } else {
                         isKeyboardFocused = false
@@ -718,7 +718,7 @@ struct ContentView: View {
     }
 
     private var parsedSections: [TranslationSection] {
-        let text = deepSeek.translatedText
+        let text = translationService.translatedText
         let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:", "📝 Vocabulary:"]
         var sections: [TranslationSection] = []
 
