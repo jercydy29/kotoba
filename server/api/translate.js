@@ -20,7 +20,8 @@ Rules:
 const VOCABULARY_PROMPT = `
 
 📝 Vocabulary:
-[List the key words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.]`;
+[List the key content words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.
+Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
