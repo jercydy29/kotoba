@@ -11,7 +11,7 @@
 		A1000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000002 /* ContentView.swift */; };
 		A1000003 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000003 /* SpeechRecognizer.swift */; };
 		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000005 /* SettingsView.swift */; };
-		A1000005 /* DeepSeekService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* DeepSeekService.swift */; };
+		A1000005 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* TranslationService.swift */; };
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
@@ -24,7 +24,7 @@
 		A2000003 /* SpeechRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizer.swift; sourceTree = "<group>"; };
 		A2000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000005 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		A2000006 /* DeepSeekService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekService.swift; sourceTree = "<group>"; };
+		A2000006 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
@@ -58,7 +58,7 @@
 				A2000002 /* ContentView.swift */,
 				A2000003 /* SpeechRecognizer.swift */,
 				A2000005 /* SettingsView.swift */,
-				A2000006 /* DeepSeekService.swift */,
+				A2000006 /* TranslationService.swift */,
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
 				A4000004 /* Fonts */,
@@ -141,7 +141,7 @@
 				A1000002 /* ContentView.swift in Sources */,
 				A1000003 /* SpeechRecognizer.swift in Sources */,
 				A1000004 /* SettingsView.swift in Sources */,
-				A1000005 /* DeepSeekService.swift in Sources */,
+				A1000005 /* TranslationService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,
 				A1000009 /* RecentPhraseStore.swift in Sources */,
 			);
