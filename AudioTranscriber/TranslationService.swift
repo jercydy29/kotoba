@@ -6,7 +6,7 @@ class TranslationService: ObservableObject {
     @Published var isTranslating = false
     @Published var errorMessage: String?
 
-    private let serverURL = "https://YOUR_APP.vercel.app/api/translate"
+    private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private let appSecret = "transcriber-app-2026"
 
     func translate(text: String, context: String = "", showVocabulary: Bool = false) async {
