@@ -15,16 +15,18 @@ struct ContentView: View {
     @State private var pulseScale: CGFloat = 1.0
     @State private var pulseOpacity: Double = 0.6
     @State private var hasTriggeredCancelHaptic = false
-    @State private var showKeyboardInput = false
-    @State private var keyboardText = ""
-    @FocusState private var isKeyboardFocused: Bool
     @State private var copiedId: String?
-    @State private var isEditingTranscription = false
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var showContextInput = false
     @FocusState private var isContextFocused: Bool
+    @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = true
+
+    private let contextTags = [
+        "Osaka dialect", "Kansai-ben", "Formal", "Casual",
+        "Gen Z", "Part-time job", "Interview", "With friend", "At restaurant"
+    ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
     private let cancelThreshold: CGFloat = -80
@@ -73,7 +75,7 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
                 Task {
-                    await translationService.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
+                    await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
                     recentPhrases.add(text, translatedText: translationService.translatedText)
                 }
             }
@@ -187,12 +189,17 @@ struct ContentView: View {
 
     // MARK: - Context Card
 
+    private var activeContext: String {
+        if !selectedContextTag.isEmpty { return selectedContextTag }
+        return translationContext
+    }
+
     private var contextCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     showContextInput.toggle()
-                    if showContextInput {
+                    if showContextInput && selectedContextTag.isEmpty {
                         isContextFocused = true
                     } else {
                         isContextFocused = false
@@ -200,11 +207,11 @@ struct ContentView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Label("Context", systemImage: "text.quote")
+                    Label("Context / Tone", systemImage: "text.quote")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(showContextInput || !translationContext.isEmpty ? .vermillion : .secondary)
-                    if !translationContext.isEmpty {
-                        Text("· \(translationContext)")
+                        .foregroundColor(showContextInput || !activeContext.isEmpty ? .vermillion : .secondary)
+                    if !activeContext.isEmpty {
+                        Text("· \(activeContext)")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
@@ -219,26 +226,69 @@ struct ContentView: View {
             }
 
             if showContextInput {
-                HStack(spacing: 8) {
-                    TextField("e.g. medical conversation, cooking recipe...", text: $translationContext)
-                        .font(.system(size: 14))
-                        .padding(12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                        .focused($isContextFocused)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            isContextFocused = false
-                            withAnimation(.easeInOut(duration: 0.2)) { showContextInput = false }
+                VStack(alignment: .leading, spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(contextTags, id: \.self) { tag in
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        if selectedContextTag == tag {
+                                            selectedContextTag = ""
+                                        } else {
+                                            selectedContextTag = tag
+                                            translationContext = ""
+                                            isContextFocused = false
+                                        }
+                                    }
+                                } label: {
+                                    Text(tag)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(selectedContextTag == tag ? .white : .primary)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            selectedContextTag == tag
+                                                ? AnyShapeStyle(LinearGradient(
+                                                    colors: [.vermillion, .deepVermillion],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing))
+                                                : AnyShapeStyle(.ultraThinMaterial),
+                                            in: Capsule()
+                                        )
+                                }
+                            }
                         }
+                    }
 
-                    if !translationContext.isEmpty {
-                        Button {
-                            translationContext = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundColor(.secondary.opacity(0.6))
+                    if selectedContextTag.isEmpty {
+                        HStack(spacing: 8) {
+                            TextField("Or type custom context...", text: $translationContext)
+                                .font(.system(size: 14))
+                                .padding(12)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                .focused($isContextFocused)
+                                .submitLabel(.done)
+                                .onSubmit {
+                                    isContextFocused = false
+                                    withAnimation(.easeInOut(duration: 0.2)) { showContextInput = false }
+                                }
+                                .onChange(of: translationContext) { newValue in
+                                    if !newValue.isEmpty {
+                                        selectedContextTag = ""
+                                    }
+                                }
+
+                            if !translationContext.isEmpty {
+                                Button {
+                                    translationContext = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundColor(.secondary.opacity(0.6))
+                                }
+                            }
                         }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -251,8 +301,7 @@ struct ContentView: View {
     private var sourceCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Label(showKeyboardInput ? "Type" : "Transcription",
-                      systemImage: showKeyboardInput ? "keyboard" : "waveform")
+                Label("Transcription", systemImage: "waveform")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary)
 
@@ -273,76 +322,47 @@ struct ContentView: View {
             .padding(.horizontal, 4)
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
-            if showKeyboardInput {
-                TextField("Type something to translate...", text: $keyboardText)
-                    .font(.custom("FiraCode-Regular", size: 15))
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    .focused($isKeyboardFocused)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        isKeyboardFocused = false
-                        showKeyboardInput = false
-                        let trimmed = keyboardText.trimmingCharacters(in: .whitespaces)
-                        guard !trimmed.isEmpty else { return }
-                        speechRecognizer.transcribedText = keyboardText
-                        let inputText = keyboardText
-                        Task {
-                            await translationService.translate(text: inputText, context: translationContext, showVocabulary: isSubscribed)
-                            recentPhrases.add(trimmed, translatedText: translationService.translatedText)
-                        }
-                    }
-                    .onChange(of: isKeyboardFocused) { focused in
-                        if focused && !speechRecognizer.transcribedText.isEmpty {
-                            keyboardText = ""
-                            speechRecognizer.transcribedText = ""
-                            translationService.translatedText = ""
-                        }
-                    }
-            } else if isEditingTranscription {
-                TextField("Type something to translate...", text: $speechRecognizer.transcribedText)
+            ZStack(alignment: .trailing) {
+                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText)
                     .font(.custom("FiraCode-Regular", size: 15))
                     .focused($isTranscriptionFocused)
                     .submitLabel(.done)
                     .onSubmit {
-                        isEditingTranscription = false
                         isTranscriptionFocused = false
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
                         Task {
-                            await translationService.translate(text: text, context: translationContext, showVocabulary: isSubscribed)
+                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
                             recentPhrases.add(text, translatedText: translationService.translatedText)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .padding(16)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.vermillion.opacity(0.5), lineWidth: 1.5)
-                    )
-            } else {
-                Text(speechRecognizer.transcribedText.isEmpty
-                     ? "Hold the mic button and start speaking..."
-                     : speechRecognizer.transcribedText)
-                    .font(.custom("FiraCode-Regular", size: 15))
-                    .foregroundColor(speechRecognizer.transcribedText.isEmpty
-                                    ? .secondary.opacity(0.4) : .primary)
+                    .padding(.trailing, !speechRecognizer.transcribedText.isEmpty ? 28 : 0)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .padding(16)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(speechRecognizer.isRecording
-                                    ? Color.red.opacity(0.4) : Color.clear,
+                                    ? Color.red.opacity(0.4)
+                                    : isTranscriptionFocused ? Color.vermillion.opacity(0.5) : Color.clear,
                                     lineWidth: 1.5)
                     )
                     .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
-                    .onTapGesture {
-                        isEditingTranscription = true
-                        isTranscriptionFocused = true
+
+                if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            speechRecognizer.transcribedText = ""
+                            translationService.translatedText = ""
+                            isTranscriptionFocused = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(.secondary.opacity(0.6))
                     }
+                    .padding(.trailing, 14)
+                }
             }
         }
     }
@@ -635,23 +655,19 @@ struct ContentView: View {
                     }
 
                     Button {
-                        showKeyboardInput.toggle()
-                        if showKeyboardInput {
-                            keyboardText = ""
-                            speechRecognizer.transcribedText = ""
-                            translationService.translatedText = ""
-                            isKeyboardFocused = true
+                        if isTranscriptionFocused {
+                            isTranscriptionFocused = false
                         } else {
-                            isKeyboardFocused = false
+                            isTranscriptionFocused = true
                         }
                     } label: {
                         Image(systemName: "keyboard")
                             .font(.system(size: 18))
-                            .foregroundColor(showKeyboardInput ? .white : .secondary)
+                            .foregroundColor(isTranscriptionFocused ? .white : .secondary)
                             .frame(width: 48, height: 48)
                             .background(
                                 Group {
-                                    if showKeyboardInput {
+                                    if isTranscriptionFocused {
                                         LinearGradient(
                                             colors: [.vermillion, .deepVermillion],
                                             startPoint: .topLeading,
@@ -663,7 +679,7 @@ struct ContentView: View {
                                 }
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .animation(.easeInOut(duration: 0.2), value: showKeyboardInput)
+                            .animation(.easeInOut(duration: 0.2), value: isTranscriptionFocused)
                     }
                 }
             }
