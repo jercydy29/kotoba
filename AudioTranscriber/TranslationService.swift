@@ -16,7 +16,11 @@ class TranslationService: ObservableObject {
         errorMessage = nil
         translatedText = ""
 
-        let url = URL(string: serverURL)!
+        guard let url = URL(string: serverURL) else {
+            errorMessage = "Invalid server URL."
+            isTranslating = false
+            return
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(appSecret)", forHTTPHeaderField: "Authorization")

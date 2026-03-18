@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct FavoritesView: View {
-    @ObservedObject private var store = FavoritesStore.shared
+    @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab = 0
 

@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
-    @ObservedObject private var speechRecognizer = SpeechRecognizer.shared
+    @StateObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var translationService = TranslationService()
-    @ObservedObject private var recentPhrases = RecentPhraseStore.shared
-    @ObservedObject private var favorites = FavoritesStore.shared
+    @StateObject private var recentPhrases = RecentPhraseStore.shared
+    @StateObject private var favorites = FavoritesStore.shared
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var heartScale: [String: CGFloat] = [:]
@@ -364,6 +364,37 @@ struct ContentView: View {
                     .padding(.trailing, 14)
                 }
             }
+
+            if isTranscriptionFocused && !speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces).isEmpty {
+                HStack {
+                    Spacer()
+                    Button {
+                        isTranscriptionFocused = false
+                        let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
+                        Task {
+                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
+                            recentPhrases.add(text, translatedText: translationService.translatedText)
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.system(size: 14))
+                            Text("Translate")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            LinearGradient(colors: [.vermillion, .deepVermillion],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: Capsule()
+                        )
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                .animation(.easeInOut(duration: 0.2), value: isTranscriptionFocused)
+            }
         }
     }
 
@@ -480,13 +511,14 @@ struct ContentView: View {
                 if index > 0 {
                     Divider().opacity(0.15).padding(.vertical, 6)
                 }
-                vocabularyRow(entry)
+                vocabularyRow(entry, index: index)
             }
         }
     }
 
-    private func vocabularyRow(_ entry: String) -> some View {
+    private func vocabularyRow(_ entry: String, index: Int) -> some View {
         let parsed = parseVocabEntry(entry)
+        let heartKey = "\(parsed.word)_\(parsed.reading)_\(index)"
 
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(parsed.word)
@@ -511,19 +543,19 @@ struct ContentView: View {
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
                     favorites.toggleWord(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
-                    heartScale[parsed.word] = 1.3
+                    heartScale[heartKey] = 1.3
                 }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                        heartScale[parsed.word] = 1.0
+                        heartScale[heartKey] = 1.0
                     }
                 }
             } label: {
                 Image(systemName: favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? "heart.fill" : "heart")
                     .font(.system(size: 12))
                     .foregroundColor(favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? .vermillion : .secondary.opacity(0.5))
-                    .scaleEffect(heartScale[parsed.word] ?? 1.0)
+                    .scaleEffect(heartScale[heartKey] ?? 1.0)
             }
             .padding(.leading, 8)
         }
@@ -552,7 +584,7 @@ struct ContentView: View {
         // Extract (reading) from word part
         if let parenStart = word.range(of: "("),
            let parenEnd = word.range(of: ")", range: parenStart.upperBound..<word.endIndex) {
-            reading = String(word[parenStart.lowerBound...parenEnd.lowerBound])
+            reading = String(word[parenStart.upperBound..<parenEnd.lowerBound])
             word = String(word[word.startIndex..<parenStart.lowerBound]).trimmingCharacters(in: .whitespaces)
         }
 
@@ -658,6 +690,8 @@ struct ContentView: View {
                         if isTranscriptionFocused {
                             isTranscriptionFocused = false
                         } else {
+                            speechRecognizer.transcribedText = ""
+                            translationService.translatedText = ""
                             isTranscriptionFocused = true
                         }
                     } label: {
