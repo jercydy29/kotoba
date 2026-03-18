@@ -67,11 +67,13 @@ struct FavoritesView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                    }
-                    .onDelete { indexSet in
-                        indexSet.forEach { i in
-                            store.removeTranslation(store.translations[i])
-                        }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    store.removeTranslation(translation)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                            }
                     }
                 }
                 .listStyle(.plain)
@@ -96,11 +98,13 @@ struct FavoritesView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                    }
-                    .onDelete { indexSet in
-                        indexSet.forEach { i in
-                            store.removeWord(store.words[i])
-                        }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    store.removeWord(savedWord)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                            }
                     }
                 }
                 .listStyle(.plain)
@@ -161,35 +165,21 @@ private struct SentenceCardRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header — always visible
-            Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top) {
-                        Text(translation.sourceText)
-                            .font(.custom("FiraCode-Regular", size: 14))
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(translation.sourceText)
+                    .font(.custom("FiraCode-Regular", size: 14))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .padding(.leading, 8)
-                    }
-
-                    if !isExpanded {
-                        Text(japanesePreview)
-                            .font(.custom("FiraCode-Regular", size: 13))
-                            .foregroundColor(.sakura)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
+                if !isExpanded {
+                    Text(japanesePreview)
+                        .font(.custom("FiraCode-Regular", size: 13))
+                        .foregroundColor(.sakura)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
-            .buttonStyle(.plain)
 
             // Expanded content
             if isExpanded {
@@ -203,6 +193,12 @@ private struct SentenceCardRow: View {
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                isExpanded.toggle()
             }
         }
         .padding(.horizontal, 14)
