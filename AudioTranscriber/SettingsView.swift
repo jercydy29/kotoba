@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("isSubscribed") private var isSubscribed = true
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -28,6 +29,14 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                     .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    Toggle("Corrected English", isOn: $showCorrectedEnglish)
+                } header: {
+                    Label("Display", systemImage: "eye")
+                } footer: {
+                    Text("Show the corrected English section in translation results.")
                 }
 
                 Section {

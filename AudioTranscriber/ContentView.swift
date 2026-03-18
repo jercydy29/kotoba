@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var showContextInput = false
     @FocusState private var isContextFocused: Bool
     @AppStorage("isSubscribed") private var isSubscribed = true
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
     private let cancelThreshold: CGFloat = -80
 
@@ -410,7 +411,7 @@ struct ContentView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 VStack(spacing: 10) {
-                    ForEach(parsedSections) { section in
+                    ForEach(filteredSections) { section in
                         translationCard(for: section)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -613,57 +614,57 @@ struct ContentView: View {
                 .padding(.bottom, 8)
             }
 
-            HStack(alignment: .center) {
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.secondary)
-                        .frame(width: 48, height: 48)
-                }
-
-                Spacer()
-
+            ZStack {
                 micButton
 
-                Spacer()
-
-                Button { showFavorites = true } label: {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(.secondary)
-                        .frame(width: 44, height: 48)
-                }
-
-                Button {
-                    showKeyboardInput.toggle()
-                    if showKeyboardInput {
-                        keyboardText = ""
-                        speechRecognizer.transcribedText = ""
-                        translationService.translatedText = ""
-                        isKeyboardFocused = true
-                    } else {
-                        isKeyboardFocused = false
+                HStack {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.secondary)
+                            .frame(width: 48, height: 48)
                     }
-                } label: {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 18))
-                        .foregroundColor(showKeyboardInput ? .white : .secondary)
-                        .frame(width: 48, height: 48)
-                        .background(
-                            Group {
-                                if showKeyboardInput {
-                                    LinearGradient(
-                                        colors: [.vermillion, .deepVermillion],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                } else {
-                                    Color.clear
+
+                    Spacer()
+
+                    Button { showFavorites = true } label: {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(.secondary)
+                            .frame(width: 44, height: 48)
+                    }
+
+                    Button {
+                        showKeyboardInput.toggle()
+                        if showKeyboardInput {
+                            keyboardText = ""
+                            speechRecognizer.transcribedText = ""
+                            translationService.translatedText = ""
+                            isKeyboardFocused = true
+                        } else {
+                            isKeyboardFocused = false
+                        }
+                    } label: {
+                        Image(systemName: "keyboard")
+                            .font(.system(size: 18))
+                            .foregroundColor(showKeyboardInput ? .white : .secondary)
+                            .frame(width: 48, height: 48)
+                            .background(
+                                Group {
+                                    if showKeyboardInput {
+                                        LinearGradient(
+                                            colors: [.vermillion, .deepVermillion],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    } else {
+                                        Color.clear
+                                    }
                                 }
-                            }
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .animation(.easeInOut(duration: 0.2), value: showKeyboardInput)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .animation(.easeInOut(duration: 0.2), value: showKeyboardInput)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -818,6 +819,15 @@ struct ContentView: View {
         }
 
         return sections
+    }
+
+    private var filteredSections: [TranslationSection] {
+        parsedSections.filter { section in
+            if !showCorrectedEnglish && section.title.contains("Corrected English") {
+                return false
+            }
+            return true
+        }
     }
 }
 

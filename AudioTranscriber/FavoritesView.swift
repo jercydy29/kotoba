@@ -161,6 +161,7 @@ struct FavoritesView: View {
 private struct SentenceCardRow: View {
     let translation: SavedTranslation
     @State private var isExpanded = false
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -188,7 +189,7 @@ private struct SentenceCardRow: View {
                         .opacity(0.15)
                         .padding(.top, 8)
 
-                    ForEach(parsedSections, id: \.title) { section in
+                    ForEach(filteredSections, id: \.title) { section in
                         expandedSection(section)
                     }
                 }
@@ -271,6 +272,15 @@ private struct SentenceCardRow: View {
         }
 
         return sections
+    }
+
+    private var filteredSections: [(title: String, content: String)] {
+        parsedSections.filter { section in
+            if !showCorrectedEnglish && section.title.contains("Corrected English") {
+                return false
+            }
+            return true
+        }
     }
 
     private func accentColor(for title: String) -> Color {
