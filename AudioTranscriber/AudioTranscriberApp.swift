@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct AudioTranscriberApp: App {
+struct KotobaApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

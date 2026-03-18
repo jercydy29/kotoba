@@ -20,7 +20,7 @@ struct SettingsView: View {
                                 )
                             )
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Transcriber")
+                            Text("Kotoba")
                                 .font(.system(size: 18, weight: .bold))
                             Text("Speech to Japanese Translation")
                                 .font(.system(size: 12, weight: .medium))
