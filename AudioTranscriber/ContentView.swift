@@ -21,9 +21,10 @@ struct ContentView: View {
     @State private var showContextInput = false
     @FocusState private var isContextFocused: Bool
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
-    @AppStorage("isSubscribed") private var isSubscribed = true
+    @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
+    @State private var showPaywall = false
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -80,6 +81,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showLanguagePicker) {
             LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
@@ -336,7 +340,11 @@ struct ContentView: View {
                 Spacer()
 
                 Button {
-                    showLanguagePicker = true
+                    if isSubscribed {
+                        showLanguagePicker = true
+                    } else {
+                        showPaywall = true
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Text(selectedLanguage.flag)
@@ -434,6 +442,10 @@ struct ContentView: View {
                     copyButton(text: translationService.translatedText, id: "all")
 
                     Button {
+                        guard isSubscribed else {
+                            showPaywall = true
+                            return
+                        }
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
                             favorites.toggleTranslation(
                                 sourceText: speechRecognizer.transcribedText,
@@ -551,6 +563,10 @@ struct ContentView: View {
             }
 
             Button {
+                guard isSubscribed else {
+                    showPaywall = true
+                    return
+                }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
                     favorites.toggleWord(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
                     heartScale[heartKey] = 1.3
@@ -672,7 +688,13 @@ struct ContentView: View {
 
                     Spacer()
 
-                    Button { showFavorites = true } label: {
+                    Button {
+                        if isSubscribed {
+                            showFavorites = true
+                        } else {
+                            showPaywall = true
+                        }
+                    } label: {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 18))
                             .foregroundColor(.secondary)
@@ -873,7 +895,13 @@ struct ContentView: View {
 
     private var filteredSections: [TranslationSection] {
         parsedSections.filter { section in
+            if !isSubscribed && section.title.contains("Corrected English") {
+                return false
+            }
             if !showCorrectedEnglish && section.title.contains("Corrected English") {
+                return false
+            }
+            if !isSubscribed && (section.title.contains("Vocabulary") || section.title.contains("📝")) {
                 return false
             }
             return true

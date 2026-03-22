@@ -18,6 +18,7 @@
 		A100000B /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D /* FavoritesView.swift */; };
 		A100000C /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000E /* SupportedLanguage.swift */; };
 		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
+		A100000E /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* PaywallView.swift */; };
 		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
 		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
 /* End PBXBuildFile section */
@@ -35,6 +36,7 @@
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
 		A200000E /* SupportedLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedLanguage.swift; sourceTree = "<group>"; };
 		A200000F /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
+		A2000011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
 		A2000009 /* FiraCode-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Bold.ttf"; sourceTree = "<group>"; };
 		A2000010 /* AudioTranscriber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AudioTranscriber.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -73,6 +75,7 @@
 				A200000D /* FavoritesView.swift */,
 				A200000E /* SupportedLanguage.swift */,
 				A200000F /* LanguagePickerView.swift */,
+				A2000011 /* PaywallView.swift */,
 				A4000004 /* Fonts */,
 				A2000004 /* Info.plist */,
 			);
@@ -160,6 +163,7 @@
 				A100000B /* FavoritesView.swift in Sources */,
 				A100000C /* SupportedLanguage.swift in Sources */,
 				A100000D /* LanguagePickerView.swift in Sources */,
+				A100000E /* PaywallView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

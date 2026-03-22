@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage("isSubscribed") private var isSubscribed = true
+    @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @Environment(\.dismiss) private var dismiss
 
