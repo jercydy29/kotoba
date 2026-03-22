@@ -323,8 +323,9 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
             ZStack(alignment: .trailing) {
-                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText)
+                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText, axis: .vertical)
                     .font(.custom("FiraCode-Regular", size: 15))
+                    .lineLimit(1...6)
                     .focused($isTranscriptionFocused)
                     .submitLabel(.done)
                     .onSubmit {
