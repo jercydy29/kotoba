@@ -8,6 +8,15 @@ class TranslationService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private let appSecret = "transcriber-app-2026"
+    var currentTask: Task<Void, Never>?
+
+    func cancelTranslation() {
+        currentTask?.cancel()
+        currentTask = nil
+        isTranslating = false
+        errorMessage = nil
+        translatedText = ""
+    }
 
     func translate(text: String, context: String = "", showVocabulary: Bool = false) async {
         guard !text.isEmpty else { return }
@@ -47,6 +56,8 @@ class TranslationService: ObservableObject {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
 
+            guard !Task.isCancelled else { return }
+
             guard let httpResponse = response as? HTTPURLResponse else {
                 errorMessage = "Invalid response."
                 isTranslating = false
@@ -62,6 +73,8 @@ class TranslationService: ObservableObject {
             } else {
                 errorMessage = "Unexpected error (\(httpResponse.statusCode))."
             }
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = "Connection failed. Check your internet and try again."
         }

@@ -74,7 +74,7 @@ struct ContentView: View {
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
-                Task {
+                translationService.currentTask = Task {
                     await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
                     recentPhrases.add(text, translatedText: translationService.translatedText)
                 }
@@ -331,7 +331,7 @@ struct ContentView: View {
                         isTranscriptionFocused = false
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
-                        Task {
+                        translationService.currentTask = Task {
                             await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
                             recentPhrases.add(text, translatedText: translationService.translatedText)
                         }
@@ -351,50 +351,26 @@ struct ContentView: View {
 
                 if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            speechRecognizer.transcribedText = ""
-                            translationService.translatedText = ""
-                            isTranscriptionFocused = false
+                        if translationService.isTranslating {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                translationService.cancelTranslation()
+                            }
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                speechRecognizer.transcribedText = ""
+                                translationService.translatedText = ""
+                                isTranscriptionFocused = false
+                            }
                         }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16))
-                            .foregroundColor(.secondary.opacity(0.6))
+                            .foregroundColor(translationService.isTranslating ? .red.opacity(0.7) : .secondary.opacity(0.6))
                     }
                     .padding(.trailing, 14)
                 }
             }
 
-            if isTranscriptionFocused && !speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces).isEmpty {
-                HStack {
-                    Spacer()
-                    Button {
-                        isTranscriptionFocused = false
-                        let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
-                        Task {
-                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
-                            recentPhrases.add(text, translatedText: translationService.translatedText)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.right.circle.fill")
-                                .font(.system(size: 14))
-                            Text("Translate")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            LinearGradient(colors: [.vermillion, .deepVermillion],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: Capsule()
-                        )
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .trailing)))
-                .animation(.easeInOut(duration: 0.2), value: isTranscriptionFocused)
-            }
         }
     }
 
