@@ -15,6 +15,7 @@ enum SupportedLanguage: String, CaseIterable, Identifiable {
     case hindi = "hi-IN"
     case arabic = "ar-SA"
     case russian = "ru-RU"
+    case khmer = "km-KH"
 
     var id: String { rawValue }
 
@@ -34,6 +35,7 @@ enum SupportedLanguage: String, CaseIterable, Identifiable {
         case .hindi: return "Hindi"
         case .arabic: return "Arabic"
         case .russian: return "Russian"
+        case .khmer: return "Khmer"
         }
     }
 
@@ -53,6 +55,7 @@ enum SupportedLanguage: String, CaseIterable, Identifiable {
         case .hindi: return "🇮🇳"
         case .arabic: return "🇸🇦"
         case .russian: return "🇷🇺"
+        case .khmer: return "🇰🇭"
         }
     }
 
