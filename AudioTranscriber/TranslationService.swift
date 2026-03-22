@@ -18,7 +18,7 @@ class TranslationService: ObservableObject {
         translatedText = ""
     }
 
-    func translate(text: String, context: String = "", showVocabulary: Bool = false) async {
+    func translate(text: String, context: String = "", showVocabulary: Bool = false, sourceLanguage: String = "en-US") async {
         guard !text.isEmpty else { return }
 
         isTranslating = true
@@ -44,6 +44,7 @@ class TranslationService: ObservableObject {
         if showVocabulary {
             body["showVocabulary"] = true
         }
+        body["sourceLanguage"] = sourceLanguage
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)

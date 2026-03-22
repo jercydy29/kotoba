@@ -85,7 +85,7 @@ struct ContentView: View {
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
                 translationService.currentTask = Task {
-                    await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
+                    await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
                     recentPhrases.add(text, translatedText: translationService.translatedText)
                 }
             }
@@ -366,7 +366,7 @@ struct ContentView: View {
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
                         translationService.currentTask = Task {
-                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed)
+                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
                             recentPhrases.add(text, translatedText: translationService.translatedText)
                         }
                     }
