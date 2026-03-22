@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var showFavorites = false
     @State private var heartScale: [String: CGFloat] = [:]
     @State private var showCompletionCheck = false
-    @State private var dragOffset: CGFloat = 0
+    @State private var dragOffset: CGSize = .zero
     @State private var cancelled = false
     @State private var pulseScale: CGFloat = 1.0
     @State private var pulseOpacity: Double = 0.6
@@ -29,7 +29,8 @@ struct ContentView: View {
     ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
-    private let cancelThreshold: CGFloat = -80
+    private let cancelThreshold: CGFloat = 80
+    private let maxDragRadius: CGFloat = 90
 
     var body: some View {
         ZStack {
@@ -626,23 +627,6 @@ struct ContentView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 0) {
-            if speechRecognizer.isRecording {
-                VStack(spacing: 4) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: isCancelling ? 36 : 24))
-                        .foregroundColor(isCancelling ? .red : .secondary)
-                        .scaleEffect(isCancelling ? 1.1 : 1.0)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.6),
-                                   value: isCancelling)
-                    Text("Swipe up to cancel")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(isCancelling ? .red : .secondary)
-                }
-                .opacity(dragOffset < -20 ? 1 : 0)
-                .animation(.easeOut(duration: 0.15), value: dragOffset)
-                .padding(.bottom, 8)
-            }
-
             ZStack {
                 micButton
 
@@ -735,22 +719,23 @@ struct ContentView: View {
                 .animation(.spring(response: 0.3, dampingFraction: 0.6),
                            value: speechRecognizer.isRecording)
 
-            if speechRecognizer.isRecording && dragOffset < -20 {
-                Circle()
-                    .fill(Color.red.opacity(cancelProgress * 0.3))
-                    .frame(width: 72, height: 72)
-                    .scaleEffect(speechRecognizer.isRecording ? 1.12 : 1.0)
-            }
-
-            if speechRecognizer.isRecording && !isCancelling {
-                WaveformBars()
+            if speechRecognizer.isRecording {
+                if isCancelling {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundColor(.white)
+                } else {
+                    WaveformBars()
+                }
             } else {
-                Image(systemName: isCancelling ? "xmark" : "mic.fill")
+                Image(systemName: "mic.fill")
                     .font(.system(size: 28, weight: .medium))
                     .foregroundColor(.white)
             }
         }
-        .offset(y: speechRecognizer.isRecording ? max(dragOffset * 0.3, -30) : 0)
+        .offset(x: speechRecognizer.isRecording ? clampedDragOffset.width : 0,
+                y: speechRecognizer.isRecording ? clampedDragOffset.height : 0)
+        .animation(.interactiveSpring(), value: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
@@ -760,7 +745,8 @@ struct ContentView: View {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         Task { await speechRecognizer.startRecording() }
                     }
-                    dragOffset = value.translation.height
+                    let t = value.translation
+                    dragOffset = CGSize(width: t.width, height: min(t.height, 0))
 
                     if isCancelling && !hasTriggeredCancelHaptic {
                         hasTriggeredCancelHaptic = true
@@ -781,18 +767,23 @@ struct ContentView: View {
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
                         }
                     }
-                    dragOffset = 0
+                    dragOffset = .zero
                 }
         )
     }
 
     // MARK: - Computed Properties
 
-    private var isCancelling: Bool { dragOffset < cancelThreshold }
+    private var dragDistance: CGFloat {
+        sqrt(dragOffset.width * dragOffset.width + dragOffset.height * dragOffset.height)
+    }
 
-    private var cancelProgress: Double {
-        guard dragOffset < -20 else { return 0 }
-        return min(Double(abs(dragOffset + 20)) / Double(abs(cancelThreshold + 20)), 1.0)
+    private var isCancelling: Bool { dragDistance > cancelThreshold }
+
+    private var clampedDragOffset: CGSize {
+        guard dragDistance > maxDragRadius else { return dragOffset }
+        let scale = maxDragRadius / dragDistance
+        return CGSize(width: dragOffset.width * scale, height: dragOffset.height * scale)
     }
 
     private var micButtonFill: some ShapeStyle {
