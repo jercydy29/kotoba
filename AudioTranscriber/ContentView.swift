@@ -22,6 +22,12 @@ struct ContentView: View {
     @FocusState private var isContextFocused: Bool
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = true
+    @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
+    @State private var showLanguagePicker = false
+
+    private var selectedLanguage: SupportedLanguage {
+        SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
+    }
 
     private let contextTags = [
         "Osaka dialect", "Kansai-ben", "Formal", "Casual",
@@ -72,6 +78,9 @@ struct ContentView: View {
         .sheet(isPresented: $showFavorites) {
             FavoritesView()
         }
+        .sheet(isPresented: $showLanguagePicker) {
+            LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
+        }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                 let text = speechRecognizer.transcribedText
@@ -106,6 +115,12 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+        .onChange(of: selectedLanguageRaw) { newValue in
+            speechRecognizer.currentLocale = newValue
+        }
+        .onAppear {
+            speechRecognizer.currentLocale = selectedLanguageRaw
         }
     }
 
@@ -319,6 +334,23 @@ struct ContentView: View {
                 }
 
                 Spacer()
+
+                Button {
+                    showLanguagePicker = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(selectedLanguage.flag)
+                            .font(.system(size: 14))
+                        Text(selectedLanguage.shortCode)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.primary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                .disabled(speechRecognizer.isRecording)
+                .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
             }
             .padding(.horizontal, 4)
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
