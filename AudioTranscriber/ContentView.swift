@@ -82,7 +82,7 @@ struct ContentView: View {
         .sheet(isPresented: $showLanguagePicker) {
             LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
         }
-        .sheet(isPresented: $showPaywall) {
+        .fullScreenCover(isPresented: $showPaywall) {
             PaywallView()
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in

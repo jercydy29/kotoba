@@ -29,14 +29,27 @@ struct PaywallView: View {
                 .offset(y: -80)
                 .ignoresSafeArea()
 
+            // X button
+            HStack {
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.5))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.1), in: Circle())
+                }
+                .padding(.trailing, 20)
+                .padding(.top, 16)
+            }
+            .zIndex(1)
+
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    // Drag indicator
-                    Capsule()
-                        .fill(Color.white.opacity(0.15))
-                        .frame(width: 36, height: 4)
-                        .padding(.top, 10)
-                        .padding(.bottom, 24)
+                    Spacer()
+                        .frame(height: 50)
 
                     // Header
                     VStack(spacing: 6) {
@@ -149,8 +162,6 @@ struct PaywallView: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
     }
 
     private func featureRow(_ text: String, isLast: Bool) -> some View {
