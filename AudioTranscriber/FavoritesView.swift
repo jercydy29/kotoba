@@ -3,6 +3,7 @@ import SwiftUI
 struct FavoritesView: View {
     @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab = 0
 
     var body: some View {
@@ -41,11 +42,17 @@ struct FavoritesView: View {
 
     private var backgroundGradient: some View {
         LinearGradient(
-            colors: [
-                Color(red: 0.09, green: 0.07, blue: 0.06),
-                Color(red: 0.06, green: 0.05, blue: 0.04),
-                Color(red: 0.04, green: 0.03, blue: 0.03)
-            ],
+            colors: colorScheme == .dark
+                ? [
+                    Color(red: 0.09, green: 0.07, blue: 0.06),
+                    Color(red: 0.06, green: 0.05, blue: 0.04),
+                    Color(red: 0.04, green: 0.03, blue: 0.03)
+                ]
+                : [
+                    Color(red: 0.97, green: 0.95, blue: 0.93),
+                    Color(red: 0.95, green: 0.93, blue: 0.90),
+                    Color(red: 0.93, green: 0.91, blue: 0.88)
+                ],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -169,7 +176,7 @@ private struct SentenceCardRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(translation.sourceText)
                     .font(.custom("FiraCode-Regular", size: 14))
-                    .foregroundColor(.white)
+                    .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 

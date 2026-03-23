@@ -45,6 +45,8 @@ struct ContentView: View {
     ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private let cancelThreshold: CGFloat = 80
     private let maxDragRadius: CGFloat = 90
 
@@ -146,11 +148,17 @@ struct ContentView: View {
 
     private var backgroundGradient: some View {
         LinearGradient(
-            colors: [
-                Color(red: 0.09, green: 0.07, blue: 0.06),
-                Color(red: 0.06, green: 0.05, blue: 0.04),
-                Color(red: 0.04, green: 0.03, blue: 0.03)
-            ],
+            colors: colorScheme == .dark
+                ? [
+                    Color(red: 0.09, green: 0.07, blue: 0.06),
+                    Color(red: 0.06, green: 0.05, blue: 0.04),
+                    Color(red: 0.04, green: 0.03, blue: 0.03)
+                ]
+                : [
+                    Color(red: 0.97, green: 0.95, blue: 0.93),
+                    Color(red: 0.95, green: 0.93, blue: 0.90),
+                    Color(red: 0.93, green: 0.91, blue: 0.88)
+                ],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -165,7 +173,9 @@ struct ContentView: View {
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [.white, Color(white: 0.72)],
+                            colors: colorScheme == .dark
+                                ? [.white, Color(white: 0.72)]
+                                : [Color(white: 0.1), Color(white: 0.3)],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
