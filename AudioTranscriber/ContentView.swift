@@ -254,11 +254,6 @@ struct ContentView: View {
 
     // MARK: - Context Card
 
-    private var sortedContextTags: [String] {
-        guard !selectedContextTag.isEmpty else { return contextTags }
-        return [selectedContextTag] + contextTags.filter { $0 != selectedContextTag }
-    }
-
     private var activeContext: String {
         if !selectedContextTag.isEmpty { return selectedContextTag }
         return translationContext
@@ -270,45 +265,35 @@ struct ContentView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(!activeContext.isEmpty ? .vermillion : .secondary)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sortedContextTags, id: \.self) { tag in
-                            Button {
-                                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                                    if selectedContextTag == tag {
-                                        selectedContextTag = ""
-                                    } else {
-                                        selectedContextTag = tag
-                                        translationContext = ""
-                                    }
-                                }
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                                        proxy.scrollTo(sortedContextTags.first, anchor: .leading)
-                                    }
-                                }
-                            } label: {
-                                Text(tag)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(selectedContextTag == tag ? .white : .primary)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        selectedContextTag == tag
-                                            ? AnyShapeStyle(LinearGradient(
-                                                colors: [.vermillion, .deepVermillion],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing))
-                                            : cardMaterial,
-                                        in: Capsule()
-                                    )
+            FlowLayout(spacing: 8) {
+                ForEach(contextTags, id: \.self) { tag in
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                            if selectedContextTag == tag {
+                                selectedContextTag = ""
+                            } else {
+                                selectedContextTag = tag
+                                translationContext = ""
                             }
-                            .id(tag)
                         }
+                    } label: {
+                        Text(tag)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(selectedContextTag == tag ? .white : .primary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                selectedContextTag == tag
+                                    ? AnyShapeStyle(LinearGradient(
+                                        colors: [.vermillion, .deepVermillion],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing))
+                                    : cardMaterial,
+                                in: Capsule()
+                            )
                     }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.75), value: selectedContextTag)
                 }
             }
 
@@ -334,6 +319,7 @@ struct ContentView: View {
                         }
                     }
                 }
+                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
             }
         }
     }
@@ -974,4 +960,49 @@ struct WaveformBars: View {
 #Preview {
     ContentView()
         .preferredColorScheme(.dark)
+}
+
+// MARK: - Flow Layout
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = arrange(proposal: proposal, subviews: subviews)
+        return result.size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(proposal: proposal, subviews: subviews)
+        for (index, position) in result.positions.enumerated() {
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y),
+                proposal: .unspecified
+            )
+        }
+    }
+
+    private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (positions: [CGPoint], size: CGSize) {
+        let maxWidth = proposal.width ?? .infinity
+        var positions: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxX: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            positions.append(CGPoint(x: x, y: y))
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+        }
+
+        return (positions, CGSize(width: maxX, height: y + rowHeight))
+    }
 }
