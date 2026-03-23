@@ -1,13 +1,38 @@
 import SwiftUI
 
+private struct LinkRow: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(label)
+                    .foregroundColor(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.secondary.opacity(0.5))
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
+    @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @Environment(\.dismiss) private var dismiss
+    @State private var showRateAlert = false
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
 
     var body: some View {
         NavigationView {
             Form {
+                // MARK: - App Header
                 Section {
                     HStack(spacing: 14) {
                         Image(systemName: "waveform.circle.fill")
@@ -31,20 +56,65 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
                 }
 
+                // MARK: - Appearance
                 Section {
-                    Toggle("Corrected English", isOn: $showCorrectedEnglish)
+                    Picker("Theme", selection: $appTheme) {
+                        Text("System").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
                 } header: {
-                    Label("Display", systemImage: "eye")
-                } footer: {
-                    Text("Show the corrected English section in translation results.")
+                    Label("Appearance", systemImage: "paintbrush.fill")
                 }
 
+                // MARK: - Subscription
                 Section {
+                    Toggle("Corrected English", isOn: $showCorrectedEnglish)
                     Toggle("Vocabulary", isOn: $isSubscribed)
                 } header: {
                     Label("Subscription", systemImage: "star.fill")
                 } footer: {
-                    Text("Shows key vocabulary from translations. Will be locked behind subscription later.")
+                    Text("Toggle premium features for testing.")
+                }
+
+                // MARK: - Support
+                Section {
+                    LinkRow(label: "Contact Us") {
+                        if let url = URL(string: "mailto:support@kotoba-app.com") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+
+                    LinkRow(label: "Rate on App Store") {
+                        showRateAlert = true
+                    }
+                } header: {
+                    Label("Support", systemImage: "questionmark.circle")
+                }
+
+                // MARK: - About
+                Section {
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text(appVersion)
+                            .foregroundColor(.secondary)
+                    }
+
+                    LinkRow(label: "Privacy Policy") {
+                        if let url = URL(string: "https://kotoba-app.com/privacy") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+
+                    LinkRow(label: "Terms of Service") {
+                        if let url = URL(string: "https://kotoba-app.com/terms") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                } header: {
+                    Label("About", systemImage: "info.circle")
                 }
             }
             .navigationTitle("Settings")
@@ -55,6 +125,11 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                         .fontWeight(.semibold)
                 }
+            }
+            .alert("Coming Soon", isPresented: $showRateAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Rating will be available once the app is on the App Store.")
             }
         }
     }
