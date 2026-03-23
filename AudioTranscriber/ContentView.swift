@@ -47,6 +47,10 @@ struct ContentView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    private var cardMaterial: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.systemBackground).opacity(0.85))
+    }
+
     private let cancelThreshold: CGFloat = 80
     private let maxDragRadius: CGFloat = 90
 
@@ -200,7 +204,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(cardMaterial, in: Capsule())
                 }
             }
         }
@@ -240,7 +244,7 @@ struct ContentView: View {
                                 .lineLimit(1)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
-                                .background(.ultraThinMaterial, in: Capsule())
+                                .background(cardMaterial, in: Capsule())
                         }
                     }
                 }
@@ -297,7 +301,7 @@ struct ContentView: View {
                                                 colors: [.vermillion, .deepVermillion],
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing))
-                                            : AnyShapeStyle(.ultraThinMaterial),
+                                            : cardMaterial,
                                         in: Capsule()
                                     )
                             }
@@ -313,7 +317,7 @@ struct ContentView: View {
                     TextField("Custom context...", text: $translationContext)
                         .font(.system(size: 14))
                         .padding(12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 12))
                         .submitLabel(.done)
                         .onSubmit { isContextFocused = false }
                         .onChange(of: translationContext) { newValue in
@@ -373,7 +377,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(cardMaterial, in: Capsule())
                 }
                 .disabled(speechRecognizer.isRecording)
                 .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
@@ -403,7 +407,7 @@ struct ContentView: View {
                     .padding(16)
                     .padding(.trailing, !speechRecognizer.transcribedText.isEmpty ? 28 : 0)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(speechRecognizer.isRecording
@@ -503,7 +507,7 @@ struct ContentView: View {
                         .foregroundColor(.secondary.opacity(0.35))
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 VStack(spacing: 10) {
                     ForEach(filteredSections) { section in
@@ -541,7 +545,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func vocabularyList(from content: String) -> some View {
@@ -757,7 +761,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 28)
-            .background(.ultraThinMaterial)
+            .background(cardMaterial)
         }
     }
 

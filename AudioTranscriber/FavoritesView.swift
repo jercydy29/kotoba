@@ -6,6 +6,10 @@ struct FavoritesView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab = 0
 
+    private var cardMaterial: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.systemBackground).opacity(0.85))
+    }
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -143,7 +147,7 @@ struct FavoritesView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     // MARK: - Empty State
@@ -169,6 +173,11 @@ private struct SentenceCardRow: View {
     let translation: SavedTranslation
     @State private var isExpanded = false
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var cardMaterial: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.systemBackground).opacity(0.85))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -211,7 +220,7 @@ private struct SentenceCardRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func expandedSection(_ section: (title: String, content: String)) -> some View {
