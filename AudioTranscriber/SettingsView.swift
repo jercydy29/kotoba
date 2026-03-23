@@ -25,6 +25,14 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showRateAlert = false
 
+    private var colorScheme: ColorScheme? {
+        switch appTheme {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
@@ -126,6 +134,7 @@ struct SettingsView: View {
                         .fontWeight(.semibold)
                 }
             }
+            .preferredColorScheme(colorScheme)
             .alert("Coming Soon", isPresented: $showRateAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
