@@ -240,6 +240,11 @@ struct ContentView: View {
 
     // MARK: - Context Card
 
+    private var sortedContextTags: [String] {
+        guard !selectedContextTag.isEmpty else { return contextTags }
+        return [selectedContextTag] + contextTags.filter { $0 != selectedContextTag }
+    }
+
     private var activeContext: String {
         if !selectedContextTag.isEmpty { return selectedContextTag }
         return translationContext
@@ -247,102 +252,74 @@ struct ContentView: View {
 
     private var contextCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showContextInput.toggle()
-                    if showContextInput && selectedContextTag.isEmpty {
-                        isContextFocused = true
-                    } else {
-                        isContextFocused = false
-                    }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Label("Context / Tone", systemImage: "text.quote")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(showContextInput || !activeContext.isEmpty ? .vermillion : .secondary)
-                    if !activeContext.isEmpty {
-                        Text("· \(activeContext)")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    Spacer()
-                    Image(systemName: showContextInput ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.secondary)
-                }
+            Label("Context / Tone", systemImage: "text.quote")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(!activeContext.isEmpty ? .vermillion : .secondary)
                 .padding(.horizontal, 4)
+
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sortedContextTags, id: \.self) { tag in
+                            Button {
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                    if selectedContextTag == tag {
+                                        selectedContextTag = ""
+                                    } else {
+                                        selectedContextTag = tag
+                                        translationContext = ""
+                                    }
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                        proxy.scrollTo(sortedContextTags.first, anchor: .leading)
+                                    }
+                                }
+                            } label: {
+                                Text(tag)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(selectedContextTag == tag ? .white : .primary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        selectedContextTag == tag
+                                            ? AnyShapeStyle(LinearGradient(
+                                                colors: [.vermillion, .deepVermillion],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing))
+                                            : AnyShapeStyle(.ultraThinMaterial),
+                                        in: Capsule()
+                                    )
+                            }
+                            .id(tag)
+                        }
+                    }
+                    .animation(.spring(response: 0.35, dampingFraction: 0.75), value: selectedContextTag)
+                }
             }
 
-            if showContextInput {
-                VStack(alignment: .leading, spacing: 10) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(contextTags, id: \.self) { tag in
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        if selectedContextTag == tag {
-                                            selectedContextTag = ""
-                                        } else {
-                                            selectedContextTag = tag
-                                            translationContext = ""
-                                            isContextFocused = false
-                                        }
-                                    }
-                                } label: {
-                                    Text(tag)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundColor(selectedContextTag == tag ? .white : .primary)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            selectedContextTag == tag
-                                                ? AnyShapeStyle(LinearGradient(
-                                                    colors: [.vermillion, .deepVermillion],
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing))
-                                                : AnyShapeStyle(.ultraThinMaterial),
-                                            in: Capsule()
-                                        )
-                                }
-                            }
+            if selectedContextTag.isEmpty {
+                HStack(spacing: 8) {
+                    TextField("Custom context...", text: $translationContext)
+                        .font(.system(size: 14))
+                        .padding(12)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .submitLabel(.done)
+                        .onSubmit { isContextFocused = false }
+                        .onChange(of: translationContext) { newValue in
+                            if !newValue.isEmpty { selectedContextTag = "" }
                         }
-                    }
 
-                    if selectedContextTag.isEmpty {
-                        HStack(spacing: 8) {
-                            TextField("Or type custom context...", text: $translationContext)
-                                .font(.system(size: 14))
-                                .padding(12)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                                .focused($isContextFocused)
-                                .submitLabel(.done)
-                                .onSubmit {
-                                    isContextFocused = false
-                                    withAnimation(.easeInOut(duration: 0.2)) { showContextInput = false }
-                                }
-                                .onChange(of: translationContext) { newValue in
-                                    if !newValue.isEmpty {
-                                        selectedContextTag = ""
-                                    }
-                                }
-
-                            if !translationContext.isEmpty {
-                                Button {
-                                    translationContext = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 18))
-                                        .foregroundColor(.secondary.opacity(0.6))
-                                }
-                            }
+                    if !translationContext.isEmpty {
+                        Button {
+                            translationContext = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundColor(.secondary.opacity(0.6))
                         }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -395,9 +372,8 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
             ZStack(alignment: .trailing) {
-                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText, axis: .vertical)
+                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText)
                     .font(.custom("FiraCode-Regular", size: 15))
-                    .lineLimit(1...6)
                     .focused($isTranscriptionFocused)
                     .submitLabel(.done)
                     .onSubmit {
