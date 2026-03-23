@@ -48,7 +48,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var cardMaterial: AnyShapeStyle {
-        colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.systemBackground).opacity(0.85))
+        colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground))
     }
 
     private let cancelThreshold: CGFloat = 80
@@ -151,21 +151,21 @@ struct ContentView: View {
     // MARK: - Background
 
     private var backgroundGradient: some View {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [
-                    Color(red: 0.09, green: 0.07, blue: 0.06),
-                    Color(red: 0.06, green: 0.05, blue: 0.04),
-                    Color(red: 0.04, green: 0.03, blue: 0.03)
-                ]
-                : [
-                    Color(red: 0.97, green: 0.95, blue: 0.93),
-                    Color(red: 0.95, green: 0.93, blue: 0.90),
-                    Color(red: 0.93, green: 0.91, blue: 0.88)
-                ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        Group {
+            if colorScheme == .dark {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.09, green: 0.07, blue: 0.06),
+                        Color(red: 0.06, green: 0.05, blue: 0.04),
+                        Color(red: 0.04, green: 0.03, blue: 0.03)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                Color(.systemGroupedBackground)
+            }
+        }
     }
 
     // MARK: - Header
