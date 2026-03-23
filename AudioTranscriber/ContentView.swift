@@ -389,20 +389,22 @@ struct ContentView: View {
                 TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText, axis: .vertical)
                     .font(.custom("FiraCode-Regular", size: 15))
                     .focused($isTranscriptionFocused)
-                    .submitLabel(.done)
                     .lineLimit(1...6)
-                    .onSubmit {
-                        isTranscriptionFocused = false
-                        let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
-                        guard !text.isEmpty else { return }
-                        guard canTranslate else {
-                            showPaywall = true
-                            return
-                        }
-                        if !isSubscribed { translationCount += 1 }
-                        translationService.currentTask = Task {
-                            await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
-                            recentPhrases.add(text, translatedText: translationService.translatedText)
+                    .onChange(of: speechRecognizer.transcribedText) { newValue in
+                        if newValue.contains("\n") {
+                            speechRecognizer.transcribedText = newValue.replacingOccurrences(of: "\n", with: "")
+                            isTranscriptionFocused = false
+                            let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
+                            guard !text.isEmpty else { return }
+                            guard canTranslate else {
+                                showPaywall = true
+                                return
+                            }
+                            if !isSubscribed { translationCount += 1 }
+                            translationService.currentTask = Task {
+                                await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
+                                recentPhrases.add(text, translatedText: translationService.translatedText)
+                            }
                         }
                     }
                     .padding(16)
