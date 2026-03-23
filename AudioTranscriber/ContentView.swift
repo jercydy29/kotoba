@@ -6,6 +6,8 @@ struct ContentView: View {
     @StateObject private var translationService = TranslationService()
     @StateObject private var recentPhrases = RecentPhraseStore.shared
     @StateObject private var favorites = FavoritesStore.shared
+    @AppStorage("appTheme") private var appTheme = "system"
+    @Environment(\.colorScheme) private var envColorScheme
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var heartScale: [String: CGFloat] = [:]
@@ -27,6 +29,14 @@ struct ContentView: View {
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
+
+    private var themeColorScheme: ColorScheme? {
+        switch appTheme {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -90,6 +100,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+                .preferredColorScheme(themeColorScheme ?? envColorScheme)
         }
         .sheet(isPresented: $showFavorites) {
             FavoritesView()
