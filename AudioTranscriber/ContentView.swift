@@ -22,6 +22,8 @@ struct ContentView: View {
     @FocusState private var isContextFocused: Bool
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
+    @AppStorage("translationCount") private var translationCount = 0
+    private let freeTranslationLimit = 5
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
@@ -30,9 +32,16 @@ struct ContentView: View {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
     }
 
+    private var canTranslate: Bool {
+        isSubscribed || translationCount < freeTranslationLimit
+    }
+
+    private var freeUsesRemaining: Int {
+        max(freeTranslationLimit - translationCount, 0)
+    }
+
     private let contextTags = [
-        "Osaka dialect", "Kansai-ben", "Formal", "Casual",
-        "Gen Z", "Part-time job", "Interview", "With friend", "At restaurant"
+        "Formal", "Casual", "Kansai-ben", "Gen Z slang", "Work/バイト", "Restaurant"
     ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
 
@@ -87,7 +96,12 @@ struct ContentView: View {
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
+                guard canTranslate else {
+                    showPaywall = true
+                    return
+                }
                 let text = speechRecognizer.transcribedText
+                if !isSubscribed { translationCount += 1 }
                 translationService.currentTask = Task {
                     await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
                     recentPhrases.add(text, translatedText: translationService.translatedText)
@@ -162,6 +176,23 @@ struct ContentView: View {
                     .foregroundColor(.vermillion.opacity(0.7))
             }
             Spacer()
+            if !isSubscribed {
+                Button {
+                    showPaywall = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("\(freeUsesRemaining)")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(freeUsesRemaining <= 1 ? .red : .vermillion)
+                        Text("free")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -373,6 +404,11 @@ struct ContentView: View {
                         isTranscriptionFocused = false
                         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                         guard !text.isEmpty else { return }
+                        guard canTranslate else {
+                            showPaywall = true
+                            return
+                        }
+                        if !isSubscribed { translationCount += 1 }
                         translationService.currentTask = Task {
                             await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
                             recentPhrases.add(text, translatedText: translationService.translatedText)
