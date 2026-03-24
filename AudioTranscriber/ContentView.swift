@@ -63,7 +63,6 @@ struct ContentView: View {
 
     private let cancelThreshold: CGFloat = 80
     private let maxDragRadius: CGFloat = 90
-
     var body: some View {
         ZStack {
             backgroundGradient.ignoresSafeArea()
@@ -228,9 +227,7 @@ struct ContentView: View {
     private var recentChips: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Recent", systemImage: "clock.arrow.circlepath")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondary)
+                sectionHeader("Recent", systemImage: "clock.arrow.circlepath")
                 Spacer()
                 Button {
                     withAnimation(.easeOut(duration: 0.25)) { recentPhrases.clear() }
@@ -272,9 +269,7 @@ struct ContentView: View {
 
     private var contextCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Context / Tone", systemImage: "text.quote")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(!activeContext.isEmpty ? .vermillion : .secondary)
+            sectionHeader("Context / Tone", systemImage: "text.quote")
                 .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -340,9 +335,7 @@ struct ContentView: View {
     private var sourceCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Label("Transcription", systemImage: "waveform")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondary)
+                sectionHeader("Transcription", systemImage: "waveform")
 
                 if speechRecognizer.isRecording {
                     HStack(spacing: 4) {
@@ -357,29 +350,11 @@ struct ContentView: View {
                 }
 
                 Spacer()
-
-                Button {
-                    if isSubscribed {
-                        showLanguagePicker = true
-                    } else {
-                        showPaywall = true
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(selectedLanguage.flag)
-                            .font(.system(size: 14))
-                        Text(selectedLanguage.shortCode)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(cardMaterial, in: Capsule())
-                }
-                .disabled(speechRecognizer.isRecording)
-                .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
             }
             .padding(.horizontal, 4)
+            .overlay(alignment: .trailing) {
+                sourceLanguageSelector
+            }
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
             ZStack(alignment: .trailing) {
@@ -447,9 +422,7 @@ struct ContentView: View {
     private var translationCards: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Translation", systemImage: "translate")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondary)
+                sectionHeader("Translation", systemImage: "translate")
 
                 if translationService.isTranslating {
                     ProgressView()
@@ -509,43 +482,65 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
             } else {
-                VStack(spacing: 10) {
-                    ForEach(filteredSections) { section in
-                        translationCard(for: section)
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { index, section in
+                        if index > 0 {
+                            Divider()
+                                .padding(.horizontal, 18)
+                                .opacity(0.18)
+                        }
+
+                        translationCard(for: section, index: index)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(
+                            colorScheme == .dark
+                                ? Color.white.opacity(0.06)
+                                : Color.black.opacity(0.05),
+                            lineWidth: 1
+                        )
+                )
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: translationService.translatedText)
             }
         }
     }
 
-    private func translationCard(for section: TranslationSection) -> some View {
-        let accent = accentColor(for: section.title)
-        let isVocab = section.title.contains("Vocabulary") || section.title.contains("📝")
+    private func translationCard(for section: TranslationSection, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(section.kind.eyebrow)
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1.3)
+                        .foregroundColor(.secondary)
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(section.title)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(accent)
+                    Text(section.kind.displayTitle)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                }
+
                 Spacer()
+
                 copyButton(text: section.content, id: section.id)
             }
 
-            if isVocab {
+            if section.kind == .vocabulary {
                 vocabularyList(from: section.content)
             } else {
                 Text(section.content)
-                    .font(.custom("FiraCode-Regular", size: 16))
+                    .font(section.kind.bodyFont)
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(section.kind.lineSpacing)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
     }
 
     private func vocabularyList(from content: String) -> some View {
@@ -643,15 +638,42 @@ struct ContentView: View {
         return (word, reading, meaning)
     }
 
-    private func accentColor(for title: String) -> Color {
-        if title.contains("English") { return .jade }
-        if title.contains("Japanese") || title.contains("🇯🇵") { return .sakura }
-        if title.contains("Read") || title.contains("📖") { return .amber }
-        if title.contains("Vocabulary") || title.contains("📝") { return .vermillion }
-        return .vermillion
+    // MARK: - Copy Button
+
+    private func sectionHeader(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.secondary)
     }
 
-    // MARK: - Copy Button
+    private var sourceLanguageSelector: some View {
+        Button {
+            if isSubscribed {
+                showLanguagePicker = true
+            } else {
+                showPaywall = true
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(selectedLanguage.displayName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.primary)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.secondary.opacity(0.8))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                colorScheme == .dark
+                    ? Color.white.opacity(0.06)
+                    : Color.black.opacity(0.04),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+        }
+        .disabled(speechRecognizer.isRecording)
+        .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
+    }
 
     private func copyButton(text: String, id: String) -> some View {
         Button {
@@ -890,28 +912,27 @@ struct ContentView: View {
 
     private var parsedSections: [TranslationSection] {
         let text = translationService.translatedText
-        let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:", "📝 Vocabulary:"]
+        let kinds = TranslationSectionKind.ordered
         var sections: [TranslationSection] = []
 
-        for (i, marker) in markers.enumerated() {
-            guard let startRange = text.range(of: marker) else { continue }
+        for (index, kind) in kinds.enumerated() {
+            guard let startRange = text.range(of: kind.marker) else { continue }
             let contentStart = startRange.upperBound
-            let contentEnd: String.Index
-            if i + 1 < markers.count, let nextRange = text.range(of: markers[i + 1]) {
-                contentEnd = nextRange.lowerBound
-            } else {
-                contentEnd = text.endIndex
-            }
+            let laterMarkers = kinds.dropFirst(index + 1)
+                .compactMap { nextKind in
+                    text.range(of: nextKind.marker, range: contentStart..<text.endIndex)?.lowerBound
+                }
+            let contentEnd = laterMarkers.min() ?? text.endIndex
             let content = text[contentStart..<contentEnd]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !content.isEmpty {
-                sections.append(TranslationSection(title: marker, content: content))
+                sections.append(TranslationSection(kind: kind, content: content))
             }
         }
 
         if sections.isEmpty && !text.isEmpty {
             sections.append(TranslationSection(
-                title: "Translation",
+                kind: .plain,
                 content: text.trimmingCharacters(in: .whitespacesAndNewlines)
             ))
         }
@@ -921,16 +942,14 @@ struct ContentView: View {
 
     private var filteredSections: [TranslationSection] {
         parsedSections.filter { section in
-            if !isSubscribed && section.title.contains("Corrected English") {
-                return false
+            switch section.kind {
+            case .correctedEnglish:
+                return isSubscribed && showCorrectedEnglish
+            case .vocabulary:
+                return isSubscribed
+            default:
+                return true
             }
-            if !showCorrectedEnglish && section.title.contains("Corrected English") {
-                return false
-            }
-            if !isSubscribed && (section.title.contains("Vocabulary") || section.title.contains("📝")) {
-                return false
-            }
-            return true
         }
     }
 }
@@ -938,9 +957,78 @@ struct ContentView: View {
 // MARK: - Translation Section
 
 struct TranslationSection: Identifiable {
-    let title: String
+    let kind: TranslationSectionKind
     let content: String
-    var id: String { title }
+    var id: String { kind.rawValue }
+}
+
+enum TranslationSectionKind: String {
+    case correctedEnglish
+    case japanese
+    case reading
+    case vocabulary
+    case plain
+
+    static let ordered: [TranslationSectionKind] = [
+        .correctedEnglish,
+        .japanese,
+        .reading,
+        .vocabulary
+    ]
+
+    var marker: String {
+        switch self {
+        case .correctedEnglish: return "✓ Corrected English:"
+        case .japanese: return "🇯🇵 Japanese:"
+        case .reading: return "📖 How to Read:"
+        case .vocabulary: return "📝 Vocabulary:"
+        case .plain: return ""
+        }
+    }
+
+    var eyebrow: String {
+        switch self {
+        case .correctedEnglish: return "REFERENCE"
+        case .japanese: return "OUTPUT"
+        case .reading: return "GUIDE"
+        case .vocabulary: return "LEARNING"
+        case .plain: return "RESULT"
+        }
+    }
+
+    var displayTitle: String {
+        switch self {
+        case .correctedEnglish: return "Refined English"
+        case .japanese: return "Japanese"
+        case .reading: return "Pronunciation"
+        case .vocabulary: return "Key Vocabulary"
+        case .plain: return "Translation"
+        }
+    }
+
+    var bodyFont: Font {
+        switch self {
+        case .japanese:
+            return .system(size: 21, weight: .medium, design: .rounded)
+        case .reading:
+            return .system(size: 16, weight: .regular, design: .monospaced)
+        case .correctedEnglish, .plain:
+            return .custom("FiraCode-Regular", size: 16)
+        case .vocabulary:
+            return .system(size: 16, weight: .regular)
+        }
+    }
+
+    var lineSpacing: CGFloat {
+        switch self {
+        case .japanese:
+            return 6
+        case .reading, .correctedEnglish, .plain:
+            return 4
+        case .vocabulary:
+            return 0
+        }
+    }
 }
 
 // MARK: - Waveform Bars
