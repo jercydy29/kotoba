@@ -1,22 +1,47 @@
 import SwiftUI
+import UIKit
 
 @main
 struct KotobaApp: App {
     @AppStorage("appTheme") private var appTheme = "system"
 
-    private var colorScheme: ColorScheme? {
+    private var interfaceStyle: UIUserInterfaceStyle {
         switch appTheme {
         case "light": return .light
         case "dark": return .dark
-        default: return nil
+        default: return .unspecified
         }
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(colorScheme)
+                .modifier(WindowAppearanceModifier(style: interfaceStyle))
                 .tint(.vermillion)
+        }
+    }
+}
+
+private struct WindowAppearanceModifier: ViewModifier {
+    let style: UIUserInterfaceStyle
+
+    func body(content: Content) -> some View {
+        content.background(WindowAppearanceView(style: style))
+    }
+}
+
+private struct WindowAppearanceView: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        DispatchQueue.main.async {
+            view.window?.overrideUserInterfaceStyle = style
         }
     }
 }
