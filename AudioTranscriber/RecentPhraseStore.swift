@@ -4,12 +4,16 @@ struct RecentPhrase: Codable, Identifiable, Equatable {
     let id: UUID
     let sourceText: String
     let translatedText: String
+    let contextTag: String?
+    let customContext: String?
     let timestamp: Date
 
-    init(sourceText: String, translatedText: String) {
+    init(sourceText: String, translatedText: String, contextTag: String? = nil, customContext: String? = nil) {
         self.id = UUID()
         self.sourceText = sourceText
         self.translatedText = translatedText
+        self.contextTag = contextTag
+        self.customContext = customContext
         self.timestamp = Date()
     }
 }
@@ -27,15 +31,25 @@ class RecentPhraseStore: ObservableObject {
         load()
     }
 
-    func add(_ text: String, translatedText: String) {
+    func add(_ text: String, translatedText: String, contextTag: String? = nil, customContext: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let trimmedTag = contextTag?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCustomContext = customContext?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Remove duplicate if exists
         phrases.removeAll { $0.sourceText == trimmed }
 
         // Insert at front
-        phrases.insert(RecentPhrase(sourceText: trimmed, translatedText: translatedText), at: 0)
+        phrases.insert(
+            RecentPhrase(
+                sourceText: trimmed,
+                translatedText: translatedText,
+                contextTag: trimmedTag?.isEmpty == false ? trimmedTag : nil,
+                customContext: trimmedCustomContext?.isEmpty == false ? trimmedCustomContext : nil
+            ),
+            at: 0
+        )
 
         // Cap size
         if phrases.count > maxCount {

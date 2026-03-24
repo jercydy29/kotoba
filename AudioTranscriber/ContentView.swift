@@ -18,8 +18,9 @@ struct ContentView: View {
     @State private var copiedId: String?
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
-    @State private var showContextInput = false
+    @State private var isRestoringRecentPhrase = false
     @FocusState private var isContextFocused: Bool
+    @State private var contextRetranslationTask: Task<Void, Never>?
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage("translationCount") private var translationCount = 0
@@ -27,6 +28,7 @@ struct ContentView: View {
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
+    private let transcriptionScrollID = "transcription-card"
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -60,25 +62,33 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 headerBar
 
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        if !recentPhrases.phrases.isEmpty {
-                            recentChips
+                ScrollViewReader { scrollProxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 16) {
+                            if !recentPhrases.phrases.isEmpty {
+                                recentChips
+                            }
+
+                            contextCard
+
+                            sourceCard
+                                .id(transcriptionScrollID)
+
+                            translationCards
+
+                            if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
+                                errorBanner(error)
+                            }
                         }
-
-                        contextCard
-
-                        sourceCard
-
-                        translationCards
-
-                        if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
-                            errorBanner(error)
-                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 180)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 180)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: isTranscriptionFocused) { isFocused in
+                        guard isFocused else { return }
+                        revealTranscriptionCard(with: scrollProxy)
+                    }
                 }
             }
 
@@ -101,16 +111,7 @@ struct ContentView: View {
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
-                guard canTranslate else {
-                    showPaywall = true
-                    return
-                }
-                let text = speechRecognizer.transcribedText
-                if !isSubscribed { translationCount += 1 }
-                translationService.currentTask = Task {
-                    await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
-                    recentPhrases.add(text, translatedText: translationService.translatedText)
-                }
+                requestTranslation(for: speechRecognizer.transcribedText, consumeUsage: true, resetOutput: true)
             }
         }
         .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
@@ -219,7 +220,7 @@ struct ContentView: View {
                 sectionHeader("Recent", systemImage: "clock.arrow.circlepath")
                 Spacer()
                 Button {
-                    withAnimation(.easeOut(duration: 0.25)) { recentPhrases.clear() }
+                    clearRecentHistoryAndUI()
                 } label: {
                     Text("Clear")
                         .font(.system(size: 11, weight: .medium))
@@ -232,8 +233,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     ForEach(recentPhrases.phrases) { phrase in
                         Button {
-                            speechRecognizer.transcribedText = phrase.sourceText
-                            translationService.translatedText = phrase.translatedText
+                            restoreRecentPhrase(phrase)
                         } label: {
                             Text(phrase.sourceText)
                                 .font(.system(size: 13, weight: .medium))
@@ -250,11 +250,6 @@ struct ContentView: View {
     }
 
     // MARK: - Context Card
-
-    private var activeContext: String {
-        if !selectedContextTag.isEmpty { return selectedContextTag }
-        return translationContext
-    }
 
     private var contextCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -273,6 +268,7 @@ struct ContentView: View {
                                 translationContext = ""
                             }
                         }
+                        triggerContextRetranslation(immediate: true)
                     } label: {
                         Text(tag)
                             .font(.system(size: 13, weight: .medium))
@@ -302,6 +298,9 @@ struct ContentView: View {
                         .onSubmit { isContextFocused = false }
                         .onChange(of: translationContext) { newValue in
                             if !newValue.isEmpty { selectedContextTag = "" }
+                            guard !isRestoringRecentPhrase else { return }
+                            guard selectedContextTag.isEmpty || !newValue.isEmpty else { return }
+                            triggerContextRetranslation(immediate: newValue.isEmpty)
                         }
 
                     if !translationContext.isEmpty {
@@ -357,15 +356,7 @@ struct ContentView: View {
                             isTranscriptionFocused = false
                             let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
                             guard !text.isEmpty else { return }
-                            guard canTranslate else {
-                                showPaywall = true
-                                return
-                            }
-                            if !isSubscribed { translationCount += 1 }
-                            translationService.currentTask = Task {
-                                await translationService.translate(text: text, context: activeContext, showVocabulary: isSubscribed, sourceLanguage: selectedLanguageRaw)
-                                recentPhrases.add(text, translatedText: translationService.translatedText)
-                            }
+                            requestTranslation(for: text, consumeUsage: true, resetOutput: true)
                         }
                     }
                     .padding(16)
@@ -380,6 +371,10 @@ struct ContentView: View {
                                     lineWidth: 1.5)
                     )
                     .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
+                    .contentShape(RoundedRectangle(cornerRadius: 16))
+                    .onTapGesture {
+                        isTranscriptionFocused = true
+                    }
 
                 if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
                     Button {
@@ -401,6 +396,10 @@ struct ContentView: View {
                     }
                     .padding(.trailing, 14)
                 }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .onTapGesture {
+                isTranscriptionFocused = true
             }
 
         }
@@ -628,6 +627,123 @@ struct ContentView: View {
     }
 
     // MARK: - Copy Button
+
+    private func revealTranscriptionCard(with scrollProxy: ScrollViewProxy) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            scrollProxy.scrollTo(transcriptionScrollID, anchor: .top)
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard isTranscriptionFocused else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                scrollProxy.scrollTo(transcriptionScrollID, anchor: .top)
+            }
+        }
+    }
+
+    private func clearRecentHistoryAndUI() {
+        contextRetranslationTask?.cancel()
+        translationService.cancelTranslation()
+        speechRecognizer.transcribedText = ""
+        speechRecognizer.errorMessage = nil
+        translationContext = ""
+        selectedContextTag = ""
+        copiedId = nil
+        showCompletionCheck = false
+        isTranscriptionFocused = false
+        isContextFocused = false
+
+        withAnimation(.easeOut(duration: 0.25)) {
+            recentPhrases.clear()
+        }
+    }
+
+    private func requestTranslation(for text: String, consumeUsage: Bool, resetOutput: Bool) {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else { return }
+
+        guard canTranslate || !consumeUsage else {
+            showPaywall = true
+            return
+        }
+
+        if consumeUsage && !isSubscribed {
+            translationCount += 1
+        }
+
+        let contextTag = normalizedContextTag
+        let customContext = normalizedCustomContext
+        let context = !contextTag.isEmpty ? contextTag : customContext
+        let showVocabulary = isSubscribed
+        let sourceLanguage = selectedLanguageRaw
+
+        contextRetranslationTask?.cancel()
+        translationService.cancelTranslation(clearOutput: resetOutput)
+        translationService.currentTask = Task {
+            await translationService.translate(
+                text: trimmedText,
+                context: context,
+                showVocabulary: showVocabulary,
+                sourceLanguage: sourceLanguage,
+                resetOutput: resetOutput
+            )
+
+            guard !Task.isCancelled else { return }
+            guard translationService.errorMessage == nil else { return }
+            guard !translationService.translatedText.isEmpty else { return }
+
+            recentPhrases.add(
+                trimmedText,
+                translatedText: translationService.translatedText,
+                contextTag: contextTag,
+                customContext: customContext
+            )
+        }
+    }
+
+    private func restoreRecentPhrase(_ phrase: RecentPhrase) {
+        isRestoringRecentPhrase = true
+        contextRetranslationTask?.cancel()
+        translationService.cancelTranslation(clearOutput: false)
+        speechRecognizer.transcribedText = phrase.sourceText
+        translationService.translatedText = phrase.translatedText
+        translationService.errorMessage = nil
+        selectedContextTag = phrase.contextTag ?? ""
+        translationContext = selectedContextTag.isEmpty ? (phrase.customContext ?? "") : ""
+        DispatchQueue.main.async {
+            isRestoringRecentPhrase = false
+        }
+    }
+
+    private func triggerContextRetranslation(immediate: Bool) {
+        guard !isRestoringRecentPhrase else { return }
+
+        let currentText = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !currentText.isEmpty else { return }
+
+        contextRetranslationTask?.cancel()
+
+        if immediate {
+            requestTranslation(for: currentText, consumeUsage: false, resetOutput: false)
+            return
+        }
+
+        contextRetranslationTask = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                requestTranslation(for: currentText, consumeUsage: false, resetOutput: false)
+            }
+        }
+    }
+
+    private var normalizedContextTag: String {
+        selectedContextTag.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var normalizedCustomContext: String {
+        translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)

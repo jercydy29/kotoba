@@ -8,26 +8,46 @@ class TranslationService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private let appSecret = "transcriber-app-2026"
+    private var activeRequestID = UUID()
     var currentTask: Task<Void, Never>?
 
-    func cancelTranslation() {
+    func cancelTranslation(clearOutput: Bool = true) {
+        activeRequestID = UUID()
         currentTask?.cancel()
         currentTask = nil
         isTranslating = false
         errorMessage = nil
-        translatedText = ""
+        if clearOutput {
+            translatedText = ""
+        }
     }
 
-    func translate(text: String, context: String = "", showVocabulary: Bool = false, sourceLanguage: String = "en-US") async {
+    func translate(
+        text: String,
+        context: String = "",
+        showVocabulary: Bool = false,
+        sourceLanguage: String = "en-US",
+        resetOutput: Bool = true
+    ) async {
         guard !text.isEmpty else { return }
+        let requestID = UUID()
+        activeRequestID = requestID
 
         isTranslating = true
         errorMessage = nil
-        translatedText = ""
+        if resetOutput {
+            translatedText = ""
+        }
+        defer {
+            if activeRequestID == requestID {
+                isTranslating = false
+            }
+        }
 
         guard let url = URL(string: serverURL) else {
-            errorMessage = "Invalid server URL."
-            isTranslating = false
+            if activeRequestID == requestID {
+                errorMessage = "Invalid server URL."
+            }
             return
         }
         var request = URLRequest(url: url)
@@ -49,37 +69,45 @@ class TranslationService: ObservableObject {
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         } catch {
-            errorMessage = "Failed to encode request."
-            isTranslating = false
+            if activeRequestID == requestID {
+                errorMessage = "Failed to encode request."
+            }
             return
         }
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
 
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, activeRequestID == requestID else { return }
 
             guard let httpResponse = response as? HTTPURLResponse else {
-                errorMessage = "Invalid response."
-                isTranslating = false
+                if activeRequestID == requestID {
+                    errorMessage = "Invalid response."
+                }
                 return
             }
 
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
 
             if httpResponse.statusCode == 200, let translation = json?["translation"] as? String {
-                translatedText = translation
+                if activeRequestID == requestID {
+                    translatedText = translation
+                }
             } else if let errorMsg = json?["error"] as? String {
-                errorMessage = errorMsg
+                if activeRequestID == requestID {
+                    errorMessage = errorMsg
+                }
             } else {
-                errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                if activeRequestID == requestID {
+                    errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                }
             }
         } catch is CancellationError {
             return
         } catch {
-            errorMessage = "Connection failed. Check your internet and try again."
+            if activeRequestID == requestID {
+                errorMessage = "Connection failed. Check your internet and try again."
+            }
         }
-
-        isTranslating = false
     }
 }
