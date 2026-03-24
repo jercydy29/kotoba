@@ -7,7 +7,5 @@
 		<string>Fonts/FiraCode-Regular.ttf</string>
 		<string>Fonts/FiraCode-Bold.ttf</string>
 	</array>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 </dict>
 </plist>

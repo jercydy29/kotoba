@@ -25,6 +25,14 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showRateAlert = false
 
+    private var colorScheme: ColorScheme? {
+        switch appTheme {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
@@ -132,6 +140,7 @@ struct SettingsView: View {
                 Text("Rating will be available once the app is on the App Store.")
             }
         }
+        .preferredColorScheme(colorScheme)
     }
 }
 
