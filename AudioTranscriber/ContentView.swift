@@ -2,6 +2,13 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
+    private struct TranslationCacheKey: Hashable {
+        let text: String
+        let context: String
+        let sourceLanguage: String
+        let showVocabulary: Bool
+    }
+
     @StateObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var translationService = TranslationService()
     @StateObject private var recentPhrases = RecentPhraseStore.shared
@@ -21,6 +28,7 @@ struct ContentView: View {
     @State private var isRestoringRecentPhrase = false
     @FocusState private var isContextFocused: Bool
     @State private var contextRetranslationTask: Task<Void, Never>?
+    @State private var translationCache: [TranslationCacheKey: String] = [:]
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage("translationCount") private var translationCount = 0
@@ -288,32 +296,49 @@ struct ContentView: View {
                 }
             }
 
-            if selectedContextTag.isEmpty {
-                HStack(spacing: 8) {
-                    TextField("Custom context...", text: $translationContext)
-                        .font(.system(size: 14))
-                        .padding(12)
-                        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 12))
-                        .submitLabel(.done)
-                        .onSubmit { isContextFocused = false }
-                        .onChange(of: translationContext) { newValue in
-                            if !newValue.isEmpty { selectedContextTag = "" }
-                            guard !isRestoringRecentPhrase else { return }
-                            guard selectedContextTag.isEmpty || !newValue.isEmpty else { return }
-                            triggerContextRetranslation(immediate: newValue.isEmpty)
-                        }
+            if let appliedContextSummary {
+                HStack(spacing: 6) {
+                    Text("Applied")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Text(appliedContextSummary)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.vermillion.opacity(0.9))
+                }
+                .padding(.horizontal, 4)
+            } else {
+                Text("Applied: Neutral / default")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary.opacity(0.8))
+                    .padding(.horizontal, 4)
+            }
 
-                    if !translationContext.isEmpty {
-                        Button {
-                            translationContext = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundColor(.secondary.opacity(0.6))
+            HStack(spacing: 8) {
+                TextField("Add extra context...", text: $translationContext)
+                    .font(.system(size: 14))
+                    .padding(12)
+                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .submitLabel(.done)
+                    .focused($isContextFocused)
+                    .onSubmit { isContextFocused = false }
+                    .onChange(of: translationContext) { newValue in
+                        guard !isRestoringRecentPhrase else { return }
+                        let trimmedValue = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmedValue.isEmpty {
+                            selectedContextTag = ""
                         }
+                        triggerContextRetranslation(immediate: trimmedValue.isEmpty)
+                    }
+
+                if !translationContext.isEmpty {
+                    Button {
+                        translationContext = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(.secondary.opacity(0.6))
                     }
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
             }
         }
     }
@@ -644,6 +669,7 @@ struct ContentView: View {
     private func clearRecentHistoryAndUI() {
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation()
+        translationCache.removeAll()
         speechRecognizer.transcribedText = ""
         speechRecognizer.errorMessage = nil
         translationContext = ""
@@ -662,6 +688,32 @@ struct ContentView: View {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
 
+        let contextTag = effectiveContextTag
+        let customContext = effectiveCustomContext
+        let context = composedTranslationContext(contextTag: contextTag, customContext: customContext)
+        let showVocabulary = isSubscribed
+        let sourceLanguage = selectedLanguageRaw
+        let cacheKey = TranslationCacheKey(
+            text: trimmedText,
+            context: context,
+            sourceLanguage: sourceLanguage,
+            showVocabulary: showVocabulary
+        )
+
+        if let cachedTranslation = translationCache[cacheKey] {
+            contextRetranslationTask?.cancel()
+            translationService.cancelTranslation(clearOutput: false)
+            translationService.translatedText = cachedTranslation
+            translationService.errorMessage = nil
+            recentPhrases.add(
+                trimmedText,
+                translatedText: cachedTranslation,
+                contextTag: contextTag,
+                customContext: customContext
+            )
+            return
+        }
+
         guard canTranslate || !consumeUsage else {
             showPaywall = true
             return
@@ -671,15 +723,9 @@ struct ContentView: View {
             translationCount += 1
         }
 
-        let contextTag = normalizedContextTag
-        let customContext = normalizedCustomContext
-        let context = !contextTag.isEmpty ? contextTag : customContext
-        let showVocabulary = isSubscribed
-        let sourceLanguage = selectedLanguageRaw
-
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: resetOutput)
-        translationService.currentTask = Task {
+        translationService.currentTask = Task { @MainActor in
             await translationService.translate(
                 text: trimmedText,
                 context: context,
@@ -691,6 +737,8 @@ struct ContentView: View {
             guard !Task.isCancelled else { return }
             guard translationService.errorMessage == nil else { return }
             guard !translationService.translatedText.isEmpty else { return }
+
+            translationCache[cacheKey] = translationService.translatedText
 
             recentPhrases.add(
                 trimmedText,
@@ -708,8 +756,20 @@ struct ContentView: View {
         speechRecognizer.transcribedText = phrase.sourceText
         translationService.translatedText = phrase.translatedText
         translationService.errorMessage = nil
-        selectedContextTag = phrase.contextTag ?? ""
-        translationContext = selectedContextTag.isEmpty ? (phrase.customContext ?? "") : ""
+        let restoredCustomContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if restoredCustomContext.isEmpty {
+            selectedContextTag = phrase.contextTag ?? ""
+            translationContext = ""
+        } else {
+            selectedContextTag = ""
+            translationContext = restoredCustomContext
+        }
+        cacheCurrentTranslation(
+            text: phrase.sourceText,
+            translatedText: phrase.translatedText,
+            contextTag: restoredCustomContext.isEmpty ? (phrase.contextTag ?? "") : "",
+            customContext: restoredCustomContext
+        )
         DispatchQueue.main.async {
             isRestoringRecentPhrase = false
         }
@@ -743,6 +803,58 @@ struct ContentView: View {
 
     private var normalizedCustomContext: String {
         translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var effectiveContextTag: String {
+        normalizedCustomContext.isEmpty ? normalizedContextTag : ""
+    }
+
+    private var effectiveCustomContext: String {
+        normalizedCustomContext
+    }
+
+    private var appliedContextSummary: String? {
+        if !effectiveCustomContext.isEmpty {
+            return effectiveCustomContext
+        }
+
+        if !effectiveContextTag.isEmpty {
+            return effectiveContextTag
+        }
+
+        return nil
+    }
+
+    private func composedTranslationContext(contextTag: String, customContext: String) -> String {
+        var parts: [String] = []
+
+        if !contextTag.isEmpty {
+            parts.append("Tone: \(contextTag)")
+        }
+
+        if !customContext.isEmpty {
+            parts.append("Context: \(customContext)")
+        }
+
+        return parts.joined(separator: "\n")
+    }
+
+    private func cacheCurrentTranslation(text: String, translatedText: String, contextTag: String, customContext: String) {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTranslation = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty, !trimmedTranslation.isEmpty else { return }
+
+        let trimmedContextTag = contextTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCustomContext = customContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = composedTranslationContext(contextTag: trimmedContextTag, customContext: trimmedCustomContext)
+        let cacheKey = TranslationCacheKey(
+            text: trimmedText,
+            context: context,
+            sourceLanguage: selectedLanguageRaw,
+            showVocabulary: isSubscribed
+        )
+
+        translationCache[cacheKey] = trimmedTranslation
     }
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
