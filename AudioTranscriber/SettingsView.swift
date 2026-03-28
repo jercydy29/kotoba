@@ -46,7 +46,7 @@ struct SettingsView: View {
                             )
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Kotoba")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
                             Text("Speech to Japanese Translation")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.secondary)

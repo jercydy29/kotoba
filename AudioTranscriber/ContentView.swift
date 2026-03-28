@@ -506,7 +506,7 @@ struct ContentView: View {
                     } label: {
                         Image(systemName: favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? "heart.fill" : "heart")
                             .font(.system(size: 13))
-                            .foregroundColor(favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? .vermillion : .secondary)
+                            .foregroundColor(favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? .vermillion : .secondary.opacity(0.5))
                             .scaleEffect(heartScale["translation"] ?? 1.0)
                     }
                 }
@@ -521,7 +521,7 @@ struct ContentView: View {
                     Text(translationService.isTranslating
                          ? "Translating..."
                          : "Translation will appear here")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundColor(.secondary.opacity(0.35))
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
@@ -559,7 +559,7 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.kind.eyebrow)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .tracking(1.3)
                         .foregroundColor(.secondary)
 
@@ -655,7 +655,7 @@ struct ContentView: View {
                 }
             } label: {
                 Image(systemName: favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? "heart.fill" : "heart")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundColor(favorites.isWordSaved(word: parsed.word, reading: parsed.reading) ? .vermillion : .secondary.opacity(0.5))
                     .scaleEffect(heartScale[heartKey] ?? 1.0)
             }
@@ -913,7 +913,7 @@ struct ContentView: View {
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundColor(.secondary)
     }
 
@@ -961,7 +961,7 @@ struct ContentView: View {
                 Image(systemName: copiedId == id ? "checkmark" : "doc.on.doc")
                 if copiedId == id {
                     Text("Copied")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11, weight: .semibold))
                 }
             }
             .font(.system(size: 11))
@@ -1015,7 +1015,7 @@ struct ContentView: View {
                         }
                     } label: {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: 18))
+                            .font(.system(size: 20))
                             .foregroundColor(.secondary)
                             .frame(width: 44, height: 48)
                     }
@@ -1281,12 +1281,8 @@ enum TranslationSectionKind: String {
         switch self {
         case .japanese:
             return .system(size: 21, weight: .medium, design: .rounded)
-        case .reading:
-            return .system(size: 16, weight: .regular, design: .monospaced)
-        case .correctedEnglish, .plain:
+        case .reading, .correctedEnglish, .plain, .vocabulary:
             return .custom("FiraCode-Regular", size: 16)
-        case .vocabulary:
-            return .system(size: 16, weight: .regular)
         }
     }
 

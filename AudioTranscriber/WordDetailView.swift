@@ -114,10 +114,10 @@ struct WordDetailView: View {
                 .font(.system(size: 40))
                 .foregroundColor(.secondary.opacity(0.5))
             Text("Word not found in Jisho")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.secondary)
             Text(currentSearchWord)
-                .font(.system(size: 14))
+                .font(.system(size: 13))
                 .foregroundColor(.secondary.opacity(0.7))
         }
         .frame(maxWidth: .infinity, minHeight: 150)
@@ -129,7 +129,7 @@ struct WordDetailView: View {
                 .font(.system(size: 40))
                 .foregroundColor(.secondary.opacity(0.5))
             Text("Couldn't reach Jisho")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.secondary)
             Button("Retry") {
                 fetchWord(currentSearchWord)
