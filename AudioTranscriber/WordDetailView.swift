@@ -21,9 +21,11 @@ struct WordDetailView: View {
 
     var body: some View {
         ZStack {
-            // Backdrop — tap to dismiss
+            // Backdrop — blur + dim, tap to dismiss
             if cardAppeared {
-                Color.black.opacity(0.4)
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(0.25))
                     .ignoresSafeArea()
                     .transition(.opacity)
                     .onTapGesture { dismissCard() }
