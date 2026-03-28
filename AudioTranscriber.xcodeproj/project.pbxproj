@@ -20,6 +20,7 @@
 		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
 		A100000E /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* PaywallView.swift */; };
 		A100000F /* JishoService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000012 /* JishoService.swift */; };
+		A1000010 /* WordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000013 /* WordDetailView.swift */; };
 		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
 		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
 /* End PBXBuildFile section */
@@ -39,6 +40,7 @@
 		A200000F /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
 		A2000011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		A2000012 /* JishoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JishoService.swift; sourceTree = "<group>"; };
+		A2000013 /* WordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDetailView.swift; sourceTree = "<group>"; };
 		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
 		A2000009 /* FiraCode-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Bold.ttf"; sourceTree = "<group>"; };
 		A2000010 /* AudioTranscriber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AudioTranscriber.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -79,6 +81,7 @@
 				A200000F /* LanguagePickerView.swift */,
 				A2000011 /* PaywallView.swift */,
 				A2000012 /* JishoService.swift */,
+				A2000013 /* WordDetailView.swift */,
 				A4000004 /* Fonts */,
 				A2000004 /* Info.plist */,
 			);
@@ -168,6 +171,7 @@
 				A100000D /* LanguagePickerView.swift in Sources */,
 				A100000E /* PaywallView.swift in Sources */,
 				A100000F /* JishoService.swift in Sources */,
+				A1000010 /* WordDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
