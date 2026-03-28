@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var copiedId: String?
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
+    @State private var appliedCustomContext = ""
     @State private var isRestoringRecentPhrase = false
     @FocusState private var isContextFocused: Bool
     @State private var contextRetranslationTask: Task<Void, Never>?
@@ -274,6 +275,7 @@ struct ContentView: View {
                             } else {
                                 selectedContextTag = tag
                                 translationContext = ""
+                                appliedCustomContext = ""
                             }
                         }
                         triggerContextRetranslation(immediate: true)
@@ -314,30 +316,48 @@ struct ContentView: View {
             }
 
             HStack(spacing: 8) {
-                TextField("Add extra context...", text: $translationContext)
-                    .font(.system(size: 14))
-                    .padding(12)
-                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    .submitLabel(.done)
-                    .focused($isContextFocused)
-                    .onSubmit { isContextFocused = false }
-                    .onChange(of: translationContext) { newValue in
-                        guard !isRestoringRecentPhrase else { return }
-                        let trimmedValue = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmedValue.isEmpty {
-                            selectedContextTag = ""
+                ZStack(alignment: .trailing) {
+                    TextField("Add extra context...", text: $translationContext)
+                        .font(.system(size: 14))
+                        .padding(12)
+                        .padding(.trailing, translationContext.isEmpty ? 0 : 28)
+                        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .submitLabel(.done)
+                        .focused($isContextFocused)
+                        .onSubmit {
+                            isContextFocused = false
+                            applyCustomContext()
                         }
-                        triggerContextRetranslation(immediate: trimmedValue.isEmpty)
-                    }
 
-                if !translationContext.isEmpty {
-                    Button {
-                        translationContext = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(.secondary.opacity(0.6))
+                    if !translationContext.isEmpty {
+                        Button {
+                            translationContext = ""
+                            appliedCustomContext = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(.secondary.opacity(0.6))
+                        }
+                        .padding(.trailing, 10)
                     }
+                }
+
+                Button {
+                    isContextFocused = false
+                    applyCustomContext()
+                } label: {
+                    Text("Set")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(
+                                colors: [.vermillion, .deepVermillion],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
                 }
             }
         }
@@ -673,6 +693,7 @@ struct ContentView: View {
         speechRecognizer.transcribedText = ""
         speechRecognizer.errorMessage = nil
         translationContext = ""
+        appliedCustomContext = ""
         selectedContextTag = ""
         copiedId = nil
         showCompletionCheck = false
@@ -760,9 +781,11 @@ struct ContentView: View {
         if restoredCustomContext.isEmpty {
             selectedContextTag = phrase.contextTag ?? ""
             translationContext = ""
+            appliedCustomContext = ""
         } else {
             selectedContextTag = ""
             translationContext = restoredCustomContext
+            appliedCustomContext = restoredCustomContext
         }
         cacheCurrentTranslation(
             text: phrase.sourceText,
@@ -773,6 +796,15 @@ struct ContentView: View {
         DispatchQueue.main.async {
             isRestoringRecentPhrase = false
         }
+    }
+
+    private func applyCustomContext() {
+        let trimmed = translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        appliedCustomContext = trimmed
+        if !trimmed.isEmpty {
+            selectedContextTag = ""
+        }
+        triggerContextRetranslation(immediate: true)
     }
 
     private func triggerContextRetranslation(immediate: Bool) {
@@ -802,7 +834,7 @@ struct ContentView: View {
     }
 
     private var normalizedCustomContext: String {
-        translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        appliedCustomContext.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var effectiveContextTag: String {
