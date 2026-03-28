@@ -3,13 +3,14 @@ import SwiftUI
 struct WordDetailView: View {
     let initialWord: String
     let initialReading: String
+    @Binding var isPresented: Bool
 
     @StateObject private var favorites = FavoritesStore.shared
     @State private var jishoWord: JishoWord?
     @State private var viewState: ViewState = .loading
     @State private var currentSearchWord: String = ""
+    @State private var cardAppeared = false
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
 
     enum ViewState {
         case loading
@@ -19,35 +20,88 @@ struct WordDetailView: View {
     }
 
     var body: some View {
-        NavigationView {
-            Group {
-                switch viewState {
-                case .loading:
-                    loadingView
-                case .loaded:
-                    if let word = jishoWord {
-                        detailContent(word)
-                    }
-                case .notFound:
-                    notFoundView
-                case .error:
-                    errorView
-                }
+        ZStack {
+            // Backdrop — tap to dismiss
+            if cardAppeared {
+                Color.black.opacity(0.4)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .onTapGesture { dismissCard() }
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { dismiss() } label: {
+
+            // Floating card
+            VStack(spacing: 0) {
+                // Drag handle
+                Capsule()
+                    .fill(Color.secondary.opacity(0.4))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+
+                // Close button row
+                HStack {
+                    Spacer()
+                    Button { dismissCard() } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
+                            .font(.system(size: 22))
+                            .foregroundColor(.secondary.opacity(0.6))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
+
+                // Content
+                Group {
+                    switch viewState {
+                    case .loading:
+                        loadingView
+                    case .loaded:
+                        if let word = jishoWord {
+                            detailContent(word)
+                        }
+                    case .notFound:
+                        notFoundView
+                    case .error:
+                        errorView
                     }
                 }
             }
+            .frame(maxHeight: UIScreen.main.bounds.height * 0.65)
+            .background(
+                colorScheme == .dark
+                    ? AnyShapeStyle(Color(.systemGray6))
+                    : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
+                in: RoundedRectangle(cornerRadius: 24)
+            )
+            .shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+            .padding(.horizontal, 16)
+            .offset(y: cardAppeared ? 0 : UIScreen.main.bounds.height)
+            .gesture(
+                DragGesture()
+                    .onEnded { value in
+                        if value.translation.height > 120 {
+                            dismissCard()
+                        }
+                    }
+            )
         }
-        .presentationDetents([.medium, .large])
         .onAppear {
             currentSearchWord = initialWord
             fetchWord(initialWord)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                    cardAppeared = true
+                }
+            }
+        }
+    }
+
+    private func dismissCard() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
+            cardAppeared = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            isPresented = false
         }
     }
 
@@ -61,7 +115,7 @@ struct WordDetailView: View {
                 .font(.system(size: 14))
                 .foregroundColor(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 150)
     }
 
     private var notFoundView: some View {
@@ -76,7 +130,7 @@ struct WordDetailView: View {
                 .font(.system(size: 14))
                 .foregroundColor(.secondary.opacity(0.7))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 150)
     }
 
     private var errorView: some View {
@@ -96,7 +150,7 @@ struct WordDetailView: View {
             .padding(.vertical, 10)
             .background(Color.vermillion, in: Capsule())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 150)
     }
 
     // MARK: - Detail Content
@@ -116,7 +170,8 @@ struct WordDetailView: View {
                 Divider().opacity(0.2)
                 footerSection(word)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
     }
 

@@ -124,9 +124,10 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showPaywall) {
             PaywallView()
         }
-        .sheet(isPresented: $showWordDetail) {
-            if let word = selectedVocabWord, let reading = selectedVocabReading {
-                WordDetailView(initialWord: word, initialReading: reading)
+        .overlay {
+            if showWordDetail, let word = selectedVocabWord, let reading = selectedVocabReading {
+                WordDetailView(initialWord: word, initialReading: reading, isPresented: $showWordDetail)
+                    .ignoresSafeArea()
             }
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
