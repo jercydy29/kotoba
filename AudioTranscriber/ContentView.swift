@@ -37,6 +37,9 @@ struct ContentView: View {
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
+    @State private var selectedVocabWord: String?
+    @State private var selectedVocabReading: String?
+    @State private var showWordDetail = false
     private let transcriptionScrollID = "transcription-card"
 
     private var selectedLanguage: SupportedLanguage {
@@ -106,6 +109,9 @@ struct ContentView: View {
                 bottomBar
             }
         }
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
@@ -117,6 +123,11 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showPaywall) {
             PaywallView()
+        }
+        .sheet(isPresented: $showWordDetail) {
+            if let word = selectedVocabWord, let reading = selectedVocabReading {
+                WordDetailView(initialWord: word, initialReading: reading)
+            }
         }
         .onChange(of: speechRecognizer.isFinalizing) { newValue in
             if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
@@ -597,25 +608,35 @@ struct ContentView: View {
         let heartKey = "\(parsed.word)_\(parsed.reading)_\(index)"
 
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(parsed.word)
-                .font(.custom("FiraCode-Bold", size: 16))
-                .foregroundColor(.primary)
+            // Tappable word area
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(parsed.word)
+                    .font(.custom("FiraCode-Bold", size: 16))
+                    .foregroundColor(.primary)
 
-            if !parsed.reading.isEmpty {
-                Text("  \(parsed.reading)")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
+                if !parsed.reading.isEmpty {
+                    Text("  \(parsed.reading)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer()
+
+                if !parsed.meaning.isEmpty {
+                    Text(parsed.meaning)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.vermillion.opacity(0.8))
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedVocabWord = parsed.word
+                selectedVocabReading = parsed.reading
+                showWordDetail = true
             }
 
-            Spacer()
-
-            if !parsed.meaning.isEmpty {
-                Text(parsed.meaning)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.vermillion.opacity(0.8))
-                    .multilineTextAlignment(.trailing)
-            }
-
+            // Heart button
             Button {
                 guard isSubscribed else {
                     showPaywall = true
