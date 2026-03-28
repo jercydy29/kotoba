@@ -10,6 +10,7 @@ struct WordDetailView: View {
     @State private var viewState: ViewState = .loading
     @State private var currentSearchWord: String = ""
     @State private var cardAppeared = false
+    @State private var contentHeight: CGFloat = 150
     @Environment(\.colorScheme) private var colorScheme
 
     enum ViewState {
@@ -40,18 +41,6 @@ struct WordDetailView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 6)
 
-                // Close button row
-                HStack {
-                    Spacer()
-                    Button { dismissCard() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(.secondary.opacity(0.6))
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-
                 // Content
                 Group {
                     switch viewState {
@@ -68,7 +57,6 @@ struct WordDetailView: View {
                     }
                 }
             }
-            .frame(maxHeight: UIScreen.main.bounds.height * 0.65)
             .background(
                 colorScheme == .dark
                     ? AnyShapeStyle(Color(.systemGray6))
@@ -158,7 +146,8 @@ struct WordDetailView: View {
     // MARK: - Detail Content
 
     private func detailContent(_ word: JishoWord) -> some View {
-        ScrollView {
+        let maxContentHeight = UIScreen.main.bounds.height * 0.55
+        return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 headerSection(word)
                 Divider().opacity(0.2)
@@ -168,13 +157,15 @@ struct WordDetailView: View {
                     Divider().opacity(0.2)
                     relatedWordsSection(word)
                 }
-
-                Divider().opacity(0.2)
-                footerSection(word)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ContentHeightKey.self, value: geo.size.height)
+            })
         }
+        .frame(height: min(contentHeight, maxContentHeight))
+        .onPreferenceChange(ContentHeightKey.self) { contentHeight = $0 }
     }
 
     // MARK: - Header
@@ -284,24 +275,12 @@ struct WordDetailView: View {
         }
     }
 
-    // MARK: - Footer
+    // MARK: - Content Height
 
-    private func footerSection(_ word: JishoWord) -> some View {
-        let slug = word.slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? word.slug
-        return HStack {
-            Spacer()
-            if let url = URL(string: "https://jisho.org/word/\(slug)") {
-                Link(destination: url) {
-                    HStack(spacing: 6) {
-                        Text("Open in Jisho")
-                            .font(.system(size: 13, weight: .medium))
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 11))
-                    }
-                    .foregroundColor(.vermillion)
-                }
-            }
-            Spacer()
+    private struct ContentHeightKey: PreferenceKey {
+        static var defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = max(value, nextValue())
         }
     }
 
