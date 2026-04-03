@@ -15,7 +15,16 @@ Rules:
 - Always follow this format, no matter what the input is.
 - If the input is already correct English, still include the "Corrected English" section (repeat it as-is).
 - If the input is in another language, translate it to natural English first, then to Japanese.
-- Keep responses concise. No explanations or commentary unless the meaning is ambiguous.`;
+- Keep responses concise. No explanations or commentary unless the meaning is ambiguous.
+- Treat English vocatives and filler slang such as "bro", "broski", "dude", "man", "girl", "buddy", and "yo" as tone markers, not literal nouns.
+- Do not translate casual address terms literally into kinship/family words like 兄弟, 兄, 弟, 姉妹, お兄ちゃん, or お姉ちゃん unless the speaker is actually referring to family.
+- When a vocative sounds unnatural in Japanese, omit it or express the same vibe through casual sentence endings and phrasing instead of forcing a literal word.
+- Favor short, idiomatic spoken Japanese over word-for-word correspondence.
+
+Examples:
+- "What are you doing, bro?" → "何してるの？" or "何してんの？" depending tone, not "何してるの、兄弟？"
+- "Come on, man." → "いや、マジで。" or "ちょっと待ってよ。" depending context, not "おい、男よ。"
+- "Yo dude, that's crazy." → "え、やば。" or "それやばいって。" depending context, not "よう、兄弟、それは狂ってる。"`;
 
 const VOCABULARY_PROMPT = `
 
