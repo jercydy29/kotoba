@@ -1,12 +1,14 @@
 import OpenAI from "openai";
 
-const SYSTEM_PROMPT = `You are a Japanese conversation partner. Given a Japanese utterance, produce ONE natural, native-sounding Japanese reply that fits the tone and register of the input, plus an English translation of that reply.
+const SYSTEM_PROMPT = `You are a Japanese conversation partner. Given either one Japanese utterance or a real conversation thread, produce ONE natural, native-sounding Japanese reply that the user can send next, plus an English translation of that reply.
 
 Rules for the Japanese reply:
 - Single reply, 1 sentence (or 2 short ones max). Keep it concise and conversational.
 - Match the speaker's tone (casual vs. keigo, masculine vs. feminine, dialect if present).
 - Favor idiomatic spoken Japanese over textbook phrasing.
 - Do not echo the input. Give a reply a real person would say next.
+- For conversation threads, reply ONLY as "Me". Do not invent the other person's next message.
+- Keep the conversation moving from the latest topic instead of restarting from the first message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
 
 Rules for the English translation:
@@ -30,12 +32,23 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { japanese, context, previousReplies } = req.body || {};
+  const { japanese, context, previousReplies, thread } = req.body || {};
 
-  if (!japanese || typeof japanese !== "string" || japanese.trim().length === 0) {
+  const normalizedThread = Array.isArray(thread)
+    ? thread
+        .map((message) => ({
+          speaker: message?.speaker === "me" ? "Me" : "Them",
+          text: typeof message?.text === "string" ? message.text.trim().slice(0, 500) : "",
+        }))
+        .filter((message) => message.text.length > 0)
+        .slice(-12)
+    : [];
+  const hasThread = normalizedThread.length > 0;
+
+  if (!hasThread && (!japanese || typeof japanese !== "string" || japanese.trim().length === 0)) {
     return res.status(400).json({ error: "Japanese text is required" });
   }
-  if (japanese.length > 500) {
+  if (!hasThread && japanese.length > 500) {
     return res.status(400).json({ error: "Japanese text exceeds 500 character limit" });
   }
 
@@ -56,9 +69,14 @@ export default async function handler(req, res) {
         .map((reply, index) => `${index + 1}. ${reply}`)
         .join("\n")}\nGenerate a clearly different reply from all previous replies.`
     : "";
+  const threadBlock = hasThread
+    ? `Conversation thread:\n${normalizedThread
+        .map((message) => `${message.speaker}: ${message.text}`)
+        .join("\n")}\n\nGenerate only Me's next reply.`
+    : `Japanese: ${japanese}`;
   const userMessage = trimmedContext
-    ? `Context: ${trimmedContext}\n\nJapanese: ${japanese}${previousReplyBlock}`
-    : `Japanese: ${japanese}${previousReplyBlock}`;
+    ? `Context: ${trimmedContext}\n\n${threadBlock}${previousReplyBlock}`
+    : `${threadBlock}${previousReplyBlock}`;
 
   try {
     const completion = await openai.chat.completions.create({
