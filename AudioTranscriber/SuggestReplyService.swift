@@ -182,7 +182,11 @@ class ReplyCoachService: ObservableObject {
         pendingTranslation = ""
     }
 
-    func suggest(thread: [ReplyCoachMessage], context: String = "") async -> ReplyCoachSuggestion? {
+    func suggest(
+        thread: [ReplyCoachMessage],
+        nextSpeaker: ReplyCoachSpeaker = .me,
+        context: String = ""
+    ) async -> ReplyCoachSuggestion? {
         let normalizedThread = thread
             .map { message in
                 ReplyCoachMessage(
@@ -224,6 +228,7 @@ class ReplyCoachService: ObservableObject {
         request.timeoutInterval = 15
 
         var body: [String: Any] = [
+            "targetSpeaker": nextSpeaker.rawValue,
             "thread": normalizedThread.map { message in
                 [
                     "speaker": message.speaker.rawValue,

@@ -42,6 +42,12 @@ struct ContentView: View {
         let translation: String
     }
 
+    private struct ReplyCoachSheetContext: Identifiable {
+        let source: String
+
+        var id: String { source }
+    }
+
     @StateObject private var speechRecognizer = SpeechRecognizer.shared
     @StateObject private var speechPlayback = SpeechPlaybackService()
     @StateObject private var translationService = TranslationService()
@@ -64,8 +70,7 @@ struct ContentView: View {
     @State private var suggestedReplyHistory: [String: [String]] = [:]
     @State private var suggestedReplyCache: [String: SuggestedReplySnapshot] = [:]
     @State private var replyCoachThreads: [String: [ReplyCoachMessage]] = [:]
-    @State private var replyCoachDrafts: [String: String] = [:]
-    @State private var expandedReplyCoachSources: Set<String> = []
+    @State private var activeReplyCoachSheet: ReplyCoachSheetContext?
     @State private var activeReplyCoachSource = ""
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
@@ -214,6 +219,14 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showFavorites) {
                 FavoritesView()
+            }
+            .sheet(item: $activeReplyCoachSheet, onDismiss: {
+                replyCoachService.cancel()
+                activeReplyCoachSource = ""
+            }) { context in
+                replyCoachSheet(for: context.source)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
             .alert("Clear Recent History?", isPresented: $showClearRecentHistoryAlert) {
                 Button("Cancel", role: .cancel) {}
@@ -773,8 +786,7 @@ struct ContentView: View {
                                 translationService.translatedText = ""
                                 replyCoachService.cancel()
                                 replyCoachThreads.removeAll()
-                                replyCoachDrafts.removeAll()
-                                expandedReplyCoachSources.removeAll()
+                                activeReplyCoachSheet = nil
                                 activeReplyCoachSource = ""
                                 isTranscriptionFocused = false
                             }
@@ -1022,7 +1034,6 @@ struct ContentView: View {
 
             if section.kind == .japanese {
                 suggestedReplyView(japanese: section.content)
-                replyCoachView(japanese: section.content)
             }
         }
         .padding(.horizontal, 18)
@@ -1045,7 +1056,7 @@ struct ContentView: View {
 
     private func replyCoachButton(japanese: String) -> some View {
         let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isActive = expandedReplyCoachSources.contains(trimmed)
+        let isActive = activeReplyCoachSheet?.source == trimmed
 
         return Button {
             toggleReplyCoach(for: japanese)
@@ -1205,79 +1216,82 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private func replyCoachView(japanese: String) -> some View {
-        let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
-        if expandedReplyCoachSources.contains(trimmed) {
-            VStack(alignment: .leading, spacing: 10) {
-                Divider().opacity(0.25)
-
-                HStack(spacing: 8) {
-                    Text("REPLY COACH")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(1.3)
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    Button {
-                        startReplyCoachSuggestion(for: trimmed)
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: replyCoachService.isLoading && activeReplyCoachSource == trimmed ? "sparkles" : "sparkle",
-                            opacity: canRequestReplyCoachSuggestion(for: trimmed) ? 1.0 : 0.45,
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canRequestReplyCoachSuggestion(for: trimmed))
-                    .accessibilityLabel("Suggest next reply")
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            _ = expandedReplyCoachSources.remove(trimmed)
-                        }
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: "chevron.up",
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hide reply coach")
-                }
-
-                VStack(spacing: 8) {
-                    ForEach(replyCoachMessages(for: trimmed)) { message in
-                        replyCoachMessageBubble(message)
-                    }
-
-                    if activeReplyCoachSource == trimmed {
-                        if replyCoachService.isLoading {
-                            HStack(spacing: 8) {
-                                ProgressView().scaleEffect(0.7)
-                                Text("Thinking...")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.secondary)
+    private func replyCoachSheet(for japanese: String) -> some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 10) {
+                            ForEach(replyCoachMessages(for: japanese)) { message in
+                                replyCoachMessageBubble(message)
+                                    .id(message.id)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 2)
-                        } else if !replyCoachService.pendingReply.isEmpty {
-                            replyCoachPendingSuggestion(for: trimmed)
-                        } else if let errorMsg = replyCoachService.errorMessage {
-                            Text(errorMsg)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.red.opacity(0.85))
-                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if activeReplyCoachSource == japanese {
+                                if replyCoachService.isLoading {
+                                    HStack(spacing: 8) {
+                                        ProgressView().scaleEffect(0.7)
+                                        Text("Generating...")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundColor(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.top, 6)
+                                } else if let errorMsg = replyCoachService.errorMessage {
+                                    Text(errorMsg)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.red.opacity(0.85))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                        .padding(.bottom, 18)
+                    }
+                    .onChange(of: replyCoachMessages(for: japanese).last?.id) { messageID in
+                        guard let messageID else { return }
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo(messageID, anchor: .bottom)
                         }
                     }
                 }
 
-                replyCoachInput(for: trimmed)
+                Divider().opacity(0.18)
+
+                Button {
+                    startReplyCoachSuggestion(for: japanese)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: replyCoachService.isLoading && activeReplyCoachSource == japanese ? "sparkles" : "sparkle")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(nextReplyCoachSpeaker(for: japanese) == .me ? "Generate Me" : "Generate Them")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
+                    .opacity(canRequestReplyCoachSuggestion(for: japanese) ? 1.0 : 0.55)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRequestReplyCoachSuggestion(for: japanese))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .accessibilityLabel("Generate next conversation message")
             }
-            .padding(.top, 2)
+            .background(AppThemeBackground())
+            .navigationTitle("Conversation Coach")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        activeReplyCoachSheet = nil
+                    }
+                }
+            }
+        }
+        .onAppear {
+            ensureReplyCoachThread(for: japanese)
         }
     }
 
@@ -1327,80 +1341,6 @@ struct ContentView: View {
             if !isMine {
                 Spacer(minLength: 34)
             }
-        }
-    }
-
-    private func replyCoachPendingSuggestion(for japanese: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            replyCoachMessageBubble(
-                ReplyCoachMessage(
-                    speaker: .me,
-                    japanese: replyCoachService.pendingReply,
-                    translation: replyCoachService.pendingTranslation
-                )
-            )
-
-            HStack(spacing: 8) {
-                Button {
-                    acceptReplyCoachSuggestion(for: japanese)
-                } label: {
-                    Text("Use")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    startReplyCoachSuggestion(for: japanese)
-                } label: {
-                    translationSectionActionIcon(
-                        systemName: "arrow.clockwise",
-                        opacity: replyCoachService.isLoading ? 0.55 : 1.0,
-                        iconSize: 12,
-                        visualSize: 28
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(replyCoachService.isLoading)
-                .accessibilityLabel("Suggest another reply")
-
-                translationSectionCopyButton(text: replyCoachService.pendingReply, id: "replyCoachPending")
-
-                Spacer()
-            }
-        }
-    }
-
-    private func replyCoachInput(for japanese: String) -> some View {
-        HStack(spacing: 8) {
-            TextField("Their next message...", text: replyCoachDraftBinding(for: japanese), axis: .vertical)
-                .font(.system(size: 14))
-                .textInputAutocapitalization(.never)
-                .lineLimit(1...4)
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .textInputSurface(colorScheme: colorScheme, cornerRadius: 22)
-                .submitLabel(.done)
-                .onSubmit {
-                    addReplyCoachIncomingMessage(for: japanese)
-                }
-
-            Button {
-                addReplyCoachIncomingMessage(for: japanese)
-            } label: {
-                translationSectionActionIcon(
-                    systemName: "plus",
-                    opacity: replyCoachDraft(for: japanese).isEmpty ? 0.45 : 1.0,
-                    iconSize: 13,
-                    visualSize: 32
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(replyCoachDraft(for: japanese).isEmpty)
-            .accessibilityLabel("Add their message")
         }
     }
 
@@ -1457,15 +1397,9 @@ struct ContentView: View {
         let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        withAnimation(.easeInOut(duration: 0.2)) {
-            if expandedReplyCoachSources.contains(trimmed) {
-                _ = expandedReplyCoachSources.remove(trimmed)
-            } else {
-                ensureReplyCoachThread(for: trimmed)
-                expandedReplyCoachSources.insert(trimmed)
-                activeReplyCoachSource = trimmed
-            }
-        }
+        ensureReplyCoachThread(for: trimmed)
+        activeReplyCoachSource = trimmed
+        activeReplyCoachSheet = ReplyCoachSheetContext(source: trimmed)
     }
 
     private func ensureReplyCoachThread(for japanese: String) {
@@ -1481,27 +1415,12 @@ struct ContentView: View {
         ]
     }
 
-    private func replyCoachDraft(for japanese: String) -> String {
-        (replyCoachDrafts[japanese] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func replyCoachDraftBinding(for japanese: String) -> Binding<String> {
-        Binding(
-            get: { replyCoachDrafts[japanese] ?? "" },
-            set: { newValue in
-                let sanitized = newValue
-                    .replacingOccurrences(of: "\n", with: "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                replyCoachDrafts[japanese] = String(sanitized.prefix(500))
-            }
-        )
+    private func nextReplyCoachSpeaker(for japanese: String) -> ReplyCoachSpeaker {
+        replyCoachMessages(for: japanese).last?.speaker == .them ? .me : .them
     }
 
     private func canRequestReplyCoachSuggestion(for japanese: String) -> Bool {
-        guard !replyCoachService.isLoading else { return false }
-        guard activeReplyCoachSource != japanese || replyCoachService.pendingReply.isEmpty else { return false }
-        let messages = replyCoachMessages(for: japanese)
-        return messages.last?.speaker == .them
+        !replyCoachService.isLoading && !replyCoachMessages(for: japanese).isEmpty
     }
 
     private func startReplyCoachSuggestion(for japanese: String) {
@@ -1516,46 +1435,25 @@ struct ContentView: View {
         )
         activeReplyCoachSource = trimmed
         replyCoachService.cancel()
+        let nextSpeaker = nextReplyCoachSpeaker(for: trimmed)
 
         Task { @MainActor in
-            _ = await replyCoachService.suggest(
+            guard let suggestion = await replyCoachService.suggest(
                 thread: replyCoachMessages(for: trimmed),
+                nextSpeaker: nextSpeaker,
                 context: context
+            ) else { return }
+
+            var messages = replyCoachMessages(for: trimmed)
+            messages.append(
+                ReplyCoachMessage(
+                    speaker: nextSpeaker,
+                    japanese: suggestion.reply,
+                    translation: suggestion.translation
+                )
             )
-        }
-    }
-
-    private func acceptReplyCoachSuggestion(for japanese: String) {
-        let reply = replyCoachService.pendingReply.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reply.isEmpty else { return }
-
-        ensureReplyCoachThread(for: japanese)
-        var messages = replyCoachMessages(for: japanese)
-        messages.append(
-            ReplyCoachMessage(
-                speaker: .me,
-                japanese: reply,
-                translation: replyCoachService.pendingTranslation
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            )
-        )
-        replyCoachThreads[japanese] = messages
-        replyCoachService.clearSuggestion()
-    }
-
-    private func addReplyCoachIncomingMessage(for japanese: String) {
-        let draft = replyCoachDraft(for: japanese)
-        guard !draft.isEmpty else { return }
-
-        ensureReplyCoachThread(for: japanese)
-        var messages = replyCoachMessages(for: japanese)
-        messages.append(ReplyCoachMessage(speaker: .them, japanese: draft))
-        replyCoachThreads[japanese] = messages
-        replyCoachDrafts[japanese] = ""
-
-        if activeReplyCoachSource == japanese {
+            replyCoachThreads[trimmed] = messages
             replyCoachService.clearSuggestion()
-            replyCoachService.errorMessage = nil
         }
     }
 
@@ -1779,8 +1677,7 @@ struct ContentView: View {
         suggestedReplyHistory.removeAll()
         suggestedReplyCache.removeAll()
         replyCoachThreads.removeAll()
-        replyCoachDrafts.removeAll()
-        expandedReplyCoachSources.removeAll()
+        activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
 
         withAnimation(.easeOut(duration: 0.25)) {
@@ -1795,6 +1692,7 @@ struct ContentView: View {
 
         suggestReplyService.cancel()
         replyCoachService.cancel()
+        activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
 
         let contextTag = effectiveContextTag
@@ -1863,6 +1761,7 @@ struct ContentView: View {
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: false)
         replyCoachService.cancel()
+        activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
         speechRecognizer.transcribedText = phrase.sourceText
         translationService.translatedText = phrase.translatedText
@@ -2202,8 +2101,7 @@ struct ContentView: View {
                             translationService.translatedText = ""
                             replyCoachService.cancel()
                             replyCoachThreads.removeAll()
-                            replyCoachDrafts.removeAll()
-                            expandedReplyCoachSources.removeAll()
+                            activeReplyCoachSheet = nil
                             activeReplyCoachSource = ""
                             isTranscriptionFocused = true
                         }
