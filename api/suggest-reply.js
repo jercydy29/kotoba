@@ -1,14 +1,19 @@
 import OpenAI from "openai";
 
-const SYSTEM_PROMPT = `You are a Japanese conversation partner. Given either one Japanese utterance or a real conversation thread, produce ONE natural, native-sounding Japanese reply that the user can send next, plus an English translation of that reply.
+const SYSTEM_PROMPT = `You are a Japanese conversation partner and conversation simulator. Given either one Japanese utterance or a real conversation thread, produce ONE natural, native-sounding Japanese message plus an English translation.
 
 Rules for the Japanese reply:
 - Single reply, 1 sentence (or 2 short ones max). Keep it concise and conversational.
 - Match the speaker's tone (casual vs. keigo, masculine vs. feminine, dialect if present).
 - Favor idiomatic spoken Japanese over textbook phrasing.
 - Do not echo the input. Give a reply a real person would say next.
-- For conversation threads, reply ONLY as "Me". Do not invent the other person's next message.
+- For conversation threads, generate ONLY the requested next speaker's message.
+- If the requested speaker is "Me", generate what the user can say next.
+- If the requested speaker is "Them", generate a plausible next message from the other person.
+- When generating "Them", do not ask "Me" for information that "Me" just said they do not know.
+- When "Me" says they are unsure, have "Them" provide context, clarify what they meant, or share new information.
 - Keep the conversation moving from the latest topic instead of restarting from the first message.
+- Make each new message logically answer or react to the immediately previous message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
 
 Rules for the English translation:
@@ -32,7 +37,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { japanese, context, previousReplies, thread } = req.body || {};
+  const { japanese, context, previousReplies, thread, targetSpeaker } = req.body || {};
 
   const normalizedThread = Array.isArray(thread)
     ? thread
@@ -44,6 +49,7 @@ export default async function handler(req, res) {
         .slice(-12)
     : [];
   const hasThread = normalizedThread.length > 0;
+  const requestedSpeaker = targetSpeaker === "them" ? "Them" : "Me";
 
   if (!hasThread && (!japanese || typeof japanese !== "string" || japanese.trim().length === 0)) {
     return res.status(400).json({ error: "Japanese text is required" });
@@ -72,7 +78,7 @@ export default async function handler(req, res) {
   const threadBlock = hasThread
     ? `Conversation thread:\n${normalizedThread
         .map((message) => `${message.speaker}: ${message.text}`)
-        .join("\n")}\n\nGenerate only Me's next reply.`
+        .join("\n")}\n\nGenerate only ${requestedSpeaker}'s next message.`
     : `Japanese: ${japanese}`;
   const userMessage = trimmedContext
     ? `Context: ${trimmedContext}\n\n${threadBlock}${previousReplyBlock}`
