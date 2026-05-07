@@ -137,11 +137,12 @@ struct PaywallView: View {
     }
 
     private let features: [Feature] = [
-        Feature(icon: "text.book.closed", title: "Vocabulary extraction", subtitle: "Learn key words from every translation"),
-        Feature(icon: "text.badge.checkmark", title: "Corrected English", subtitle: "See grammar improvements on your input"),
-        Feature(icon: "heart", title: "Save favorites & words", subtitle: "Build your personal phrase collection"),
-        Feature(icon: "globe", title: "All 14 input languages", subtitle: "Speak in any supported language"),
         Feature(icon: "infinity", title: "Unlimited translations", subtitle: "No daily limits or restrictions"),
+        Feature(icon: "heart", title: "Save favorites & words", subtitle: "Build your personal phrase collection"),
+        Feature(icon: "rectangle.stack", title: "Flashcards", subtitle: "Review saved words with custom study cards"),
+        Feature(icon: "text.badge.checkmark", title: "Corrected English", subtitle: "See grammar improvements on your input"),
+        Feature(icon: "text.quote", title: "Freeform context", subtitle: "Guide tone and situation in your own words"),
+        Feature(icon: "bubble.left.and.bubble.right", title: "Reply coach", subtitle: "Practice natural follow-up replies"),
     ]
 
     // MARK: - Feature Row

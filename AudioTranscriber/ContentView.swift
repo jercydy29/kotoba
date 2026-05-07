@@ -645,6 +645,7 @@ struct ContentView: View {
                         )
                         .submitLabel(.done)
                         .focused($isContextFocused)
+                        .disabled(!isSubscribed)
                         .onChange(of: translationContext) { newValue in
                             if newValue.count > 500 {
                                 translationContext = String(newValue.prefix(500))
@@ -685,10 +686,18 @@ struct ContentView: View {
                     }
                 )
                 .onTapGesture {
-                    isContextFocused = true
+                    if isSubscribed {
+                        isContextFocused = true
+                    } else {
+                        showPaywall = true
+                    }
                 }
 
                 Button {
+                    guard isSubscribed else {
+                        showPaywall = true
+                        return
+                    }
                     isContextFocused = false
                     applyCustomContext()
                 } label: {
@@ -1042,6 +1051,10 @@ struct ContentView: View {
 
     private func suggestReplyButton(japanese: String) -> some View {
         Button {
+            guard isSubscribed else {
+                showPaywall = true
+                return
+            }
             requestSuggestReply(japanese: japanese)
         } label: {
             translationSectionActionIcon(
@@ -1059,6 +1072,10 @@ struct ContentView: View {
         let isActive = activeReplyCoachSheet?.source == trimmed
 
         return Button {
+            guard isSubscribed else {
+                showPaywall = true
+                return
+            }
             toggleReplyCoach(for: japanese)
         } label: {
             translationSectionActionIcon(
@@ -1767,7 +1784,7 @@ struct ContentView: View {
         let contextTag = effectiveContextTag
         let customContext = effectiveCustomContext
         let context = composedTranslationContext(contextTag: contextTag, customContext: customContext)
-        let showVocabulary = isSubscribed
+        let showVocabulary = true
         let sourceLanguage = selectedLanguageRaw
         let cacheKey = TranslationCacheKey(
             text: trimmedText,
@@ -1881,6 +1898,10 @@ struct ContentView: View {
 
     private func applyCustomContext() {
         let trimmed = translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty || isSubscribed else {
+            showPaywall = true
+            return
+        }
         appliedCustomContext = trimmed
         if !trimmed.isEmpty {
             selectedContextTag = ""
@@ -1930,7 +1951,7 @@ struct ContentView: View {
     }
 
     private var effectiveCustomContext: String {
-        normalizedCustomContext
+        isSubscribed ? normalizedCustomContext : ""
     }
 
     private var appliedContextSummary: String? {
@@ -1971,7 +1992,7 @@ struct ContentView: View {
             text: trimmedText,
             context: context,
             sourceLanguage: selectedLanguageRaw,
-            showVocabulary: isSubscribed
+            showVocabulary: true
         )
 
         translationCache[cacheKey] = trimmedTranslation
@@ -1985,11 +2006,7 @@ struct ContentView: View {
 
     private var sourceLanguageSelector: some View {
         Button {
-            if isSubscribed {
-                showLanguagePicker = true
-            } else {
-                showPaywall = true
-            }
+            showLanguagePicker = true
         } label: {
             HStack(spacing: 8) {
                 Text(selectedLanguage.displayName)
@@ -2515,7 +2532,7 @@ struct ContentView: View {
             case .furigana, .reading:
                 return false
             case .vocabulary:
-                return isSubscribed
+                return true
             default:
                 return true
             }

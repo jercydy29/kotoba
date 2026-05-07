@@ -88,6 +88,43 @@ private struct LinkRow: View {
     }
 }
 
+private struct ProFeatureRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let isUnlocked: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+                    .frame(width: 26, height: 26)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Image(systemName: isUnlocked ? "checkmark.circle.fill" : "lock.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isUnlocked ? AppTheme.success : AppTheme.secondaryIconColor(for: colorScheme))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct SettingsView: View {
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("isSubscribed") private var isSubscribed = false
@@ -102,6 +139,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var showRateAlert = false
+    @State private var showPaywall = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -254,20 +292,72 @@ struct SettingsView: View {
                     } header: {
                         sectionHeader("Flashcards", systemImage: "rectangle.stack.fill")
                     } footer: {
-                        Text("Choose what appears on each side of saved-word flashcards.")
+                        Text(isSubscribed ? "Choose what appears on each side of saved-word flashcards." : "Flashcard review is included with Kotoba Pro.")
                     }
+                    .disabled(!isSubscribed)
 
-                    // MARK: - Subscription
+                    // MARK: - Kotoba Pro
                     Section {
                         Toggle("Corrected English", isOn: $showCorrectedEnglish)
+                            .disabled(!isSubscribed)
                             .listRowBackground(rowBackground)
-                        Toggle("Vocabulary", isOn: $isSubscribed)
+
+                        ProFeatureRow(
+                            title: "Unlimited translations",
+                            subtitle: "Keep translating after the free daily limit.",
+                            systemImage: "infinity",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+
+                        ProFeatureRow(
+                            title: "Saved library",
+                            subtitle: "Save translations and vocabulary words.",
+                            systemImage: "heart.fill",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+
+                        ProFeatureRow(
+                            title: "Freeform context",
+                            subtitle: "Write your own tone and situation notes.",
+                            systemImage: "text.quote",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+
+                        ProFeatureRow(
+                            title: "Reply coach",
+                            subtitle: "Generate and practice natural replies.",
+                            systemImage: "bubble.left.and.bubble.right.fill",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+                    } header: {
+                        sectionHeader("Kotoba Pro", systemImage: "sparkles")
+                    } footer: {
+                        Text("Voice input, language selection, vocabulary extraction, dictionary search, and furigana stay free.")
+                    }
+
+                    #if DEBUG
+                    // MARK: - Developer
+                    Section {
+                        Toggle("Pro Testing Override", isOn: $isSubscribed)
                             .listRowBackground(rowBackground)
                     } header: {
-                        sectionHeader("Subscription", systemImage: "star.fill")
+                        sectionHeader("Developer", systemImage: "hammer.fill")
                     } footer: {
-                        Text("Toggle premium features for testing.")
+                        Text("Debug-only entitlement switch. Hidden in release builds.")
                     }
+                    #endif
 
                     // MARK: - Support
                     Section {
@@ -323,6 +413,9 @@ struct SettingsView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Rating will be available once the app is on the App Store.")
+            }
+            .fullScreenCover(isPresented: $showPaywall) {
+                PaywallView()
             }
         }
     }
