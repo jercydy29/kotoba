@@ -229,82 +229,6 @@ struct DictionaryView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 12)
 
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(secondaryIconColor)
-
-                    TextField("Search word or phrase...", text: $query)
-                        .font(.system(size: 15))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .focused($isSearchFocused)
-                        .textInputAutocapitalization(.never)
-                        .submitLabel(.search)
-                        .onChange(of: query) { newValue in
-                            if suppressNextLiveSearch {
-                                suppressNextLiveSearch = false
-                                return
-                            }
-                            scheduleLiveSearch(for: newValue)
-                        }
-                        .onSubmit {
-                            performSearch(addToHistory: true, dismissKeyboard: true)
-                        }
-                        .toolbar {
-                            ToolbarItemGroup(placement: .keyboard) {
-                                if isPresented {
-                                    Spacer()
-
-                                    Button {
-                                        toggleInputMode()
-                                    } label: {
-                                        Label(inputModeToggleAccessibilityLabel, systemImage: inputModeToggleIcon)
-                                    }
-                                    .accessibilityLabel(inputModeToggleAccessibilityLabel)
-                                }
-                            }
-                        }
-
-                    Button {
-                        liveSearchTask?.cancel()
-                        handwritingCompositionBaseQuery = nil
-                        query = ""
-                        searchResults = .empty
-                        isSearching = false
-                        lastVisibleSearchQuery = ""
-                        hasSearched = false
-                        errorMessage = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(secondaryIconColor)
-                            .symbolRenderingMode(.hierarchical)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                    .opacity(query.isEmpty ? 0 : 1)
-                    .allowsHitTesting(!query.isEmpty)
-                }
-                .frame(minHeight: 56)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .textInputSurface(colorScheme: colorScheme, cornerRadius: 24)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24)
-                        .stroke(
-                            isSearchFocused ? .brandSecondary.opacity(0.85) : Color.clear,
-                            lineWidth: 1.5
-                        )
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 24))
-                .onTapGesture {
-                    switchToKeyboard(focusSearch: true)
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
-
                 Group {
                     if !hasSearched {
                         searchHistoryList
@@ -312,8 +236,14 @@ struct DictionaryView: View {
                         searchResultsScrollView(containerWidth: proxy.size.width)
                     }
                 }
+                .frame(maxHeight: .infinity)
                 .animation(.easeInOut(duration: 0.18), value: hasSearched)
                 .simultaneousGesture(navigationSwipeGesture(containerWidth: proxy.size.width))
+
+                searchBar
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
             }
             .background(AppTheme.screenBackground(for: colorScheme).ignoresSafeArea(.all))
             .contentShape(Rectangle())
@@ -414,6 +344,82 @@ struct DictionaryView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: inputMode)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(secondaryIconColor)
+
+            TextField("Search word or phrase...", text: $query)
+                .font(.system(size: 15))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focused($isSearchFocused)
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                .onChange(of: query) { newValue in
+                    if suppressNextLiveSearch {
+                        suppressNextLiveSearch = false
+                        return
+                    }
+                    scheduleLiveSearch(for: newValue)
+                }
+                .onSubmit {
+                    performSearch(addToHistory: true, dismissKeyboard: true)
+                }
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        if isPresented {
+                            Spacer()
+
+                            Button {
+                                toggleInputMode()
+                            } label: {
+                                Label(inputModeToggleAccessibilityLabel, systemImage: inputModeToggleIcon)
+                            }
+                            .accessibilityLabel(inputModeToggleAccessibilityLabel)
+                        }
+                    }
+                }
+
+            Button {
+                liveSearchTask?.cancel()
+                handwritingCompositionBaseQuery = nil
+                query = ""
+                searchResults = .empty
+                isSearching = false
+                lastVisibleSearchQuery = ""
+                hasSearched = false
+                errorMessage = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(secondaryIconColor)
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clear search")
+            .opacity(query.isEmpty ? 0 : 1)
+            .allowsHitTesting(!query.isEmpty)
+        }
+        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .textInputSurface(colorScheme: colorScheme, cornerRadius: 24)
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(
+                    isSearchFocused ? .brandSecondary.opacity(0.85) : Color.clear,
+                    lineWidth: 1.5
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .onTapGesture {
+            switchToKeyboard(focusSearch: true)
+        }
     }
 
     // MARK: - Input Mode
