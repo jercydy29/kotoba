@@ -724,6 +724,20 @@ final class DictionaryDatabase: Sendable {
         let kanaForms: [String]
     }
 
+    private static let learnerPreferredLatinHeadwords: [String: [String: Int]] = [
+        "easy": [
+            "簡単|かんたん": 1_500,
+            "易しい|やさしい": 900,
+            "楽|らく": 700,
+            "手軽|てがる": 450
+        ],
+        "simple": [
+            "簡単|かんたん": 1_200,
+            "単純|たんじゅん": 900,
+            "易しい|やさしい": 500
+        ]
+    ]
+
     private struct JapaneseSearchContext {
         let query: String
         let directVariants: [String]
@@ -1415,6 +1429,8 @@ final class DictionaryDatabase: Sendable {
             score += 2_200
         }
 
+        score += learnerPreferenceBonus(for: word, context: context)
+
         if !isPrimaryMatch {
             score -= 900
         }
@@ -1446,6 +1462,15 @@ final class DictionaryDatabase: Sendable {
             lengthPenalty: lengthPenalty,
             sourceOrder: sourceOrder
         )
+    }
+
+    private func learnerPreferenceBonus(for word: JishoWord, context: LatinSearchContext) -> Int {
+        guard context.isSingleToken,
+              let preferredHeadwords = Self.learnerPreferredLatinHeadwords[context.query] else {
+            return 0
+        }
+
+        return preferredHeadwords["\(word.word)|\(word.reading)"] ?? 0
     }
 
     private func compareRankedWords(_ lhs: RankedWord, _ rhs: RankedWord) -> Bool {

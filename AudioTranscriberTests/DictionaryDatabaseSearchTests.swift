@@ -67,6 +67,24 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         }
     }
 
+    func testEasyPrefersLearnerCoreWordsAheadOfFormalGlossMatches() throws {
+        let database = try makeDatabase()
+        let results = database.search("easy")
+        let indexByWord = firstIndices(in: results)
+
+        let kantanIndex = try XCTUnwrap(indexByWord["簡単"], "Top results: \(topWordSummary(results))")
+        XCTAssertEqual(kantanIndex, 0, "Top results: \(topWordSummary(results))")
+
+        for lessCentralWord in ["易い", "平易", "容易", "安易"] {
+            if let lessCentralIndex = indexByWord[lessCentralWord] {
+                XCTAssertLessThan(kantanIndex, lessCentralIndex, "Expected 簡単 ahead of \(lessCentralWord). Top results: \(topWordSummary(results))")
+            }
+        }
+
+        XCTAssertLessThan(try XCTUnwrap(indexByWord["易しい"], "Top results: \(topWordSummary(results))"), 4, "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(try XCTUnwrap(indexByWord["楽"], "Top results: \(topWordSummary(results))"), 5, "Top results: \(topWordSummary(results))")
+    }
+
     func testHashiruReturnsHashiruNearTop() throws {
         let database = try makeDatabase()
         let results = database.search("hashiru")
