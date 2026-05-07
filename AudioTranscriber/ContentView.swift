@@ -1280,7 +1280,7 @@ struct ContentView: View {
                 .accessibilityLabel("Generate next conversation message")
             }
             .background(AppThemeBackground())
-            .navigationTitle("Conversation Coach")
+            .navigationTitle("Freeform")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
