@@ -1,9 +1,9 @@
 import AppIntents
 
 @available(iOS 16.0, *)
-struct StartRecordingIntent: AppIntent {
-    static var title: LocalizedStringResource = "Start Recording"
-    static var description = IntentDescription("Opens the app and immediately starts recording audio for transcription.")
+struct ToggleRecordingIntent: AppIntent {
+    static var title: LocalizedStringResource = "Toggle Recording"
+    static var description = IntentDescription("Opens the app and toggles audio recording: starts if idle, stops if recording.")
     static var openAppWhenRun = true
 
     @MainActor
@@ -21,13 +21,15 @@ struct StartRecordingIntent: AppIntent {
 struct AudioTranscriberShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: StartRecordingIntent(),
+            intent: ToggleRecordingIntent(),
             phrases: [
+                "Toggle recording with \(.applicationName)",
                 "Start recording with \(.applicationName)",
+                "Stop recording with \(.applicationName)",
                 "Record audio with \(.applicationName)",
                 "Transcribe with \(.applicationName)"
             ],
-            shortTitle: "Start Recording",
+            shortTitle: "Toggle Recording",
             systemImageName: "mic.fill"
         )
     }

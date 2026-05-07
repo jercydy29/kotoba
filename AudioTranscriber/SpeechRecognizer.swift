@@ -15,8 +15,17 @@ class SpeechRecognizer: ObservableObject {
     private var audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
-    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    @Published var currentLocale: String = "en-US" {
+        didSet {
+            speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: currentLocale))
+        }
+    }
+    private var speechRecognizer: SFSpeechRecognizer?
     private var finalizeContinuation: CheckedContinuation<Void, Never>?
+
+    private init() {
+        speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: currentLocale))
+    }
 
     func requestPermissions() async -> Bool {
         let speechStatus = await withCheckedContinuation { continuation in

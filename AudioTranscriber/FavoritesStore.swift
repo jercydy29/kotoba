@@ -95,6 +95,20 @@ class FavoritesStore: ObservableObject {
         return words.contains { $0.word == trimmedWord && $0.reading == trimmedReading }
     }
 
+    func isWordSaved(
+        word: String,
+        reading: String,
+        alternateWord: String,
+        alternateReading: String
+    ) -> Bool {
+        matchingWord(
+            word: word,
+            reading: reading,
+            alternateWord: alternateWord,
+            alternateReading: alternateReading
+        ) != nil
+    }
+
     func toggleWord(word: String, reading: String, meaning: String) {
         let trimmedWord = word.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -102,6 +116,52 @@ class FavoritesStore: ObservableObject {
             removeWord(existing)
         } else {
             saveWord(word: trimmedWord, reading: trimmedReading, meaning: meaning)
+        }
+    }
+
+    func toggleWord(
+        word: String,
+        reading: String,
+        meaning: String,
+        alternateWord: String,
+        alternateReading: String
+    ) {
+        let trimmedWord = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let existing = matchingWord(
+            word: trimmedWord,
+            reading: trimmedReading,
+            alternateWord: alternateWord,
+            alternateReading: alternateReading
+        ) {
+            removeWord(existing)
+        } else {
+            saveWord(word: trimmedWord, reading: trimmedReading, meaning: meaning)
+        }
+    }
+
+    private func matchingWord(
+        word: String,
+        reading: String,
+        alternateWord: String,
+        alternateReading: String
+    ) -> SavedWord? {
+        let trimmedWord = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAlternateWord = alternateWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAlternateReading = alternateReading.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let exact = words.first(where: { $0.word == trimmedWord && $0.reading == trimmedReading }) {
+            return exact
+        }
+
+        guard trimmedAlternateWord != trimmedWord || trimmedAlternateReading != trimmedReading else {
+            return nil
+        }
+
+        return words.first {
+            $0.word == trimmedAlternateWord && $0.reading == trimmedAlternateReading
         }
     }
 

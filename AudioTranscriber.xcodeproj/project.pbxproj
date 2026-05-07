@@ -7,20 +7,47 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5EE32A55D6E9AC7F222E4717 /* libPods-AudioTranscriber.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */; };
 		A1000001 /* AudioTranscriberApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000001 /* AudioTranscriberApp.swift */; };
 		A1000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000002 /* ContentView.swift */; };
 		A1000003 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000003 /* SpeechRecognizer.swift */; };
 		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000005 /* SettingsView.swift */; };
 		A1000005 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* TranslationService.swift */; };
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
+		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
+		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
 		A100000B /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D /* FavoritesView.swift */; };
-		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
-		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
+		A100000C /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000E /* SupportedLanguage.swift */; };
+		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
+		A100000E /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* PaywallView.swift */; };
+		A100000F /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000014 /* AppTheme.swift */; };
+		A1000010 /* WordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000013 /* WordDetailView.swift */; };
+		A1000011 /* SuggestReplyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000015 /* SuggestReplyService.swift */; };
+		A1000012 /* SpeechPlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000016 /* SpeechPlaybackService.swift */; };
+		D1000002 /* DictionaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000001 /* DictionaryView.swift */; };
+		D1000006 /* ConjugationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000005 /* ConjugationEngine.swift */; };
+		E1000003 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = E1000002 /* GRDB */; };
+		E1000005 /* DictionaryDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000004 /* DictionaryDatabase.swift */; };
+		E1000007 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
+		T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000001 /* DictionaryDatabaseSearchTests.swift */; };
+		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		T3000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A8000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5000001;
+			remoteInfo = AudioTranscriber;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-AudioTranscriber.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.debug.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.debug.xcconfig"; sourceTree = "<group>"; };
 		A2000001 /* AudioTranscriberApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTranscriberApp.swift; sourceTree = "<group>"; };
 		A2000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A2000003 /* SpeechRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizer.swift; sourceTree = "<group>"; };
@@ -28,16 +55,39 @@
 		A2000005 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A2000006 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
+		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
+		A2000009 /* FiraCode-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Bold.ttf"; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A200000C /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
-		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
-		A2000009 /* FiraCode-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Bold.ttf"; sourceTree = "<group>"; };
+		A200000E /* SupportedLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedLanguage.swift; sourceTree = "<group>"; };
+		A200000F /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
 		A2000010 /* AudioTranscriber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AudioTranscriber.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2000011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		A2000013 /* WordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDetailView.swift; sourceTree = "<group>"; };
+		A2000014 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		A2000015 /* SuggestReplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestReplyService.swift; sourceTree = "<group>"; };
+		A2000016 /* SpeechPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlaybackService.swift; sourceTree = "<group>"; };
+		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
+		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
+		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
+		E1000004 /* DictionaryDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabase.swift; sourceTree = "<group>"; };
+		E1000006 /* dictionary.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = dictionary.db; sourceTree = "<group>"; };
+		T2000001 /* DictionaryDatabaseSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabaseSearchTests.swift; sourceTree = "<group>"; };
+		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A3000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E1000003 /* GRDB in Frameworks */,
+				5EE32A55D6E9AC7F222E4717 /* libPods-AudioTranscriber.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		T4000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -47,11 +97,32 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		4EBE64EDB0EE4AA2108FDF0F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		56CA426796D5C05476B8D591 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */,
+				D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
 		A4000001 = {
 			isa = PBXGroup;
 			children = (
 				A4000002 /* AudioTranscriber */,
+				T5000001 /* AudioTranscriberTests */,
 				A4000003 /* Products */,
+				56CA426796D5C05476B8D591 /* Pods */,
+				4EBE64EDB0EE4AA2108FDF0F /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -61,13 +132,24 @@
 				A2000001 /* AudioTranscriberApp.swift */,
 				A2000002 /* ContentView.swift */,
 				A2000003 /* SpeechRecognizer.swift */,
+				A2000016 /* SpeechPlaybackService.swift */,
 				A2000005 /* SettingsView.swift */,
 				A2000006 /* TranslationService.swift */,
+				A2000015 /* SuggestReplyService.swift */,
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
 				A200000C /* FavoritesStore.swift */,
 				A200000D /* FavoritesView.swift */,
+				A200000E /* SupportedLanguage.swift */,
+				A200000F /* LanguagePickerView.swift */,
+				A2000011 /* PaywallView.swift */,
+				A2000014 /* AppTheme.swift */,
+				E1000004 /* DictionaryDatabase.swift */,
+				A2000013 /* WordDetailView.swift */,
+				D1000001 /* DictionaryView.swift */,
+				D1000005 /* ConjugationEngine.swift */,
 				A4000004 /* Fonts */,
+				E1000008 /* Resources */,
 				A2000004 /* Info.plist */,
 			);
 			path = AudioTranscriber;
@@ -77,6 +159,7 @@
 			isa = PBXGroup;
 			children = (
 				A2000010 /* AudioTranscriber.app */,
+				T2000002 /* AudioTranscriberTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -90,6 +173,22 @@
 			path = Fonts;
 			sourceTree = "<group>";
 		};
+		E1000008 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				E1000006 /* dictionary.db */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		T5000001 /* AudioTranscriberTests */ = {
+			isa = PBXGroup;
+			children = (
+				T2000001 /* DictionaryDatabaseSearchTests.swift */,
+			);
+			path = AudioTranscriberTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -97,18 +196,41 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A7000003 /* Build configuration list for PBXNativeTarget "AudioTranscriber" */;
 			buildPhases = (
+				C43AFA9F93680541E79FE116 /* [CP] Check Pods Manifest.lock */,
 				A6000001 /* Sources */,
 				A3000001 /* Frameworks */,
 				A6000002 /* Resources */,
+				AC9019C45311CF2C70E88E5D /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = AudioTranscriber;
+			packageProductDependencies = (
+				E1000002 /* GRDB */,
+			);
 			productName = AudioTranscriber;
 			productReference = A2000010 /* AudioTranscriber.app */;
 			productType = "com.apple.product-type.application";
+		};
+		T6000001 /* AudioTranscriberTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = T9000003 /* Build configuration list for PBXNativeTarget "AudioTranscriberTests" */;
+			buildPhases = (
+				T7000001 /* Sources */,
+				T4000001 /* Frameworks */,
+				T7000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				T3000002 /* PBXTargetDependency */,
+			);
+			name = AudioTranscriberTests;
+			productName = AudioTranscriberTests;
+			productReference = T2000002 /* AudioTranscriberTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -129,14 +251,81 @@
 				Base,
 			);
 			mainGroup = A4000001;
+			packageReferences = (
+				E1000001 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+			);
 			productRefGroup = A4000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				A5000001 /* AudioTranscriber */,
+				T6000001 /* AudioTranscriberTests */,
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A6000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000007 /* FiraCode-Regular.ttf in Resources */,
+				A1000008 /* FiraCode-Bold.ttf in Resources */,
+				E1000007 /* dictionary.db in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		T7000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				T1000002 /* dictionary.db in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AC9019C45311CF2C70E88E5D /* [CP] Copy Pods Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber-resources-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Copy Pods Resources";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber-resources.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		C43AFA9F93680541E79FE116 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-AudioTranscriber-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A6000001 /* Sources */ = {
@@ -146,28 +335,42 @@
 				A1000001 /* AudioTranscriberApp.swift in Sources */,
 				A1000002 /* ContentView.swift in Sources */,
 				A1000003 /* SpeechRecognizer.swift in Sources */,
+				A1000012 /* SpeechPlaybackService.swift in Sources */,
 				A1000004 /* SettingsView.swift in Sources */,
 				A1000005 /* TranslationService.swift in Sources */,
+				A1000011 /* SuggestReplyService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,
 				A1000009 /* RecentPhraseStore.swift in Sources */,
 				A100000A /* FavoritesStore.swift in Sources */,
 				A100000B /* FavoritesView.swift in Sources */,
+				A100000C /* SupportedLanguage.swift in Sources */,
+				A100000D /* LanguagePickerView.swift in Sources */,
+				A100000E /* PaywallView.swift in Sources */,
+				A100000F /* AppTheme.swift in Sources */,
+				A1000010 /* WordDetailView.swift in Sources */,
+				D1000002 /* DictionaryView.swift in Sources */,
+				D1000006 /* ConjugationEngine.swift in Sources */,
+				E1000005 /* DictionaryDatabase.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		T7000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
-/* Begin PBXResourcesBuildPhase section */
-		A6000002 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A1000007 /* FiraCode-Regular.ttf in Resources */,
-				A1000008 /* FiraCode-Bold.ttf in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
+/* Begin PBXTargetDependency section */
+		T3000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5000001 /* AudioTranscriber */;
+			targetProxy = T3000001 /* PBXContainerItemProxy */;
 		};
-/* End PBXResourcesBuildPhase section */
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A9000001 /* Debug */ = {
@@ -220,6 +423,7 @@
 		};
 		A9000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -227,19 +431,20 @@
 				DEVELOPMENT_TEAM = M8UKN2S624;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AudioTranscriber/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Kotoba;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to transcribe your speech.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app needs speech recognition to convert your speech to text.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.AudioTranscriberJercydy;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jercydy.kotoba;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -251,6 +456,7 @@
 		};
 		A9000004 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -258,25 +464,78 @@
 				DEVELOPMENT_TEAM = M8UKN2S624;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AudioTranscriber/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Kotoba;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to transcribe your speech.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app needs speech recognition to convert your speech to text.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.AudioTranscriberJercydy;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jercydy.kotoba;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		T9000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M8UKN2S624;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jercydy.kotobaTests;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = BNDL;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AudioTranscriber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AudioTranscriber";
+				TEST_TARGET_NAME = AudioTranscriber;
+			};
+			name = Debug;
+		};
+		T9000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M8UKN2S624;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jercydy.kotobaTests;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = BNDL;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AudioTranscriber.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AudioTranscriber";
+				TEST_TARGET_NAME = AudioTranscriber;
 			};
 			name = Release;
 		};
@@ -301,7 +560,35 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		T9000003 /* Build configuration list for PBXNativeTarget "AudioTranscriberTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				T9000001 /* Debug */,
+				T9000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		E1000001 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/groue/GRDB.swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E1000002 /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E1000001 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			productName = GRDB;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A8000001 /* Project object */;
 }

@@ -6,7 +6,7 @@ const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. Fo
 [Rewrite the input as natural, native-sounding English. Fix grammar, vocabulary, and phrasing. Keep the original meaning.]
 
 🇯🇵 Japanese:
-[Translate the corrected English into natural, conversational Japanese. Use appropriate politeness. Prefer expressions native speakers actually use over literal translations.]
+[Translate the corrected English into natural Japanese. If context is provided, strongly adapt the tone, formality, dialect, and word choice to match that context (e.g. "Interview" → use formal/polite keigo, "Gen Z" → use trendy slang, "Osaka dialect" → use Kansai-ben, "With friend" → use casual tamego). Prefer expressions native speakers actually use over literal translations.]
 
 📖 How to Read:
 [Romaji with word breaks and long vowels marked (ō, ū, etc.)]
@@ -15,7 +15,16 @@ Rules:
 - Always follow this format, no matter what the input is.
 - If the input is already correct English, still include the "Corrected English" section (repeat it as-is).
 - If the input is in another language, translate it to natural English first, then to Japanese.
-- Keep responses concise. No explanations or commentary unless the meaning is ambiguous.`;
+- Keep responses concise. No explanations or commentary unless the meaning is ambiguous.
+- Treat English vocatives and filler slang such as "bro", "broski", "dude", "man", "girl", "buddy", and "yo" as tone markers, not literal nouns.
+- Do not translate casual address terms literally into kinship/family words like 兄弟, 兄, 弟, 姉妹, お兄ちゃん, or お姉ちゃん unless the speaker is actually referring to family.
+- When a vocative sounds unnatural in Japanese, omit it or express the same vibe through casual sentence endings and phrasing instead of forcing a literal word.
+- Favor short, idiomatic spoken Japanese over word-for-word correspondence.
+
+Examples:
+- "What are you doing, bro?" → "何してるの？" or "何してんの？" depending tone, not "何してるの、兄弟？"
+- "Come on, man." → "いや、マジで。" or "ちょっと待ってよ。" depending context, not "おい、男よ。"
+- "Yo dude, that's crazy." → "え、やば。" or "それやばいって。" depending context, not "よう、兄弟、それは狂ってる。"`;
 
 const VOCABULARY_PROMPT = `
 
@@ -24,6 +33,7 @@ const VOCABULARY_PROMPT = `
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.4";
 
 export default async function handler(req, res) {
   // Method check
@@ -43,8 +53,8 @@ export default async function handler(req, res) {
   if (!text || typeof text !== "string" || text.trim().length === 0) {
     return res.status(400).json({ error: "Text is required" });
   }
-  if (text.length > 2000) {
-    return res.status(400).json({ error: "Text exceeds 2000 character limit" });
+  if (text.length > 500) {
+    return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
 
   // Build prompts
@@ -63,7 +73,7 @@ export default async function handler(req, res) {
 
   try {
     const completion = await openai.chat.completions.create({
-      model: "gpt-5.4",
+      model: MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },

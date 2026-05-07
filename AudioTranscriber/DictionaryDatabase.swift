@@ -1,0 +1,2662 @@
+import Foundation
+import GRDB
+
+// MARK: - Search History (moved from JishoService.swift)
+
+struct SearchHistoryEntry: Codable, Identifiable {
+    let id: UUID
+    let query: String
+    let date: Date
+
+    init(id: UUID = UUID(), query: String, date: Date = Date()) {
+        self.id = id
+        self.query = query
+        self.date = date
+    }
+}
+
+class SearchHistoryStore: ObservableObject {
+    static let shared = SearchHistoryStore()
+
+    @Published private(set) var entries: [SearchHistoryEntry] = []
+    private let key: String?
+    private let maxEntries: Int
+
+    private init(
+        entries: [SearchHistoryEntry] = [],
+        key: String? = "searchHistoryV1",
+        maxEntries: Int = 100
+    ) {
+        self.key = key
+        self.maxEntries = maxEntries
+
+        if let key,
+           entries.isEmpty,
+           let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([SearchHistoryEntry].self, from: data) {
+            self.entries = decoded
+        } else {
+            self.entries = entries
+        }
+    }
+
+    #if DEBUG
+    static func preview(entries: [SearchHistoryEntry]) -> SearchHistoryStore {
+        SearchHistoryStore(entries: entries, key: nil)
+    }
+    #endif
+
+    func add(_ query: String) {
+        entries.removeAll { $0.query.lowercased() == query.lowercased() }
+        entries.insert(SearchHistoryEntry(query: query), at: 0)
+        if entries.count > maxEntries {
+            entries = Array(entries.prefix(maxEntries))
+        }
+        save()
+    }
+
+    func clear() {
+        entries = []
+        save()
+    }
+
+    func remove(_ entry: SearchHistoryEntry) {
+        entries.removeAll { $0.id == entry.id }
+        save()
+    }
+
+    func groupedByDate() -> [(date: Date, entries: [SearchHistoryEntry])] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: entries) { entry in
+            calendar.startOfDay(for: entry.date)
+        }
+        return grouped
+            .sorted { $0.key > $1.key }
+            .map { (date: $0.key, entries: $0.value) }
+    }
+
+    private func save() {
+        guard let key else { return }
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+// MARK: - Models
+
+struct JishoWord: Codable {
+    let slug: String
+    let word: String
+    let reading: String
+    let isCommon: Bool
+    let jlptLevel: String?
+    let senses: [Sense]
+    let relatedWords: [String]
+    let otherForms: [OtherForm]
+
+    struct Sense: Codable {
+        let definitions: [String]
+        let partsOfSpeech: [String]
+        let info: [String]
+    }
+
+    struct OtherForm: Codable {
+        let word: String
+        let reading: String
+    }
+}
+
+struct DictionarySearchMatch: Identifiable {
+    let word: JishoWord
+    let displayWord: String
+    let displayReading: String
+
+    var id: String {
+        "\(word.slug)|\(displayWord)|\(displayReading)"
+    }
+}
+
+struct DictionarySearchResults {
+    let primaryMatches: [DictionarySearchMatch]
+    let partialMatches: [DictionarySearchMatch]
+    let kanjiMatch: KanjiDetail?
+
+    init(
+        primaryMatches: [DictionarySearchMatch],
+        partialMatches: [DictionarySearchMatch],
+        kanjiMatch: KanjiDetail? = nil
+    ) {
+        self.primaryMatches = primaryMatches
+        self.partialMatches = partialMatches
+        self.kanjiMatch = kanjiMatch
+    }
+
+    static let empty = DictionarySearchResults(primaryMatches: [], partialMatches: [], kanjiMatch: nil)
+
+    var allMatches: [JishoWord] {
+        (primaryMatches + partialMatches).map(\.word)
+    }
+
+    var isEmpty: Bool {
+        primaryMatches.isEmpty && partialMatches.isEmpty && kanjiMatch == nil
+    }
+
+    func attaching(kanjiMatch: KanjiDetail?) -> DictionarySearchResults {
+        DictionarySearchResults(
+            primaryMatches: primaryMatches,
+            partialMatches: partialMatches,
+            kanjiMatch: kanjiMatch
+        )
+    }
+}
+
+enum DictionarySearchMode: Equatable {
+    case fast
+    case comprehensive
+}
+
+struct KanjiCompound: Identifiable, Hashable {
+    let word: String
+    let reading: String
+    let meanings: [String]
+
+    var id: String {
+        "\(word)|\(reading)"
+    }
+}
+
+struct KanjiDetail: Identifiable, Hashable {
+    let kanji: String
+    let grade: Int?
+    let strokeCount: Int?
+    let meanings: [String]
+    let kunReadings: [String]
+    let onReadings: [String]
+    let nanoriReadings: [String]
+    let jlptLevel: String?
+    let frequency: Int?
+    let radicalNumber: Int?
+    let compounds: [KanjiCompound]
+    let kanjiVGSVG: String?
+    let isExpanded: Bool
+
+    var id: String {
+        kanji
+    }
+
+    var radicalDisplay: String? {
+        guard let radicalNumber, radicalNumber > 0 else { return nil }
+        return Self.kangxiRadicals[safe: radicalNumber - 1].map { "\($0) (\(radicalNumber))" } ?? "Radical \(radicalNumber)"
+    }
+
+    private static let kangxiRadicals = Array(
+        "一丨丶丿乙亅二亠人儿入八冂冖冫几凵刀力勹匕匚匸十卜卩厂厶又口囗土士夂夊夕大女子宀寸小尢尸屮山巛工己巾干幺广廴廾弋弓彐彡彳心戈戶手支攴文斗斤方无日曰月木欠止歹殳毋比毛氏气水火爪父爻爿片牙牛犬玄玉瓜瓦甘生用田疋疒癶白皮皿目矛矢石示禸禾穴立竹米糸缶网羊羽老而耒耳聿肉臣自至臼舌舛舟艮色艸虍虫血行衣襾見角言谷豆豕豸貝赤走足身車辛辰辵邑酉釆里金長門阜隶隹雨青非面革韋韭音頁風飛食首香馬骨高髟鬥鬯鬲鬼魚鳥鹵鹿麥麻黃黍黑黹黽鼎鼓鼠鼻齊齒龍龜龠"
+    )
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        guard indices.contains(index) else { return nil }
+        return self[index]
+    }
+}
+
+struct ExampleSentence {
+    struct FuriganaToken: Equatable {
+        let surface: String
+        let reading: String?
+    }
+
+    let japanese: String
+    let english: String
+    let furiganaTokens: [FuriganaToken]
+
+    init(
+        japanese: String,
+        english: String,
+        furiganaTokens: [FuriganaToken] = []
+    ) {
+        self.japanese = japanese
+        self.english = english
+        self.furiganaTokens = furiganaTokens
+    }
+}
+
+enum SentenceFuriganaTokenizer {
+    static func tokens(
+        in text: String,
+        preferredReadings: [String: String] = [:]
+    ) -> [ExampleSentence.FuriganaToken] {
+        let sentence = text as NSString
+        guard sentence.length > 0 else { return [] }
+
+        let locale = Locale(identifier: "ja") as NSLocale
+        let tokenizer = CFStringTokenizerCreate(
+            kCFAllocatorDefault,
+            sentence,
+            CFRange(location: 0, length: sentence.length),
+            kCFStringTokenizerUnitWordBoundary,
+            locale
+        )
+        guard let tokenizer else {
+            return [ExampleSentence.FuriganaToken(surface: text, reading: nil)]
+        }
+
+        var furiganaTokens: [ExampleSentence.FuriganaToken] = []
+        var tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+
+        while tokenType.rawValue != 0 {
+            let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let token = sentence.substring(with: NSRange(location: range.location, length: range.length))
+            furiganaTokens.append(
+                ExampleSentence.FuriganaToken(
+                    surface: token,
+                    reading: reading(for: token, tokenizer: tokenizer)
+                )
+            )
+            tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+        }
+
+        if furiganaTokens.isEmpty {
+            return [ExampleSentence.FuriganaToken(surface: text, reading: nil)]
+        }
+
+        return splitKanaAffixes(
+            in: applyContextualReadings(
+                to: applyPreferredReadings(
+                    preferredReadings,
+                    to: mergeCompoundReadings(in: furiganaTokens)
+                )
+            )
+        )
+    }
+
+    private static func applyContextualReadings(
+        to tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        tokens.enumerated().map { index, token in
+            if token.surface == "何を" {
+                return ExampleSentence.FuriganaToken(surface: token.surface, reading: "なにを")
+            }
+            if token.surface == "何", tokens[safe: index + 1]?.surface == "を" {
+                return ExampleSentence.FuriganaToken(surface: token.surface, reading: "なに")
+            }
+            return token
+        }
+    }
+
+    private static func applyPreferredReadings(
+        _ preferredReadings: [String: String],
+        to tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        guard !preferredReadings.isEmpty else { return tokens }
+
+        return tokens.map { token in
+            let surface = token.surface.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard containsKanji(surface),
+                  let preferredReading = preferredReadings[surface]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !preferredReading.isEmpty else {
+                return token
+            }
+
+            return ExampleSentence.FuriganaToken(
+                surface: token.surface,
+                reading: preferredReading
+            )
+        }
+    }
+
+    private static func mergeCompoundReadings(
+        in tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        var merged: [ExampleSentence.FuriganaToken] = []
+        var index = 0
+
+        while index < tokens.count {
+            if index + 1 < tokens.count {
+                let twoTokenSurface = tokens[index].surface + tokens[index + 1].surface
+                if let reading = compoundReadingOverrides[twoTokenSurface] {
+                    merged.append(
+                        ExampleSentence.FuriganaToken(
+                            surface: twoTokenSurface,
+                            reading: reading
+                        )
+                    )
+                    index += 2
+                    continue
+                }
+            }
+
+            merged.append(tokens[index])
+            index += 1
+        }
+
+        return merged
+    }
+
+    private static let compoundReadingOverrides: [String: String] = [
+        "一度": "いちど"
+    ]
+
+    private static func splitKanaAffixes(
+        in tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        tokens.flatMap(splitKanaAffixes)
+    }
+
+    private static func splitKanaAffixes(
+        in token: ExampleSentence.FuriganaToken
+    ) -> [ExampleSentence.FuriganaToken] {
+        guard let reading = token.reading,
+              let firstKanjiIndex = token.surface.firstIndex(where: isKanji),
+              let lastKanjiIndex = token.surface.lastIndex(where: isKanji) else {
+            return [token]
+        }
+
+        let coreEnd = token.surface.index(after: lastKanjiIndex)
+        let leadingSurface = String(token.surface[..<firstKanjiIndex])
+        let coreSurface = String(token.surface[firstKanjiIndex..<coreEnd])
+        let trailingSurface = String(token.surface[coreEnd...])
+        let leadingReading = kanaReading(for: leadingSurface)
+        let trailingReading = kanaReading(for: trailingSurface)
+
+        var coreReading = reading
+        guard leadingReading.isEmpty || coreReading.hasPrefix(leadingReading) else {
+            return [token]
+        }
+        if !leadingReading.isEmpty {
+            coreReading.removeFirst(leadingReading.count)
+        }
+
+        guard trailingReading.isEmpty || coreReading.hasSuffix(trailingReading) else {
+            return [token]
+        }
+        if !trailingReading.isEmpty {
+            coreReading.removeLast(trailingReading.count)
+        }
+
+        guard !coreReading.isEmpty else { return [token] }
+
+        var splitTokens: [ExampleSentence.FuriganaToken] = []
+        if !leadingSurface.isEmpty {
+            splitTokens.append(ExampleSentence.FuriganaToken(surface: leadingSurface, reading: nil))
+        }
+        splitTokens.append(ExampleSentence.FuriganaToken(surface: coreSurface, reading: coreReading))
+        if !trailingSurface.isEmpty {
+            splitTokens.append(ExampleSentence.FuriganaToken(surface: trailingSurface, reading: nil))
+        }
+
+        return splitTokens
+    }
+
+    private static func kanaReading(for text: String) -> String {
+        guard !text.isEmpty else { return "" }
+        guard text.allSatisfy(isKana) else { return "" }
+
+        let converted = NSMutableString(string: text)
+        CFStringTransform(converted, nil, kCFStringTransformHiraganaKatakana, true)
+        return converted as String
+    }
+
+    private static func reading(
+        for token: String,
+        tokenizer: CFStringTokenizer
+    ) -> String? {
+        guard containsKanji(token) else { return nil }
+        guard let latinReading = CFStringTokenizerCopyCurrentTokenAttribute(
+            tokenizer,
+            kCFStringTokenizerAttributeLatinTranscription
+        ) as? String else {
+            return nil
+        }
+
+        return latinToHiragana(latinReading)
+    }
+
+    private static func latinToHiragana(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let converted = NSMutableString(string: trimmed.lowercased())
+        CFStringTransform(converted, nil, kCFStringTransformLatinHiragana, false)
+
+        let normalized = (converted as String)
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "-", with: "")
+
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func containsKanji(_ text: String) -> Bool {
+        text.contains(where: isKanji)
+    }
+
+    private static func isKanji(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        let value = scalar.value
+        return (0x4E00...0x9FFF).contains(value) || (0x3400...0x4DBF).contains(value)
+    }
+
+    private static func isKana(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { scalar in
+            let value = scalar.value
+            return (0x3040...0x309F).contains(value) || (0x30A0...0x30FF).contains(value)
+        }
+    }
+}
+
+// MARK: - Database
+
+final class DictionaryDatabase: Sendable {
+    static let shared = DictionaryDatabase()
+
+    private let dbQueue: DatabaseQueue
+
+    private init() {
+        guard let databaseURL = Self.bundledDatabaseURL(in: .main) else {
+            fatalError("dictionary.db not found in app bundle")
+        }
+        do {
+            dbQueue = try Self.makeDatabaseQueue(at: databaseURL)
+        } catch {
+            fatalError("Failed to open dictionary.db: \(error)")
+        }
+    }
+
+    init(databaseURL: URL) throws {
+        dbQueue = try Self.makeDatabaseQueue(at: databaseURL)
+    }
+
+    // MARK: - Search (batched queries — no N+1)
+
+    func search(_ query: String) -> [JishoWord] {
+        searchResults(query).allMatches
+    }
+
+    func searchResults(_ query: String, mode: DictionarySearchMode = .comprehensive) -> DictionarySearchResults {
+        let trimmed = normalizedLookupInput(query)
+        guard !trimmed.isEmpty else { return .empty }
+
+        do {
+            return try dbQueue.read { db in
+                let kanjiMatch = try self.fetchKanjiSummary(for: trimmed, db: db)
+                let wordResults: DictionarySearchResults
+                switch self.queryKind(for: trimmed) {
+                case .latin:
+                    wordResults = try self.searchLatin(trimmed, mode: mode, db: db)
+                case .japanese, .other:
+                    wordResults = try self.searchJapanese(trimmed, mode: mode, db: db)
+                }
+                return wordResults.attaching(kanjiMatch: kanjiMatch)
+            }
+        } catch {
+            return .empty
+        }
+    }
+
+    private func fetchKanjiSummary(for query: String, db: Database) throws -> KanjiDetail? {
+        guard isSingleKanji(query) else { return nil }
+        guard let row = try Row.fetchOne(db, sql: """
+            SELECT character, meanings, kun_readings, on_readings, nanori_readings,
+                   stroke_count, jlpt_level, grade, frequency, radical_number
+            FROM kanji
+            WHERE character = ?
+        """, arguments: [query]) else {
+            return nil
+        }
+        return makeKanjiDetail(from: row)
+    }
+
+    // MARK: - Lookup
+
+    func lookup(_ word: String) -> JishoWord? {
+        let trimmed = normalizedLookupInput(word)
+        guard !trimmed.isEmpty else { return nil }
+
+        do {
+            return try dbQueue.read { db in
+                if let word = try self.lookupStrict(trimmed, db: db) {
+                    return word
+                }
+
+                guard self.queryKind(for: trimmed) == .japanese else {
+                    return nil
+                }
+
+                let variants = self.lookupVariants(forJapaneseQuery: trimmed)
+                for variant in variants.dropFirst() {
+                    if let word = try self.lookupStrict(variant, db: db) {
+                        return word
+                    }
+                }
+
+                for variant in variants {
+                    if let wordID = try self.fetchWordPrefixIDs(db: db, query: variant, limit: 1).first,
+                       let word = try self.fetchWords(db: db, wordIDs: [wordID]).first {
+                        return word
+                    }
+                }
+
+                for variant in variants {
+                    if let word = try self.searchJapanese(variant, db: db).allMatches.first {
+                        return word
+                    }
+                }
+
+                if trimmed.count >= 2,
+                   let wordID = try self.fetchContainedWordIDs(db: db, query: trimmed, limit: 1, includeReadings: false).first,
+                   let word = try self.fetchWords(db: db, wordIDs: [wordID]).first {
+                        return word
+                }
+
+                return nil
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    func resolve(_ query: String) -> JishoWord? {
+        lookup(query)
+    }
+
+    func resolveVocabulary(word: String, reading: String, meaning: String) -> JishoWord? {
+        let trimmedWord = normalizedLookupInput(word)
+        let trimmedReading = normalizedLookupInput(reading)
+        let meaningTerms = meaningHintTerms(from: meaning)
+
+        if !meaningTerms.isEmpty {
+            do {
+                let hintedWord = try dbQueue.read { db -> JishoWord? in
+                    var orderedIDs: [Int64] = []
+                    var seen = Set<Int64>()
+
+                    for query in [trimmedWord, trimmedReading] where !query.isEmpty {
+                        appendUniqueIDs(try fetchExactWordIDs(db: db, query: query, limit: 20), to: &orderedIDs, seen: &seen)
+                        appendUniqueIDs(try fetchExactOtherFormWordIDs(db: db, query: query, limit: 20), to: &orderedIDs, seen: &seen)
+                    }
+
+                    let candidates = try fetchWords(db: db, wordIDs: orderedIDs)
+                    return bestMeaningHintMatch(in: candidates, terms: meaningTerms)
+                }
+
+                if let hintedWord {
+                    return hintedWord
+                }
+            } catch {
+                // Fall through to normal lookup.
+            }
+        }
+
+        return lookup(trimmedWord) ?? lookup(trimmedReading)
+    }
+
+    private func lookupStrict(_ query: String, db: Database) throws -> JishoWord? {
+        if let wordID = try fetchExactWordID(db: db, query: query)
+            ?? fetchExactOtherFormWordID(db: db, query: query),
+           let word = try fetchWords(db: db, wordIDs: [wordID]).first {
+            return word
+        }
+        return nil
+    }
+
+    private func fetchExactWordID(db: Database, query: String) throws -> Int64? {
+        try Row.fetchOne(db, sql: """
+            SELECT id
+            FROM words
+            WHERE word = ? OR reading = ?
+            ORDER BY is_common DESC, length(word) ASC
+            LIMIT 1
+        """, arguments: [query, query])?["id"]
+    }
+
+    private func fetchExactOtherFormWordID(db: Database, query: String) throws -> Int64? {
+        try Row.fetchOne(db, sql: """
+            SELECT w.id
+            FROM words w
+            JOIN other_forms forms ON forms.word_id = w.id
+            WHERE forms.word = ? OR forms.reading = ?
+            ORDER BY w.is_common DESC, length(w.word) ASC
+            LIMIT 1
+        """, arguments: [query, query])?["id"]
+    }
+
+    private func meaningHintTerms(from meaning: String) -> [String] {
+        let stopWords: Set<String> = [
+            "a", "an", "and", "are", "as", "be", "for", "in", "is", "it", "of",
+            "on", "or", "the", "to", "with"
+        ]
+        var seen = Set<String>()
+
+        return normalizeLatinQuery(meaning)
+            .split(separator: " ")
+            .map(String.init)
+            .filter { term in
+                term.count > 1 && !stopWords.contains(term)
+            }
+            .filter { term in
+                seen.insert(term).inserted
+            }
+    }
+
+    private func bestMeaningHintMatch(in candidates: [JishoWord], terms: [String]) -> JishoWord? {
+        candidates
+            .enumerated()
+            .compactMap { index, word -> (word: JishoWord, score: Int, index: Int)? in
+                let score = meaningHintScore(for: word, terms: terms)
+                guard score > 0 else { return nil }
+                return (word, score, index)
+            }
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score {
+                    return lhs.score > rhs.score
+                }
+                return lhs.index < rhs.index
+            }
+            .first?
+            .word
+    }
+
+    private func meaningHintScore(for word: JishoWord, terms: [String]) -> Int {
+        var bestScore = 0
+
+        for (senseIndex, sense) in word.senses.enumerated() {
+            for (definitionIndex, definition) in sense.definitions.enumerated() {
+                let normalizedDefinition = normalizeLatinQuery(definition)
+                guard !normalizedDefinition.isEmpty else { continue }
+
+                var score = 0
+                for term in terms {
+                    if containsWholePhrase(normalizedDefinition, term) {
+                        score += 120
+                    } else if normalizedDefinition.contains(term) {
+                        score += 35
+                    }
+                }
+
+                guard score > 0 else { continue }
+                score += max(0, 60 - senseIndex * 12)
+                score += max(0, 24 - definitionIndex * 6)
+                if word.isCommon {
+                    score += 20
+                }
+                bestScore = max(bestScore, score)
+            }
+        }
+
+        return bestScore
+    }
+
+    private func fetchFTSWordID(db: Database, query: String) throws -> Int64? {
+        let escaped = escapedFTS(query)
+        let pattern = "\"\(escaped)\"*"
+        return try Row.fetchOne(db, sql: """
+            SELECT rowid
+            FROM words_fts
+            WHERE words_fts MATCH ?
+            ORDER BY rank
+            LIMIT 1
+        """, arguments: [pattern])?["rowid"]
+    }
+
+    // MARK: - Batched Fetch (4 queries total instead of 4 * N)
+
+    private enum QueryKind {
+        case latin
+        case japanese
+        case other
+    }
+
+    private struct LatinSearchContext {
+        let query: String
+        let compactQuery: String
+        let tokens: [String]
+        let isSingleToken: Bool
+        let toQuery: String
+        let kanaForms: [String]
+    }
+
+    private struct JapaneseSearchContext {
+        let query: String
+        let directVariants: [String]
+        let variants: [String]
+    }
+
+    private struct RankedWord {
+        let match: DictionarySearchMatch
+        let score: Int
+        let isPrimaryMatch: Bool
+        let matchTier: Int
+        let commonBonus: Int
+        let verbBonus: Int
+        let lengthPenalty: Int
+        let sourceOrder: Int
+    }
+
+    private struct JapaneseRankedWord {
+        let match: DictionarySearchMatch
+        let score: Int
+        let isPrimaryMatch: Bool
+        let matchTier: Int
+        let commonBonus: Int
+        let displayPriority: Int
+        let lengthPenalty: Int
+        let sourceOrder: Int
+    }
+
+    private static func bundledDatabaseURL(in bundle: Bundle) -> URL? {
+        bundle.url(forResource: "dictionary", withExtension: "db")
+    }
+
+    private static func makeDatabaseQueue(at databaseURL: URL) throws -> DatabaseQueue {
+        var config = Configuration()
+        config.readonly = true
+        return try DatabaseQueue(path: databaseURL.path, configuration: config)
+    }
+
+    private func searchJapanese(
+        _ query: String,
+        mode: DictionarySearchMode = .comprehensive,
+        db: Database
+    ) throws -> DictionarySearchResults {
+        let fastMode = mode == .fast
+        let variants = Array(lookupVariants(forJapaneseQuery: query).prefix(fastMode ? 6 : 18))
+        let directVariants = Array(directJapaneseVariants(forJapaneseQuery: query).prefix(fastMode ? 4 : 8))
+        var orderedIDs: [Int64] = []
+        var seen = Set<Int64>()
+
+        for (index, variant) in variants.enumerated() {
+            let exactLimit = fastMode ? (index == 0 ? 12 : 4) : (index == 0 ? 20 : 8)
+
+            appendUniqueIDs(try fetchExactWordIDs(db: db, query: variant, limit: exactLimit), to: &orderedIDs, seen: &seen)
+            appendUniqueIDs(try fetchExactOtherFormWordIDs(db: db, query: variant, limit: exactLimit), to: &orderedIDs, seen: &seen)
+
+            if fastMode && orderedIDs.count >= 48 {
+                break
+            }
+        }
+
+        for (index, variant) in directVariants.enumerated() {
+            let fuzzyLimit = fastMode ? (index == 0 ? 48 : 12) : (index == 0 ? 80 : 24)
+
+            let ftsQuery = escapedFTS(variant)
+            let prefixPattern = "\"\(ftsQuery)\"*"
+            appendUniqueIDs(try fetchFTSWordIDs(db: db, pattern: prefixPattern, limit: fuzzyLimit), to: &orderedIDs, seen: &seen)
+
+            if !fastMode && orderedIDs.count < 60 {
+                appendUniqueIDs(try fetchWordPrefixIDs(db: db, query: variant, limit: fuzzyLimit), to: &orderedIDs, seen: &seen)
+            }
+
+            if orderedIDs.count >= (fastMode ? 72 : 120) {
+                break
+            }
+        }
+
+        if !fastMode, let primary = variants.first, primary.count >= 2 {
+            appendUniqueIDs(try fetchContainedWordIDs(db: db, query: primary, limit: 32, includeReadings: false), to: &orderedIDs, seen: &seen)
+        }
+
+        if !fastMode, orderedIDs.count < 6, let primary = variants.first, primary.count >= 3 {
+            let variantSet = Set(variants)
+            for prefixLength in stride(from: primary.count - 1, through: 2, by: -1) {
+                let slice = String(primary.prefix(prefixLength))
+                if variantSet.contains(slice) { continue }
+                appendUniqueIDs(try fetchExactWordIDs(db: db, query: slice, limit: 6), to: &orderedIDs, seen: &seen)
+                appendUniqueIDs(try fetchWordPrefixIDs(db: db, query: slice, limit: 10), to: &orderedIDs, seen: &seen)
+                if orderedIDs.count >= 20 { break }
+            }
+        }
+
+        guard !orderedIDs.isEmpty else { return .empty }
+
+        let words = try fetchWords(db: db, wordIDs: Array(orderedIDs.prefix(fastMode ? 72 : 120)))
+        let context = JapaneseSearchContext(query: query, directVariants: directVariants, variants: variants)
+        let rankedWords = words
+            .enumerated()
+            .map { rankJapanese(word: $0.element, context: context, sourceOrder: $0.offset) }
+            .sorted(by: compareJapaneseRankedWords)
+
+        return splitSearchResults(
+            primaryMatches: rankedWords.filter(\.isPrimaryMatch).map(\.match),
+            partialMatches: rankedWords.filter { !$0.isPrimaryMatch }.map(\.match),
+            preferredPrimaryLimit: fastMode ? 24 : 36,
+            preferredPartialLimit: fastMode ? 8 : 18
+        )
+    }
+
+    private func searchLatin(
+        _ rawQuery: String,
+        mode: DictionarySearchMode = .comprehensive,
+        db: Database
+    ) throws -> DictionarySearchResults {
+        let normalizedQuery = normalizeLatinQuery(rawQuery)
+        guard !normalizedQuery.isEmpty else { return .empty }
+        let fastMode = mode == .fast
+
+        let kanaForms = RomajiNormalizer.kanaForms(for: normalizedQuery)
+
+        let context = LatinSearchContext(
+            query: normalizedQuery,
+            compactQuery: compactLatinText(normalizedQuery),
+            tokens: normalizedQuery.split(separator: " ").map(String.init),
+            isSingleToken: !normalizedQuery.contains(" "),
+            toQuery: "to \(normalizedQuery)",
+            kanaForms: kanaForms
+        )
+
+        var orderedIDs: [Int64] = []
+        var seen = Set<Int64>()
+
+        appendUniqueIDs(try fetchExactWordIDs(db: db, query: rawQuery, limit: 20), to: &orderedIDs, seen: &seen)
+        appendUniqueIDs(try fetchExactOtherFormWordIDs(db: db, query: rawQuery, limit: 20), to: &orderedIDs, seen: &seen)
+
+        if context.isSingleToken {
+            for kanaForm in kanaForms {
+                appendUniqueIDs(try fetchExactWordIDs(db: db, query: kanaForm, limit: 20), to: &orderedIDs, seen: &seen)
+                appendUniqueIDs(try fetchExactOtherFormWordIDs(db: db, query: kanaForm, limit: 20), to: &orderedIDs, seen: &seen)
+            }
+        }
+
+        let exactPattern = "\"\(escapedFTS(normalizedQuery))\""
+        appendUniqueIDs(try fetchFTSWordIDs(db: db, pattern: exactPattern, limit: 120), to: &orderedIDs, seen: &seen)
+
+        if let prefixPattern = makeLatinFTSPrefixPattern(from: context.tokens) {
+            appendUniqueIDs(try fetchFTSWordIDs(db: db, pattern: prefixPattern, limit: fastMode ? 120 : 240), to: &orderedIDs, seen: &seen)
+        }
+
+        if !fastMode {
+            appendUniqueIDs(try fetchGlossPriorityWordIDs(db: db, normalizedQuery: normalizedQuery, limit: 160), to: &orderedIDs, seen: &seen)
+            appendUniqueIDs(try fetchWordPrefixIDs(db: db, query: rawQuery, limit: 80), to: &orderedIDs, seen: &seen)
+        }
+
+        if context.isSingleToken {
+            for kanaForm in kanaForms {
+                appendUniqueIDs(try fetchWordPrefixIDs(db: db, query: kanaForm, limit: fastMode ? 48 : 80), to: &orderedIDs, seen: &seen)
+            }
+        }
+
+        guard !orderedIDs.isEmpty else { return .empty }
+
+        let candidateWords = try fetchWords(db: db, wordIDs: Array(orderedIDs.prefix(fastMode ? 160 : 320)))
+        let rankedWords = candidateWords
+            .enumerated()
+            .map { rank(word: $0.element, context: context, sourceOrder: $0.offset) }
+            .sorted(by: compareRankedWords)
+
+        return splitSearchResults(
+            primaryMatches: rankedWords.filter(\.isPrimaryMatch).map(\.match),
+            partialMatches: rankedWords.filter { !$0.isPrimaryMatch }.map(\.match),
+            preferredPrimaryLimit: fastMode ? 28 : 40,
+            preferredPartialLimit: fastMode ? 8 : 14
+        )
+    }
+
+    private func fetchFTSWordIDs(db: Database, pattern: String, limit: Int) throws -> [Int64] {
+        try Row.fetchAll(db, sql: """
+            SELECT rowid FROM words_fts
+            WHERE words_fts MATCH ?
+            ORDER BY rank
+            LIMIT ?
+        """, arguments: [pattern, limit]).map { $0["rowid"] }
+    }
+
+    private func fetchExactWordIDs(db: Database, query: String, limit: Int) throws -> [Int64] {
+        try Row.fetchAll(db, sql: """
+            SELECT id FROM words
+            WHERE word = ? OR reading = ?
+            ORDER BY is_common DESC, length(word) ASC, id ASC
+            LIMIT ?
+        """, arguments: [query, query, limit]).map { $0["id"] }
+    }
+
+    private func fetchExactOtherFormWordIDs(db: Database, query: String, limit: Int) throws -> [Int64] {
+        try Row.fetchAll(db, sql: """
+            SELECT DISTINCT w.id
+            FROM words w
+            JOIN other_forms forms ON forms.word_id = w.id
+            WHERE forms.word = ? OR forms.reading = ?
+            ORDER BY w.is_common DESC, length(w.word) ASC, w.id ASC
+            LIMIT ?
+        """, arguments: [query, query, limit]).map { $0["id"] }
+    }
+
+    private func fetchWordPrefixIDs(db: Database, query: String, limit: Int) throws -> [Int64] {
+        let likePattern = "\(query)%"
+        return try Row.fetchAll(db, sql: """
+            SELECT DISTINCT w.id
+            FROM words w
+            LEFT JOIN other_forms forms ON forms.word_id = w.id
+            WHERE w.word LIKE ? OR w.reading LIKE ? OR forms.word LIKE ? OR forms.reading LIKE ?
+            ORDER BY w.is_common DESC, length(w.word) ASC, w.id ASC
+            LIMIT ?
+        """, arguments: [likePattern, likePattern, likePattern, likePattern, limit]).map { $0["id"] }
+    }
+
+    private func fetchContainedWordIDs(
+        db: Database,
+        query: String,
+        limit: Int,
+        includeReadings: Bool = true
+    ) throws -> [Int64] {
+        guard query.count >= 2 else { return [] }
+        let minimumContainedLength = query.count <= 2 ? 1 : 2
+
+        if includeReadings {
+            return try Row.fetchAll(db, sql: """
+                SELECT DISTINCT w.id
+                FROM words w
+                LEFT JOIN other_forms forms ON forms.word_id = w.id
+                WHERE (
+                    (? LIKE '%' || w.word || '%' AND length(w.word) >= ?)
+                    OR (? LIKE '%' || w.reading || '%' AND length(w.reading) >= ?)
+                    OR (? LIKE '%' || forms.word || '%' AND length(forms.word) >= ?)
+                    OR (? LIKE '%' || forms.reading || '%' AND length(forms.reading) >= ?)
+                )
+                ORDER BY w.is_common DESC, length(w.word) DESC, w.id ASC
+                LIMIT ?
+            """, arguments: [
+                query, minimumContainedLength,
+                query, minimumContainedLength,
+                query, minimumContainedLength,
+                query, minimumContainedLength,
+                limit
+            ]).map { $0["id"] }
+        }
+
+        return try Row.fetchAll(db, sql: """
+            SELECT DISTINCT w.id
+            FROM words w
+            LEFT JOIN other_forms forms ON forms.word_id = w.id
+            WHERE (
+                (? LIKE '%' || w.word || '%' AND length(w.word) >= ?)
+                OR (? LIKE '%' || forms.word || '%' AND length(forms.word) >= ?)
+            )
+            ORDER BY w.is_common DESC, length(w.word) DESC, w.id ASC
+            LIMIT ?
+        """, arguments: [
+            query, minimumContainedLength,
+            query, minimumContainedLength,
+            limit
+        ]).map { $0["id"] }
+    }
+
+    private func fetchGlossPriorityWordIDs(db: Database, normalizedQuery: String, limit: Int) throws -> [Int64] {
+        let lowerQuery = normalizedQuery.lowercased()
+        let toPrefix = "to \(lowerQuery)%"
+        let toPipePrefix = "%|to \(lowerQuery)%"
+        let exactPrefix = "\(lowerQuery)%"
+        let pipePrefix = "%|\(lowerQuery)%"
+        let substring = "%\(lowerQuery)%"
+
+        return try Row.fetchAll(db, sql: """
+            SELECT s.word_id
+            FROM senses s
+            JOIN words w ON w.id = s.word_id
+            WHERE lower(s.definitions) LIKE ?
+               OR lower(s.definitions) LIKE ?
+               OR lower(s.definitions) LIKE ?
+               OR lower(s.definitions) LIKE ?
+               OR lower(s.definitions) LIKE ?
+            GROUP BY s.word_id
+            ORDER BY
+                MAX(CASE
+                    WHEN lower(s.definitions) LIKE ? OR lower(s.definitions) LIKE ? THEN 5
+                    WHEN lower(s.definitions) LIKE ? OR lower(s.definitions) LIKE ? THEN 4
+                    WHEN lower(s.definitions) LIKE ? THEN 3
+                    ELSE 1
+                END) DESC,
+                w.is_common DESC,
+                length(w.word) ASC,
+                w.id ASC
+            LIMIT ?
+        """, arguments: [
+            toPrefix, toPipePrefix, exactPrefix, pipePrefix, substring,
+            toPrefix, toPipePrefix, exactPrefix, pipePrefix, substring,
+            limit
+        ]).map { $0["word_id"] }
+    }
+
+    private func appendUniqueIDs(_ ids: [Int64], to orderedIDs: inout [Int64], seen: inout Set<Int64>) {
+        for id in ids where seen.insert(id).inserted {
+            orderedIDs.append(id)
+        }
+    }
+
+    private func escapedFTS(_ query: String) -> String {
+        query.replacingOccurrences(of: "\"", with: "\"\"")
+    }
+
+    private func makeLatinFTSPrefixPattern(from tokens: [String]) -> String? {
+        let cleaned = tokens.filter { !$0.isEmpty }.map(escapedFTS)
+        guard !cleaned.isEmpty else { return nil }
+        return cleaned.map { "\($0)*" }.joined(separator: " ")
+    }
+
+    private func queryKind(for query: String) -> QueryKind {
+        if query.contains(where: isJapaneseCharacter) {
+            return .japanese
+        }
+
+        let scalars = query.unicodeScalars.filter { !$0.properties.isWhitespace }
+        guard !scalars.isEmpty else { return .other }
+
+        let allowedASCII = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'")
+        if scalars.allSatisfy({ allowedASCII.contains($0) }) {
+            return .latin
+        }
+
+        return .other
+    }
+
+    private func normalizedLookupInput(_ text: String) -> String {
+        let normalized = text.precomposedStringWithCompatibilityMapping
+        var cleaned = String.UnicodeScalarView()
+        for scalar in normalized.unicodeScalars {
+            let category = scalar.properties.generalCategory
+            if category == .format || category == .control {
+                continue
+            }
+            cleaned.append(scalar)
+        }
+        return String(cleaned).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func compactJapaneseSearchText(_ text: String) -> String {
+        normalizedLookupInput(text)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+    }
+
+    private func directJapaneseVariants(forJapaneseQuery query: String) -> [String] {
+        var variants: [String] = []
+        var seen = Set<String>()
+
+        func add(_ candidate: String) {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            guard seen.insert(trimmed).inserted else { return }
+            variants.append(trimmed)
+        }
+
+        add(normalizedLookupInput(query))
+        add(query)
+        add(query.precomposedStringWithCompatibilityMapping)
+
+        for seed in Array(variants) {
+            for variant in kanaOrthographyVariants(for: seed) {
+                add(variant)
+            }
+        }
+
+        let punctuation = CharacterSet(charactersIn: "「」『』（）()【】［］｛｝{}〈〉《》〔〕、。！？!?,.・…〜～")
+        for seed in Array(variants) {
+            add(seed.trimmingCharacters(in: punctuation))
+        }
+
+        for seed in Array(variants) {
+            add(seed.components(separatedBy: .whitespacesAndNewlines).joined())
+        }
+
+        for seed in Array(variants) {
+            for variant in kanaOrthographyVariants(for: seed) {
+                add(variant)
+            }
+        }
+
+        return variants
+    }
+
+    private func kanaOrthographyVariants(for text: String) -> [String] {
+        let hiragana = convertingKana(text) { value in
+            guard (0x30A1...0x30F6).contains(value), let shifted = UnicodeScalar(value - 0x60) else {
+                return nil
+            }
+            return shifted
+        }
+        let katakana = convertingKana(text) { value in
+            guard (0x3041...0x3096).contains(value), let shifted = UnicodeScalar(value + 0x60) else {
+                return nil
+            }
+            return shifted
+        }
+
+        return [hiragana, katakana].filter { !$0.isEmpty && $0 != text }
+    }
+
+    private func convertingKana(_ text: String, transform: (UInt32) -> UnicodeScalar?) -> String {
+        String(text.unicodeScalars.map { scalar in
+            if let converted = transform(scalar.value) {
+                return Character(converted)
+            }
+            return Character(scalar)
+        })
+    }
+
+    private func lookupVariants(forJapaneseQuery query: String) -> [String] {
+        var variants: [String] = []
+        var seen = Set<String>()
+
+        func add(_ candidate: String) {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            guard seen.insert(trimmed).inserted else { return }
+            variants.append(trimmed)
+        }
+
+        for variant in directJapaneseVariants(forJapaneseQuery: query) {
+            add(variant)
+        }
+
+        let singleCharSuffixes = ["は", "が", "を", "に", "で", "と", "も", "へ", "や", "か", "な", "ね", "よ", "ぞ", "ぜ", "さ", "わ", "よね"]
+        for seed in Array(variants) {
+            for suffix in singleCharSuffixes where seed.hasSuffix(suffix) && seed.count > suffix.count {
+                add(String(seed.dropLast(suffix.count)))
+            }
+        }
+
+        let politePrefixes = ["お", "ご", "御"]
+        for seed in Array(variants) {
+            for prefix in politePrefixes where seed.hasPrefix(prefix) && seed.count > prefix.count {
+                add(String(seed.dropFirst(prefix.count)))
+            }
+        }
+
+        let honorificSuffixes = ["さん", "さま", "様", "ちゃん", "くん", "君", "氏", "殿"]
+        for seed in Array(variants) {
+            for suffix in honorificSuffixes where seed.hasSuffix(suffix) && seed.count > suffix.count {
+                add(String(seed.dropLast(suffix.count)))
+            }
+        }
+
+        let directEndingStrips = [
+            "でした", "です", "だった", "だ",
+            "じゃない", "ではない", "じゃなかった", "ではなかった"
+        ]
+        for seed in Array(variants) {
+            for ending in directEndingStrips where seed.hasSuffix(ending) && seed.count > ending.count {
+                add(String(seed.dropLast(ending.count)))
+            }
+        }
+
+        let suruCompoundEndings = [
+            "する", "します", "しました", "しません", "しませんでした",
+            "した", "して", "しない", "しなかった"
+        ]
+        for seed in Array(variants) {
+            for ending in suruCompoundEndings where seed.hasSuffix(ending) && seed.count > ending.count {
+                let stem = String(seed.dropLast(ending.count))
+                add(stem)
+                add(stem + "する")
+            }
+        }
+
+        let replacements: [(suffix: String, replacements: [String])] = [
+            ("ませんでした", ["る", "う"]),
+            ("ました", ["る", "う"]),
+            ("ません", ["る", "う"]),
+            ("ます", ["る", "う"]),
+            ("たくない", ["い", "る", "う"]),
+            ("かった", ["い"]),
+            ("くない", ["い"]),
+            ("んで", ["む", "ぶ", "ぬ"]),
+            ("んだ", ["む", "ぶ", "ぬ"]),
+            ("いて", ["く"]),
+            ("いた", ["く"]),
+            ("いで", ["ぐ"]),
+            ("いだ", ["ぐ"]),
+            ("して", ["す"]),
+            ("した", ["す"]),
+            ("って", ["う", "つ", "る", "く"]),
+            ("った", ["う", "つ", "る", "く"]),
+            ("ない", ["る", "う", "い"]),
+            ("なかった", ["る", "う", "い"]),
+            // ~ておく contraction (~とく / ~どく)
+            ("いとく", ["く"]),
+            ("しとく", ["す"]),
+            ("っとく", ["う", "つ", "る", "く"]),
+            ("んどく", ["む", "ぶ", "ぬ"]),
+            ("とく", ["る"]),
+            ("いといた", ["く"]),
+            ("しといた", ["す"]),
+            ("っといた", ["う", "つ", "る", "く"]),
+            ("んどいた", ["む", "ぶ", "ぬ"]),
+            ("といた", ["る"]),
+            // ~てしまう contraction (~ちゃう / ~じゃう)
+            ("いちゃう", ["く"]),
+            ("しちゃう", ["す"]),
+            ("っちゃう", ["う", "つ", "る", "く"]),
+            ("んじゃう", ["む", "ぶ", "ぬ"]),
+            ("ちゃう", ["る"]),
+            ("いちゃった", ["く"]),
+            ("しちゃった", ["す"]),
+            ("っちゃった", ["う", "つ", "る", "く"]),
+            ("んじゃった", ["む", "ぶ", "ぬ"]),
+            ("ちゃった", ["る"]),
+            // Informal progressive (~ている → ~てる)
+            ("いてる", ["く"]),
+            ("してる", ["す"]),
+            ("ってる", ["う", "つ", "る", "く"]),
+            ("んでる", ["む", "ぶ", "ぬ"]),
+            ("てる", ["る"]),
+            ("て", ["る"]),
+            ("た", ["る"])
+        ]
+
+        for seed in Array(variants) {
+            for rule in replacements where seed.hasSuffix(rule.suffix) && seed.count > rule.suffix.count {
+                let base = String(seed.dropLast(rule.suffix.count))
+                add(base)
+                for suffix in rule.replacements where !suffix.isEmpty {
+                    add(base + suffix)
+                }
+            }
+        }
+
+        return variants
+    }
+
+    private func rank(word: JishoWord, context: LatinSearchContext, sourceOrder: Int) -> RankedWord {
+        let glossMatch = bestGlossMatch(for: word, context: context)
+        let normalizedReading = normalizeLatinQuery(word.reading)
+        let normalizedWord = normalizeLatinQuery(word.word)
+        let compactRomajiReading = compactLatinText(romanizedReading(for: word.reading))
+        let compactRomajiWord = compactLatinText(romanizedReading(for: word.word))
+        let japaneseForms = [word.word, word.reading] + word.otherForms.flatMap { [$0.word, $0.reading] }
+        let hasExactHeadwordMatch = normalizedWord == context.query || normalizedReading == context.query
+        let hasPrefixHeadwordMatch = normalizedWord.hasPrefix(context.query) || normalizedReading.hasPrefix(context.query)
+        let hasExactKanaHeadwordMatch = context.kanaForms.contains { kana in
+            japaneseForms.contains(where: { $0 == kana })
+        }
+        let hasPrefixKanaHeadwordMatch = context.kanaForms.contains { kana in
+            japaneseForms.contains(where: { $0.hasPrefix(kana) })
+        }
+        let hasExactRomajiHeadwordMatch = compactRomajiReading == context.compactQuery || compactRomajiWord == context.compactQuery
+        let hasPrefixRomajiHeadwordMatch = compactRomajiReading.hasPrefix(context.compactQuery) || compactRomajiWord.hasPrefix(context.compactQuery)
+        let katakanaWord = isKatakanaOnly(word.word)
+        let verbLike = word.senses.contains { sense in
+            sense.partsOfSpeech.contains { $0.localizedCaseInsensitiveContains("verb") }
+        }
+        let isPrimaryMatch =
+            hasExactHeadwordMatch ||
+            hasPrefixHeadwordMatch ||
+            hasExactKanaHeadwordMatch ||
+            hasPrefixKanaHeadwordMatch ||
+            hasExactRomajiHeadwordMatch ||
+            hasPrefixRomajiHeadwordMatch ||
+            glossMatch.tier >= 4
+
+        var score = glossMatch.score
+        if hasExactHeadwordMatch {
+            score += 7_000
+        } else if hasPrefixHeadwordMatch {
+            score += 4_000
+        } else if hasExactKanaHeadwordMatch {
+            score += 9_200
+        } else if hasPrefixKanaHeadwordMatch {
+            score += 5_400
+        } else if hasExactRomajiHeadwordMatch {
+            score += katakanaWord ? 1_000 : 2_800
+        } else if hasPrefixRomajiHeadwordMatch {
+            score += katakanaWord ? 350 : 1_400
+        }
+
+        let commonBonus = word.isCommon ? 300 : 0
+        score += commonBonus
+
+        if hasExactKanaHeadwordMatch {
+            score += word.isCommon ? 1_800 : -600
+        }
+
+        let verbBonus = verbLike ? 280 : 0
+        score += verbBonus
+
+        if glossMatch.matchesFirstSense {
+            score += 180
+        }
+
+        if word.isCommon && glossMatch.hasLeadingQueryMatch && !hasExactRomajiHeadwordMatch && !hasPrefixRomajiHeadwordMatch {
+            score += 2_200
+        }
+
+        if !isPrimaryMatch {
+            score -= 900
+        }
+
+        if context.isSingleToken {
+            if glossMatch.nounCompoundPenalty {
+                score -= 450
+            }
+
+            if katakanaWord {
+                score -= glossMatch.romajiMatch ? 1_200 : 420
+            }
+        }
+
+        let lengthPenalty = max(0, word.word.count - 2) * 18
+        score -= lengthPenalty
+
+        return RankedWord(
+            match: DictionarySearchMatch(
+                word: word,
+                displayWord: word.word,
+                displayReading: word.reading
+            ),
+            score: score,
+            isPrimaryMatch: isPrimaryMatch,
+            matchTier: glossMatch.tier,
+            commonBonus: commonBonus,
+            verbBonus: verbBonus,
+            lengthPenalty: lengthPenalty,
+            sourceOrder: sourceOrder
+        )
+    }
+
+    private func compareRankedWords(_ lhs: RankedWord, _ rhs: RankedWord) -> Bool {
+        if lhs.isPrimaryMatch != rhs.isPrimaryMatch {
+            return lhs.isPrimaryMatch && !rhs.isPrimaryMatch
+        }
+        if lhs.score != rhs.score {
+            return lhs.score > rhs.score
+        }
+        if lhs.matchTier != rhs.matchTier {
+            return lhs.matchTier > rhs.matchTier
+        }
+        if lhs.commonBonus != rhs.commonBonus {
+            return lhs.commonBonus > rhs.commonBonus
+        }
+        if lhs.verbBonus != rhs.verbBonus {
+            return lhs.verbBonus > rhs.verbBonus
+        }
+        if lhs.lengthPenalty != rhs.lengthPenalty {
+            return lhs.lengthPenalty < rhs.lengthPenalty
+        }
+        if lhs.sourceOrder != rhs.sourceOrder {
+            return lhs.sourceOrder < rhs.sourceOrder
+        }
+        if lhs.match.word.word.count != rhs.match.word.word.count {
+            return lhs.match.word.word.count < rhs.match.word.word.count
+        }
+        return lhs.match.word.word < rhs.match.word.word
+    }
+
+    private func rankJapanese(word: JishoWord, context: JapaneseSearchContext, sourceOrder: Int) -> JapaneseRankedWord {
+        let forms = japaneseSearchForms(for: word)
+        let match = bestJapaneseMatch(in: forms, context: context)
+
+        let commonBonus = word.isCommon ? 280 : 0
+        let exactLengthBonus = forms.contains { form in
+            form.kind == .headword &&
+            context.variants.contains(form.text)
+        } ? 220 : 0
+        let lengthPenalty = max(0, word.word.count - max(1, context.query.count)) * 28
+
+        var score = japaneseScore(forTier: match.tier)
+        score += commonBonus
+        score += exactLengthBonus
+        score += match.displayPriority
+        score -= lengthPenalty
+
+        if !match.isPrimary {
+            score -= 600
+        }
+
+        return JapaneseRankedWord(
+            match: DictionarySearchMatch(
+                word: word,
+                displayWord: match.displayWord.isEmpty ? word.word : match.displayWord,
+                displayReading: match.displayReading
+            ),
+            score: score,
+            isPrimaryMatch: match.isPrimary,
+            matchTier: match.tier,
+            commonBonus: commonBonus,
+            displayPriority: match.displayPriority,
+            lengthPenalty: lengthPenalty,
+            sourceOrder: sourceOrder
+        )
+    }
+
+    private func compareJapaneseRankedWords(_ lhs: JapaneseRankedWord, _ rhs: JapaneseRankedWord) -> Bool {
+        if lhs.isPrimaryMatch != rhs.isPrimaryMatch {
+            return lhs.isPrimaryMatch && !rhs.isPrimaryMatch
+        }
+        if lhs.score != rhs.score {
+            return lhs.score > rhs.score
+        }
+        if lhs.matchTier != rhs.matchTier {
+            return lhs.matchTier > rhs.matchTier
+        }
+        if lhs.commonBonus != rhs.commonBonus {
+            return lhs.commonBonus > rhs.commonBonus
+        }
+        if lhs.displayPriority != rhs.displayPriority {
+            return lhs.displayPriority > rhs.displayPriority
+        }
+        if lhs.lengthPenalty != rhs.lengthPenalty {
+            return lhs.lengthPenalty < rhs.lengthPenalty
+        }
+        if lhs.sourceOrder != rhs.sourceOrder {
+            return lhs.sourceOrder < rhs.sourceOrder
+        }
+        if lhs.match.word.word.count != rhs.match.word.word.count {
+            return lhs.match.word.word.count < rhs.match.word.word.count
+        }
+        return lhs.match.word.word < rhs.match.word.word
+    }
+
+    private func splitSearchResults(
+        primaryMatches: [DictionarySearchMatch],
+        partialMatches: [DictionarySearchMatch],
+        preferredPrimaryLimit: Int,
+        preferredPartialLimit: Int
+    ) -> DictionarySearchResults {
+        guard !primaryMatches.isEmpty || !partialMatches.isEmpty else { return .empty }
+
+        let deduplicatedPrimary = deduplicateMatches(primaryMatches)
+        let deduplicatedPartial = deduplicateMatches(partialMatches, key: \.displayWord)
+
+        let totalLimit = 50
+        let limitedPrimary = Array(deduplicatedPrimary.prefix(min(preferredPrimaryLimit, totalLimit)))
+        let limitedPartial = Array(deduplicatedPartial.prefix(min(preferredPartialLimit, max(0, totalLimit - limitedPrimary.count))))
+        let overflowPrimaryCapacity = max(0, totalLimit - limitedPrimary.count - limitedPartial.count)
+        let overflowPrimary = Array(deduplicatedPrimary.dropFirst(limitedPrimary.count).prefix(overflowPrimaryCapacity))
+        let overflowPartialCapacity = max(0, totalLimit - limitedPrimary.count - limitedPartial.count - overflowPrimary.count)
+        let overflowPartial = Array(deduplicatedPartial.dropFirst(limitedPartial.count).prefix(overflowPartialCapacity))
+
+        return DictionarySearchResults(
+            primaryMatches: limitedPrimary + overflowPrimary,
+            partialMatches: limitedPartial + overflowPartial
+        )
+    }
+
+    private func deduplicateMatches(
+        _ matches: [DictionarySearchMatch],
+        key: KeyPath<DictionarySearchMatch, String> = \.id
+    ) -> [DictionarySearchMatch] {
+        var seen = Set<String>()
+        var deduplicated: [DictionarySearchMatch] = []
+
+        for match in matches {
+            let dedupeKey = match[keyPath: key]
+            guard seen.insert(dedupeKey).inserted else { continue }
+            deduplicated.append(match)
+        }
+
+        return deduplicated
+    }
+
+    private enum JapaneseFormKind {
+        case headword
+        case otherForm
+    }
+
+    private enum JapaneseFormSource {
+        case word
+        case reading
+    }
+
+    private struct JapaneseSearchForm {
+        let text: String
+        let kind: JapaneseFormKind
+        let source: JapaneseFormSource
+        let displayWord: String
+        let displayReading: String
+    }
+
+    private struct JapaneseMatch {
+        let tier: Int
+        let isPrimary: Bool
+        let displayWord: String
+        let displayReading: String
+        let displayPriority: Int
+    }
+
+    private func japaneseSearchForms(for word: JishoWord) -> [JapaneseSearchForm] {
+        var forms: [JapaneseSearchForm] = []
+        var seen = Set<String>()
+
+        func append(
+            _ text: String,
+            kind: JapaneseFormKind,
+            source: JapaneseFormSource,
+            displayWord: String,
+            displayReading: String
+        ) {
+            let normalized = compactJapaneseSearchText(text)
+            guard !normalized.isEmpty else { return }
+            guard seen.insert("\(kind)-\(normalized)").inserted else { return }
+            forms.append(
+                JapaneseSearchForm(
+                    text: normalized,
+                    kind: kind,
+                    source: source,
+                    displayWord: displayWord,
+                    displayReading: displayReading
+                )
+            )
+        }
+
+        append(word.word, kind: .headword, source: .word, displayWord: word.word, displayReading: word.reading)
+        append(word.reading, kind: .headword, source: .reading, displayWord: word.word, displayReading: word.reading)
+
+        for form in word.otherForms {
+            let displayWord = form.word.isEmpty ? word.word : form.word
+            let displayReading = form.reading.isEmpty ? word.reading : form.reading
+            append(form.word, kind: .otherForm, source: .word, displayWord: displayWord, displayReading: displayReading)
+            append(form.reading, kind: .otherForm, source: .reading, displayWord: displayWord, displayReading: displayReading)
+        }
+
+        return forms
+    }
+
+    private func bestJapaneseMatch(in forms: [JapaneseSearchForm], context: JapaneseSearchContext) -> JapaneseMatch {
+        let normalizedDirectVariants = context.directVariants
+            .map(compactJapaneseSearchText)
+            .filter { !$0.isEmpty }
+        let normalizedVariants = context.variants
+            .map(compactJapaneseSearchText)
+            .filter { !$0.isEmpty }
+        guard !normalizedVariants.isEmpty else {
+            return JapaneseMatch(
+                tier: 0,
+                isPrimary: false,
+                displayWord: "",
+                displayReading: "",
+                displayPriority: 0
+            )
+        }
+
+        var bestTier = 0
+        var hasWholeQuerySubstring = false
+        var bestForm: JapaneseSearchForm?
+        var bestDisplayPriority = 0
+
+        for variant in normalizedDirectVariants {
+            for form in forms {
+                if form.text == variant {
+                    let tier = form.kind == .headword ? 6 : 5
+                    let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                    if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                        bestTier = tier
+                        bestForm = form
+                        bestDisplayPriority = displayPriority
+                    }
+                    hasWholeQuerySubstring = true
+                    continue
+                }
+
+                if form.text.hasPrefix(variant) {
+                    let tier = form.kind == .headword ? 4 : 3
+                    let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                    if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                        bestTier = tier
+                        bestForm = form
+                        bestDisplayPriority = displayPriority
+                    }
+                    hasWholeQuerySubstring = true
+                    continue
+                }
+
+                if form.text.contains(variant) {
+                    let tier = 2
+                    let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                    if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                        bestTier = tier
+                        bestForm = form
+                        bestDisplayPriority = displayPriority
+                    }
+                    hasWholeQuerySubstring = true
+                }
+            }
+        }
+
+        if bestTier == 0 {
+            for variant in normalizedVariants {
+                for form in forms {
+                    if form.text == variant {
+                        let tier = form.kind == .headword ? 5 : 4
+                        let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                        if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                            bestTier = tier
+                            bestForm = form
+                            bestDisplayPriority = displayPriority
+                        }
+                        continue
+                    }
+
+                    if form.text.hasPrefix(variant) {
+                        let tier = form.kind == .headword ? 3 : 2
+                        let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                        if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                            bestTier = tier
+                            bestForm = form
+                            bestDisplayPriority = displayPriority
+                        }
+                    }
+                }
+            }
+        }
+
+        if bestTier == 0 {
+            let query = compactJapaneseSearchText(context.query)
+            for form in forms {
+                guard form.text.count >= 1 else { continue }
+                guard form.source == .word else { continue }
+                guard !form.displayWord.isEmpty else { continue }
+                let compactDisplayWord = compactJapaneseSearchText(form.displayWord)
+                guard query.contains(compactDisplayWord) else { continue }
+
+                let tier = 1
+                let displayPriority = japaneseDisplayPriority(for: form, query: context.query)
+                if tier > bestTier || (tier == bestTier && displayPriority > bestDisplayPriority) {
+                    bestTier = tier
+                    bestForm = form
+                    bestDisplayPriority = displayPriority
+                }
+            }
+        }
+
+        let canonicalForm = forms.first(where: { $0.kind == .headword }) ?? forms.first
+        let display = japaneseDisplayForm(
+            bestForm: bestForm,
+            canonicalForm: canonicalForm,
+            bestTier: bestTier,
+            query: context.query
+        )
+
+        return JapaneseMatch(
+            tier: bestTier,
+            isPrimary: hasWholeQuerySubstring && bestTier >= 2,
+            displayWord: display.word,
+            displayReading: display.reading,
+            displayPriority: bestDisplayPriority
+        )
+    }
+
+    private func japaneseDisplayForm(
+        bestForm: JapaneseSearchForm?,
+        canonicalForm: JapaneseSearchForm?,
+        bestTier: Int,
+        query: String
+    ) -> (word: String, reading: String) {
+        let defaultWord = bestTier == 1 ? (bestForm?.displayWord ?? canonicalForm?.displayWord ?? "") : (canonicalForm?.displayWord ?? "")
+        let defaultReading = bestTier == 1 ? (bestForm?.displayReading ?? canonicalForm?.displayReading ?? "") : (canonicalForm?.displayReading ?? "")
+
+        guard let preferredKanaStyle = preferredKanaStyle(for: query),
+              let bestForm,
+              isKanaOnly(bestForm.text) else {
+            return (defaultWord, defaultReading)
+        }
+
+        let kanaWord = convertingKana(bestForm.text, to: preferredKanaStyle)
+        guard !kanaWord.isEmpty else {
+            return (defaultWord, defaultReading)
+        }
+
+        return (kanaWord, defaultWord)
+    }
+
+    private func japaneseDisplayPriority(for form: JapaneseSearchForm, query: String) -> Int {
+        var priority = 0
+        let compactQuery = compactJapaneseSearchText(query)
+        let compactDisplayWord = compactJapaneseSearchText(form.displayWord)
+
+        if form.kind == .otherForm {
+            priority += 120
+        }
+        if form.source == .word {
+            priority += 140
+        } else {
+            priority -= 80
+        }
+        if compactQuery.contains(compactDisplayWord), !compactDisplayWord.isEmpty {
+            priority += 220
+        }
+        if form.text.count == 1 {
+            priority += form.source == .word ? 80 : 20
+        }
+        if compactJapaneseSearchText(form.displayWord) == form.text {
+            priority += 20
+        }
+        if !form.displayReading.isEmpty && form.displayReading != form.displayWord {
+            priority += 30
+        }
+        if compactQuery.contains(form.text) {
+            priority += 10
+        }
+
+        return priority
+    }
+
+    private func japaneseScore(forTier tier: Int) -> Int {
+        switch tier {
+        case 6: return 12_000
+        case 5: return 10_400
+        case 4: return 8_800
+        case 3: return 7_200
+        case 2: return 5_600
+        case 1: return 1_600
+        default: return 0
+        }
+    }
+
+    private struct GlossMatch {
+        let score: Int
+        let tier: Int
+        let matchesFirstSense: Bool
+        let hasLeadingQueryMatch: Bool
+        let nounCompoundPenalty: Bool
+        let romajiMatch: Bool
+    }
+
+    private func bestGlossMatch(for word: JishoWord, context: LatinSearchContext) -> GlossMatch {
+        var bestScore = 0
+        var bestTier = 0
+        var matchesFirstSense = false
+        var hasLeadingQueryMatch = false
+        var nounCompoundPenalty = false
+
+        for (senseIndex, sense) in word.senses.enumerated() {
+            for (definitionIndex, definition) in sense.definitions.enumerated() {
+                let normalizedDefinition = normalizeLatinQuery(definition)
+                guard !normalizedDefinition.isEmpty else { continue }
+
+                let tier = glossMatchTier(definition: normalizedDefinition, context: context)
+                guard tier > 0 else { continue }
+
+                let score = glossScore(forTier: tier)
+                    + sensePositionBonus(for: senseIndex)
+                    + definitionPositionBonus(for: definitionIndex)
+                    - queryOffsetPenalty(in: normalizedDefinition, context: context)
+                if score > bestScore {
+                    bestScore = score
+                    bestTier = tier
+                    matchesFirstSense = senseIndex == 0
+                    hasLeadingQueryMatch = firstQueryTokenOffset(in: normalizedDefinition, context: context) == 0
+                    nounCompoundPenalty = hasCompoundPenalty(in: normalizedDefinition, context: context)
+                }
+            }
+        }
+
+        let compactReading = compactLatinText(romanizedReading(for: word.reading))
+        let compactWord = compactLatinText(romanizedReading(for: word.word))
+        let romajiMatch = compactReading.hasPrefix(context.compactQuery) || compactWord.hasPrefix(context.compactQuery)
+
+        if bestScore == 0, romajiMatch {
+            bestScore = 2_300
+            bestTier = 1
+        }
+
+        return GlossMatch(
+            score: bestScore,
+            tier: bestTier,
+            matchesFirstSense: matchesFirstSense,
+            hasLeadingQueryMatch: hasLeadingQueryMatch,
+            nounCompoundPenalty: nounCompoundPenalty,
+            romajiMatch: romajiMatch
+        )
+    }
+
+    private func sensePositionBonus(for senseIndex: Int) -> Int {
+        if senseIndex == 0 { return 340 }
+        return -min(senseIndex * 180, 540)
+    }
+
+    private func definitionPositionBonus(for definitionIndex: Int) -> Int {
+        if definitionIndex == 0 { return 220 }
+        return -min(definitionIndex * 90, 360)
+    }
+
+    private func queryOffsetPenalty(in definition: String, context: LatinSearchContext) -> Int {
+        guard let offset = firstQueryTokenOffset(in: definition, context: context) else { return 0 }
+        switch offset {
+        case 0: return 0
+        case 1: return 120
+        case 2...3: return 220
+        default: return 420
+        }
+    }
+
+    private func firstQueryTokenOffset(in definition: String, context: LatinSearchContext) -> Int? {
+        let tokens = definition.split(separator: " ").map(String.init)
+        guard !tokens.isEmpty else { return nil }
+
+        var offsets: [Int] = []
+        let queryTokens = context.query.split(separator: " ").map(String.init)
+        if let offset = firstPhraseOffset(in: tokens, phraseTokens: queryTokens) {
+            offsets.append(offset)
+        }
+
+        let toQueryTokens = context.toQuery.split(separator: " ").map(String.init)
+        if let offset = firstPhraseOffset(in: tokens, phraseTokens: toQueryTokens) {
+            offsets.append(offset)
+        }
+
+        return offsets.min()
+    }
+
+    private func firstPhraseOffset(in tokens: [String], phraseTokens: [String]) -> Int? {
+        guard !phraseTokens.isEmpty, tokens.count >= phraseTokens.count else { return nil }
+        let maxStart = tokens.count - phraseTokens.count
+        for start in 0...maxStart {
+            if tokens[start..<(start + phraseTokens.count)].elementsEqual(phraseTokens) {
+                return start
+            }
+        }
+        return nil
+    }
+
+    private func glossMatchTier(definition: String, context: LatinSearchContext) -> Int {
+        if definition == context.query || definition == context.toQuery {
+            return 8
+        }
+        if definition.hasPrefix(context.toQuery) {
+            return 7
+        }
+        if containsWholePhrase(definition, context.toQuery) {
+            return 6
+        }
+        if definition.hasPrefix(context.query) {
+            return 5
+        }
+        if containsWholePhrase(definition, context.query) {
+            return 4
+        }
+        if context.tokens.allSatisfy({ containsWholeToken(definition, token: $0) }) {
+            return 3
+        }
+        if definition.contains(context.query) {
+            return 2
+        }
+        return 0
+    }
+
+    private func glossScore(forTier tier: Int) -> Int {
+        switch tier {
+        case 8: return 6_000
+        case 7: return 5_200
+        case 6: return 4_600
+        case 5: return 3_800
+        case 4: return 3_200
+        case 3: return 2_500
+        case 2: return 1_100
+        default: return 0
+        }
+    }
+
+    private func hasCompoundPenalty(in definition: String, context: LatinSearchContext) -> Bool {
+        guard context.isSingleToken else { return false }
+        let compoundMarkers = [
+            "good \(context.query)",
+            "test \(context.query)",
+            "trial \(context.query)",
+            "home \(context.query)",
+            "approach \(context.query)",
+            "substitute \(context.query)",
+            "recreational \(context.query)",
+            "\(context.query) rampant",
+            "\(context.query) up",
+            "\(context.query) off",
+            "\(context.query) well",
+            "\(context.query) shorts",
+            "\(context.query) pants",
+            "\(context.query) away",
+            "\(context.query) around"
+        ]
+        return compoundMarkers.contains { definition.contains($0) }
+            || definition.contains("\(context.query)ner")
+            || definition.contains("\(context.query)ning")
+    }
+
+    private func normalizeLatinQuery(_ text: String) -> String {
+        let folded = text
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased()
+
+        var normalized = ""
+        var previousWasSpace = false
+        for scalar in folded.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                normalized.unicodeScalars.append(scalar)
+                previousWasSpace = false
+            } else if !previousWasSpace {
+                normalized.append(" ")
+                previousWasSpace = true
+            }
+        }
+
+        return normalized.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func compactLatinText(_ text: String) -> String {
+        normalizeLatinQuery(text).replacingOccurrences(of: " ", with: "")
+    }
+
+    private func containsWholePhrase(_ haystack: String, _ phrase: String) -> Bool {
+        let paddedHaystack = " \(haystack) "
+        let paddedPhrase = " \(phrase) "
+        return paddedHaystack.contains(paddedPhrase)
+    }
+
+    private func containsWholeToken(_ haystack: String, token: String) -> Bool {
+        containsWholePhrase(haystack, token)
+    }
+
+    private func romanizedReading(for text: String) -> String {
+        guard !text.isEmpty else { return "" }
+        let transformed = text.applyingTransform(.toLatin, reverse: false) ?? text
+        return normalizeLatinQuery(transformed)
+    }
+
+    private func fetchWords(db: Database, wordIDs: [Int64]) throws -> [JishoWord] {
+        guard !wordIDs.isEmpty else { return [] }
+
+        let placeholders = wordIDs.map { _ in "?" }.joined(separator: ",")
+        let args = wordIDs.map { $0 as DatabaseValueConvertible }
+
+        // 1. All words in one query
+        let wordRows = try Row.fetchAll(db, sql: """
+            SELECT id, word, reading, is_common, jlpt_level FROM words WHERE id IN (\(placeholders))
+        """, arguments: StatementArguments(args))
+
+        // 2. All senses in one query
+        let senseRows = try Row.fetchAll(db, sql: """
+            SELECT word_id, parts_of_speech, definitions, info FROM senses WHERE word_id IN (\(placeholders))
+        """, arguments: StatementArguments(args))
+
+        // 3. All other forms in one query
+        let formRows = try Row.fetchAll(db, sql: """
+            SELECT word_id, word, reading FROM other_forms WHERE word_id IN (\(placeholders))
+        """, arguments: StatementArguments(args))
+
+        // 4. All related words in one query
+        let relatedRows = try Row.fetchAll(db, sql: """
+            SELECT word_id, related FROM related_words WHERE word_id IN (\(placeholders))
+        """, arguments: StatementArguments(args))
+
+        // Group by word_id
+        var sensesMap: [Int64: [JishoWord.Sense]] = [:]
+        for row in senseRows {
+            let wid: Int64 = row["word_id"]
+            let pos: String = row["parts_of_speech"] ?? ""
+            let defs: String = row["definitions"] ?? ""
+            let info: String = row["info"] ?? ""
+            let sense = JishoWord.Sense(
+                definitions: defs.split(separator: "|").map(String.init),
+                partsOfSpeech: pos.split(separator: "|").map(String.init),
+                info: info.split(separator: "|").map(String.init).filter { !$0.isEmpty }
+            )
+            sensesMap[wid, default: []].append(sense)
+        }
+
+        var formsMap: [Int64: [JishoWord.OtherForm]] = [:]
+        for row in formRows {
+            let wid: Int64 = row["word_id"]
+            formsMap[wid, default: []].append(
+                JishoWord.OtherForm(word: row["word"], reading: row["reading"])
+            )
+        }
+
+        var relatedMap: [Int64: [String]] = [:]
+        for row in relatedRows {
+            let wid: Int64 = row["word_id"]
+            let val: String = row["related"]
+            relatedMap[wid, default: []].append(contentsOf: val.split(separator: "|").map(String.init))
+        }
+
+        // Build ordered result preserving wordIDs order
+        let idToRow: [Int64: Row] = Dictionary(wordRows.map { ($0["id"] as Int64, $0) }, uniquingKeysWith: { a, _ in a })
+
+        var results: [JishoWord] = []
+        for wid in wordIDs {
+            guard let wordRow = idToRow[wid],
+                  let senses = sensesMap[wid], !senses.isEmpty else { continue }
+
+            let word: String = wordRow["word"]
+            results.append(JishoWord(
+                slug: word,
+                word: word,
+                reading: wordRow["reading"],
+                isCommon: (wordRow["is_common"] as Int) == 1,
+                jlptLevel: wordRow["jlpt_level"],
+                senses: senses,
+                relatedWords: relatedMap[wid] ?? [],
+                otherForms: formsMap[wid] ?? []
+            ))
+        }
+        return results
+    }
+
+    // MARK: - Kanji
+
+    func kanjiDetails(for word: String) -> [KanjiDetail] {
+        let kanjiChars = extractKanji(from: word)
+        guard !kanjiChars.isEmpty else { return [] }
+
+        do {
+            return try dbQueue.read { db in
+                let placeholders = kanjiChars.map { _ in "?" }.joined(separator: ",")
+                let args = kanjiChars.map { $0 as DatabaseValueConvertible }
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT character, meanings, kun_readings, on_readings, nanori_readings,
+                           stroke_count, jlpt_level, grade, frequency, radical_number
+                    FROM kanji WHERE character IN (\(placeholders))
+                """, arguments: StatementArguments(args))
+
+                // Preserve order of kanji as they appear in the word
+                let rowMap = Dictionary(rows.map { ($0["character"] as String, $0) }, uniquingKeysWith: { a, _ in a })
+                var results: [KanjiDetail] = []
+                for char in kanjiChars {
+                    guard let row = rowMap[char] else { continue }
+                    results.append(makeKanjiDetail(from: row))
+                }
+                return results
+            }
+        } catch {
+            return []
+        }
+    }
+
+    func kanjiDetail(for character: String) -> KanjiDetail? {
+        guard isSingleKanji(character) else { return nil }
+
+        do {
+            return try dbQueue.read { db in
+                guard let row = try Row.fetchOne(db, sql: """
+                    SELECT character, meanings, kun_readings, on_readings, nanori_readings,
+                           stroke_count, jlpt_level, grade, frequency, radical_number
+                    FROM kanji
+                    WHERE character = ?
+                """, arguments: [character]) else {
+                    return nil
+                }
+
+                let compounds = try kanjiCompounds(for: character, db: db)
+                let kanjiVGSVG = try String.fetchOne(
+                    db,
+                    sql: "SELECT svg FROM kanji_svg WHERE character = ?",
+                    arguments: [character]
+                )
+                return makeKanjiDetail(
+                    from: row,
+                    compounds: compounds,
+                    kanjiVGSVG: kanjiVGSVG,
+                    isExpanded: true
+                )
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private func makeKanjiDetail(
+        from row: Row,
+        compounds: [KanjiCompound] = [],
+        kanjiVGSVG: String? = nil,
+        isExpanded: Bool = false
+    ) -> KanjiDetail {
+        let meanings: String = row["meanings"] ?? ""
+        let kun: String = row["kun_readings"] ?? ""
+        let on: String = row["on_readings"] ?? ""
+        let nanori: String = row["nanori_readings"] ?? ""
+
+        return KanjiDetail(
+            kanji: row["character"],
+            grade: row["grade"],
+            strokeCount: row["stroke_count"],
+            meanings: meanings.split(separator: "|").map(String.init).filter { !$0.isEmpty },
+            kunReadings: kun.split(separator: "|").map(String.init).filter { !$0.isEmpty },
+            onReadings: on.split(separator: "|").map(String.init).filter { !$0.isEmpty },
+            nanoriReadings: nanori.split(separator: "|").map(String.init).filter { !$0.isEmpty },
+            jlptLevel: row["jlpt_level"],
+            frequency: row["frequency"],
+            radicalNumber: row["radical_number"],
+            compounds: compounds,
+            kanjiVGSVG: kanjiVGSVG,
+            isExpanded: isExpanded
+        )
+    }
+
+    private func kanjiCompounds(
+        for character: String,
+        db: Database
+    ) throws -> [KanjiCompound] {
+        let likePattern = "%\(character)%"
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT w.word, w.reading, s.definitions
+            FROM words AS w
+            LEFT JOIN senses AS s ON s.id = (
+                SELECT s1.id
+                FROM senses AS s1
+                WHERE s1.word_id = w.id
+                ORDER BY s1.id
+                LIMIT 1
+            )
+            WHERE w.word IS NOT NULL
+              AND w.word <> ''
+              AND w.word <> ?
+              AND w.word LIKE ?
+            ORDER BY w.is_common DESC, LENGTH(w.word) ASC, w.word ASC
+            LIMIT 12
+        """, arguments: [character, likePattern])
+
+        return rows.compactMap { row in
+            guard let word: String = row["word"], !word.isEmpty else { return nil }
+            let definitions: String = row["definitions"] ?? ""
+            return KanjiCompound(
+                word: word,
+                reading: row["reading"] ?? "",
+                meanings: definitions.split(separator: "|").map(String.init).filter { !$0.isEmpty }
+            )
+        }
+    }
+
+    private func extractKanji(from word: String) -> [String] {
+        var seen = Set<Character>()
+        var result: [String] = []
+        for char in word {
+            guard !seen.contains(char), isKanji(char) else { continue }
+            seen.insert(char)
+            result.append(String(char))
+        }
+        return result
+    }
+
+    private func isKanji(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        let value = scalar.value
+        return (0x4E00...0x9FFF).contains(value) || (0x3400...0x4DBF).contains(value)
+    }
+
+    private func isSingleKanji(_ text: String) -> Bool {
+        guard text.count == 1, let character = text.first else { return false }
+        return isKanji(character)
+    }
+
+    private func isJapaneseCharacter(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        let value = scalar.value
+        return isKanji(character)
+            || (0x3040...0x309F).contains(value)
+            || (0x30A0...0x30FF).contains(value)
+            || (0xFF66...0xFF9D).contains(value)
+    }
+
+    private func isKatakanaOnly(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars.filter { !$0.properties.isWhitespace }
+        guard !scalars.isEmpty else { return false }
+        return scalars.allSatisfy { scalar in
+            let value = scalar.value
+            return (0x30A0...0x30FF).contains(value) || (0xFF66...0xFF9D).contains(value)
+        }
+    }
+
+    private enum KanaStyle {
+        case hiragana
+        case katakana
+    }
+
+    private func preferredKanaStyle(for text: String) -> KanaStyle? {
+        let kanaScalars = text.unicodeScalars.filter { scalar in
+            let value = scalar.value
+            return (0x3041...0x3096).contains(value) || (0x30A1...0x30F6).contains(value)
+        }
+        guard !kanaScalars.isEmpty else { return nil }
+
+        let hasHiragana = kanaScalars.contains { (0x3041...0x3096).contains($0.value) }
+        let hasKatakana = kanaScalars.contains { (0x30A1...0x30F6).contains($0.value) }
+
+        if hasKatakana && !hasHiragana { return .katakana }
+        if hasHiragana && !hasKatakana { return .hiragana }
+        return nil
+    }
+
+    private func isKanaOnly(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars.filter { !$0.properties.isWhitespace }
+        guard !scalars.isEmpty else { return false }
+        return scalars.allSatisfy { scalar in
+            let value = scalar.value
+            return (0x3041...0x3096).contains(value) || (0x30A1...0x30F6).contains(value)
+        }
+    }
+
+    private func convertingKana(_ text: String, to style: KanaStyle) -> String {
+        convertingKana(text) { value in
+            switch style {
+            case .hiragana:
+                guard (0x30A1...0x30F6).contains(value), let shifted = UnicodeScalar(value - 0x60) else {
+                    return nil
+                }
+                return shifted
+            case .katakana:
+                guard (0x3041...0x3096).contains(value), let shifted = UnicodeScalar(value + 0x60) else {
+                    return nil
+                }
+                return shifted
+            }
+        }
+    }
+
+    // MARK: - Example Sentences
+
+    func exampleSentences(for word: JishoWord, limit: Int = 5) -> [ExampleSentence] {
+        guard limit > 0 else { return [] }
+
+        do {
+            let rows = try dbQueue.read { db in
+                let exactTerms = exampleSentenceLinkedTerms(for: word)
+                var collected = try fetchExampleSentenceRows(db: db, linkedTerms: exactTerms, limit: limit * 3)
+
+                if collected.count < limit {
+                    let fallbackTerms = exampleSentenceFallbackTerms(for: word)
+                    let fallbackRows = try fetchExampleSentenceFallbackRows(
+                        db: db,
+                        fallbackTerms: fallbackTerms,
+                        excluding: Set(collected.map(\.id)),
+                        limit: limit * 6
+                    )
+                    collected.append(contentsOf: fallbackRows)
+                }
+
+                return Array(rankExampleSentenceRows(collected, for: word).prefix(limit))
+            }
+
+            return rows.map { row in
+                ExampleSentence(
+                    japanese: row.japanese,
+                    english: row.english,
+                    furiganaTokens: SentenceFuriganaTokenizer.tokens(in: row.japanese)
+                )
+            }
+        } catch {
+            return []
+        }
+    }
+
+    func exampleSentences(for word: String, limit: Int = 5) -> [ExampleSentence] {
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        if let resolved = resolve(trimmed) {
+            return exampleSentences(for: resolved, limit: limit)
+        }
+
+        do {
+            let rows = try dbQueue.read { db in
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT s.japanese, s.english
+                    FROM sentences s
+                    JOIN sentence_words sw ON sw.sentence_id = s.id
+                    WHERE sw.word = ?
+                    LIMIT ?
+                """, arguments: [trimmed, limit])
+
+                return rows.map { row in
+                    (
+                        japanese: row["japanese"] as String,
+                        english: row["english"] as String
+                    )
+                }
+            }
+
+            return rows.map { row in
+                ExampleSentence(
+                    japanese: row.japanese,
+                    english: row.english,
+                    furiganaTokens: SentenceFuriganaTokenizer.tokens(in: row.japanese)
+                )
+            }
+        } catch {
+            return []
+        }
+    }
+
+    private struct ExampleSentenceRow {
+        let id: Int64
+        let japanese: String
+        let english: String
+        let matchedTerm: String
+        let source: ExampleSentenceSource
+    }
+
+    private enum ExampleSentenceSource {
+        case exactLink
+        case fallbackText
+    }
+
+    private func exampleSentenceLinkedTerms(for word: JishoWord) -> [String] {
+        var terms: [String] = []
+        var seen = Set<String>()
+
+        func append(_ text: String) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2 else { return }
+            guard seen.insert(trimmed).inserted else { return }
+            terms.append(trimmed)
+        }
+
+        append(word.word)
+        for form in word.otherForms {
+            append(form.word)
+        }
+
+        return terms
+    }
+
+    private func exampleSentenceFallbackTerms(for word: JishoWord) -> [String] {
+        var terms: [String] = []
+        var seen = Set<String>()
+
+        func append(_ text: String) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2 else { return }
+            guard seen.insert(trimmed).inserted else { return }
+            terms.append(trimmed)
+        }
+
+        let partsOfSpeech = word.senses.flatMap(\.partsOfSpeech).map { $0.lowercased() }
+        let joinedPOS = partsOfSpeech.joined(separator: " ")
+        let isNaAdjective =
+            joinedPOS.contains("na-adjective") ||
+            joinedPOS.contains("na-adj") ||
+            joinedPOS.contains("adjectival noun") ||
+            joinedPOS.contains("quasi-adjective") ||
+            joinedPOS.contains("keiyodoshi")
+        let isIAdjective =
+            joinedPOS.contains("i-adjective") ||
+            joinedPOS.contains("i-adj") ||
+            joinedPOS.contains("keiyoushi")
+
+        if isNaAdjective {
+            append(word.word + "な")
+            append(word.word + "だ")
+            append(word.word + "で")
+            append(word.word + "では")
+            append(word.word + "じゃ")
+            append(word.word + "に")
+            append(word.word + "だった")
+            append(word.word + "ではない")
+            append(word.word + "ではなくて")
+        } else if isIAdjective, word.word.hasSuffix("い"), word.word.count >= 2 {
+            let stem = String(word.word.dropLast())
+            append(word.word)
+            append(stem + "く")
+            append(stem + "くて")
+            append(stem + "かった")
+            append(stem + "くない")
+        }
+
+        return terms
+    }
+
+    private func fetchExampleSentenceRows(
+        db: Database,
+        linkedTerms: [String],
+        limit: Int
+    ) throws -> [ExampleSentenceRow] {
+        guard !linkedTerms.isEmpty else { return [] }
+
+        let placeholders = linkedTerms.map { _ in "?" }.joined(separator: ",")
+        var args = StatementArguments()
+        for term in linkedTerms {
+            args += [term]
+        }
+        args += [limit]
+
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT s.id, s.japanese, s.english, sw.word AS matched_word
+            FROM sentences s
+            JOIN sentence_words sw ON sw.sentence_id = s.id
+            WHERE sw.word IN (\(placeholders))
+            LIMIT ?
+        """, arguments: args)
+
+        return rows.compactMap { row in
+            guard let id: Int64 = row["id"],
+                  let japanese: String = row["japanese"],
+                  let english: String = row["english"],
+                  let matchedWord: String = row["matched_word"] else {
+                return nil
+            }
+
+            return ExampleSentenceRow(
+                id: id,
+                japanese: japanese,
+                english: english,
+                matchedTerm: matchedWord,
+                source: .exactLink
+            )
+        }
+    }
+
+    private func fetchExampleSentenceFallbackRows(
+        db: Database,
+        fallbackTerms: [String],
+        excluding excludedIDs: Set<Int64>,
+        limit: Int
+    ) throws -> [ExampleSentenceRow] {
+        guard !fallbackTerms.isEmpty else { return [] }
+
+        let conditions = fallbackTerms.map { _ in "japanese LIKE ?" }.joined(separator: " OR ")
+        var args = StatementArguments()
+        for term in fallbackTerms {
+            args += ["%\(term)%"]
+        }
+        args += [limit]
+
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT id, japanese, english
+            FROM sentences
+            WHERE \(conditions)
+            LIMIT ?
+        """, arguments: args)
+
+        var matches: [ExampleSentenceRow] = []
+        for row in rows {
+            guard let id: Int64 = row["id"],
+                  !excludedIDs.contains(id),
+                  let japanese: String = row["japanese"],
+                  let english: String = row["english"] else {
+                continue
+            }
+
+            guard let matchedTerm = fallbackTerms.first(where: { japanese.contains($0) }) else { continue }
+            matches.append(
+                ExampleSentenceRow(
+                    id: id,
+                    japanese: japanese,
+                    english: english,
+                    matchedTerm: matchedTerm,
+                    source: .fallbackText
+                )
+            )
+        }
+
+        return matches
+    }
+
+    private func rankExampleSentenceRows(
+        _ rows: [ExampleSentenceRow],
+        for word: JishoWord
+    ) -> [ExampleSentenceRow] {
+        let preferredTerms = exampleSentenceFallbackTerms(for: word)
+        let preferredExactTerms = Set(exampleSentenceLinkedTerms(for: word))
+
+        return rows.sorted { lhs, rhs in
+            let lhsScore = exampleSentenceScore(lhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms)
+            let rhsScore = exampleSentenceScore(rhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms)
+            if lhsScore != rhsScore {
+                return lhsScore > rhsScore
+            }
+            if lhs.japanese.count != rhs.japanese.count {
+                return lhs.japanese.count < rhs.japanese.count
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private func exampleSentenceScore(
+        _ row: ExampleSentenceRow,
+        preferredTerms: [String],
+        preferredExactTerms: Set<String>
+    ) -> Int {
+        var score = 0
+
+        switch row.source {
+        case .exactLink:
+            score += 1_000
+        case .fallbackText:
+            score += 400
+        }
+
+        if let index = preferredTerms.firstIndex(of: row.matchedTerm) {
+            score += 300 - index * 12
+        }
+
+        if preferredExactTerms.contains(row.matchedTerm) {
+            score += 250
+        }
+
+        score -= min(row.japanese.count, 160)
+        return score
+    }
+}
+
+enum RomajiNormalizer {
+    private static let kanaMap: [String: String] = [
+        "kya": "きゃ", "kyu": "きゅ", "kyo": "きょ",
+        "gya": "ぎゃ", "gyu": "ぎゅ", "gyo": "ぎょ",
+        "sha": "しゃ", "shu": "しゅ", "sho": "しょ",
+        "sya": "しゃ", "syu": "しゅ", "syo": "しょ",
+        "ja": "じゃ", "ju": "じゅ", "jo": "じょ",
+        "jya": "じゃ", "jyu": "じゅ", "jyo": "じょ",
+        "cha": "ちゃ", "chu": "ちゅ", "cho": "ちょ",
+        "cya": "ちゃ", "cyu": "ちゅ", "cyo": "ちょ",
+        "nya": "にゃ", "nyu": "にゅ", "nyo": "にょ",
+        "hya": "ひゃ", "hyu": "ひゅ", "hyo": "ひょ",
+        "bya": "びゃ", "byu": "びゅ", "byo": "びょ",
+        "pya": "ぴゃ", "pyu": "ぴゅ", "pyo": "ぴょ",
+        "mya": "みゃ", "myu": "みゅ", "myo": "みょ",
+        "rya": "りゃ", "ryu": "りゅ", "ryo": "りょ",
+        "fa": "ふぁ", "fi": "ふぃ", "fe": "ふぇ", "fo": "ふぉ",
+        "tsa": "つぁ", "tsi": "つぃ", "tse": "つぇ", "tso": "つぉ",
+        "she": "しぇ", "je": "じぇ", "che": "ちぇ",
+        "ti": "てぃ", "tu": "とぅ", "di": "でぃ", "du": "どぅ",
+        "wi": "うぃ", "we": "うぇ", "wo": "を",
+        "va": "ゔぁ", "vi": "ゔぃ", "vu": "ゔ", "ve": "ゔぇ", "vo": "ゔぉ",
+        "shi": "し", "chi": "ち", "tsu": "つ", "fu": "ふ", "ji": "じ",
+        "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
+        "ga": "が", "gi": "ぎ", "gu": "ぐ", "ge": "げ", "go": "ご",
+        "sa": "さ", "su": "す", "se": "せ", "so": "そ",
+        "za": "ざ", "zu": "ず", "ze": "ぜ", "zo": "ぞ",
+        "ta": "た", "te": "て", "to": "と",
+        "da": "だ", "de": "で", "do": "ど",
+        "na": "な", "ni": "に", "nu": "ぬ", "ne": "ね", "no": "の",
+        "ha": "は", "hi": "ひ", "he": "へ", "ho": "ほ",
+        "ba": "ば", "bi": "び", "bu": "ぶ", "be": "べ", "bo": "ぼ",
+        "pa": "ぱ", "pi": "ぴ", "pu": "ぷ", "pe": "ぺ", "po": "ぽ",
+        "ma": "ま", "mi": "み", "mu": "む", "me": "め", "mo": "も",
+        "ya": "や", "yu": "ゆ", "yo": "よ",
+        "ra": "ら", "ri": "り", "ru": "る", "re": "れ", "ro": "ろ",
+        "wa": "わ",
+        "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お"
+    ]
+
+    static func kanaForms(for query: String) -> [String] {
+        guard let hiragana = hiragana(from: query) else { return [] }
+        let katakana = hiraganaToKatakana(hiragana)
+        if katakana == hiragana {
+            return [hiragana]
+        }
+        return [hiragana, katakana]
+    }
+
+    private static func hiragana(from query: String) -> String? {
+        let normalized = query
+            .lowercased()
+            .filter { $0.isLetter }
+
+        guard !normalized.isEmpty else { return nil }
+
+        let characters = Array(normalized)
+        var result = ""
+        var index = 0
+
+        while index < characters.count {
+            let current = characters[index]
+
+            if shouldInsertSmallTsu(characters: characters, index: index) {
+                result.append("っ")
+                index += 1
+                continue
+            }
+
+            if current == "n" {
+                if index + 1 >= characters.count {
+                    result.append("ん")
+                    index += 1
+                    continue
+                }
+
+                let next = characters[index + 1]
+                if next == "n" {
+                    result.append("ん")
+                    index += 1
+                    continue
+                }
+
+                if !isVowel(next) && next != "y" {
+                    result.append("ん")
+                    index += 1
+                    continue
+                }
+            }
+
+            if let matched = longestKanaMatch(characters: characters, index: index) {
+                result.append(matched.kana)
+                index += matched.length
+            } else {
+                return nil
+            }
+        }
+
+        return result
+    }
+
+    private static func longestKanaMatch(characters: [Character], index: Int) -> (kana: String, length: Int)? {
+        for length in stride(from: 3, through: 1, by: -1) {
+            guard index + length <= characters.count else { continue }
+            let key = String(characters[index..<(index + length)])
+            if let kana = kanaMap[key] {
+                return (kana, length)
+            }
+        }
+        return nil
+    }
+
+    private static func shouldInsertSmallTsu(characters: [Character], index: Int) -> Bool {
+        guard index + 1 < characters.count else { return false }
+        let current = characters[index]
+        let next = characters[index + 1]
+        guard current == next else { return false }
+        guard !isVowel(current), current != "n" else { return false }
+        return true
+    }
+
+    private static func isVowel(_ character: Character) -> Bool {
+        ["a", "i", "u", "e", "o"].contains(character)
+    }
+
+    private static func hiraganaToKatakana(_ text: String) -> String {
+        String(text.unicodeScalars.map { scalar in
+            let value = scalar.value
+            if (0x3041...0x3096).contains(value), let shifted = UnicodeScalar(value + 0x60) {
+                return Character(shifted)
+            }
+            return Character(scalar)
+        })
+    }
+}

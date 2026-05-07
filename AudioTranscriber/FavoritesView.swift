@@ -1,19 +1,64 @@
 import SwiftUI
 
 struct FavoritesView: View {
-    @ObservedObject private var store = FavoritesStore.shared
+    @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedTab = 0
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("favoritesSelectedTab") private var selectedTab = 0
+    @State private var expandedSentenceId: UUID?
+    @State private var showWordDetail = false
+    @State private var selectedWord = ""
+    @State private var selectedReading = ""
+    @State private var selectedWordData: JishoWord?
+    @State private var wordDetailPresentationOffset: CGFloat = 0
+    @State private var isWordTapSuppressed = false
+    @State private var wordTapSuppressionResetTask: Task<Void, Never>?
+    @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
+    @State private var isFlashcardAnswerVisible = false
+
+    private var cardMaterial: AnyShapeStyle {
+        AppTheme.cardFill(for: colorScheme)
+    }
+
+    private var surfaceBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
+    }
+
+    private var tertiaryIconColor: Color {
+        AppTheme.tertiaryIconColor(for: colorScheme)
+    }
+
+    private var secondaryIconColor: Color {
+        AppTheme.secondaryIconColor(for: colorScheme)
+    }
+
+    private var primaryIconColor: Color {
+        AppTheme.primaryIconColor(for: colorScheme)
+    }
+
+    private var chromeStroke: Color {
+        AppTheme.chromeStroke(for: colorScheme)
+    }
+
+    private var surfaceShadow: Color {
+        AppTheme.surfaceShadow(for: colorScheme)
+    }
 
     var body: some View {
         NavigationView {
             ZStack {
-                backgroundGradient.ignoresSafeArea()
+                backgroundGradient
 
                 VStack(spacing: 0) {
+                    customHeader
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+
                     Picker("Tab", selection: $selectedTab) {
                         Text("Sentences").tag(0)
                         Text("Words").tag(1)
+                        Text("Flashcards").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 20)
@@ -21,34 +66,87 @@ struct FavoritesView: View {
 
                     if selectedTab == 0 {
                         sentencesTab
-                    } else {
+                    } else if selectedTab == 1 {
                         wordsTab
+                    } else {
+                        FlashcardsTab(
+                            words: store.words,
+                            currentIndex: $currentFlashcardIndex,
+                            isAnswerVisible: $isFlashcardAnswerVisible
+                        )
                     }
                 }
             }
-            .navigationTitle("Favorites")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .foregroundColor(.vermillion)
-                }
+            .navigationBarHidden(true)
+        }
+        .overlay {
+            if showWordDetail {
+                WordDetailView(
+                    initialWord: selectedWord,
+                    initialReading: selectedReading,
+                    initialWordData: selectedWordData,
+                    isPresented: $showWordDetail
+                )
+                .offset(x: wordDetailPresentationOffset)
+                .animation(.spring(response: 0.32, dampingFraction: 0.88), value: wordDetailPresentationOffset)
+                .zIndex(1)
             }
+        }
+        .onChange(of: showWordDetail) { isPresented in
+            if !isPresented {
+                wordDetailPresentationOffset = 0
+                selectedWordData = nil
+            }
+        }
+        .onDisappear {
+            wordTapSuppressionResetTask?.cancel()
+            isWordTapSuppressed = false
+        }
+        .onChange(of: selectedTab) { _ in
+            isFlashcardAnswerVisible = false
+        }
+        .onChange(of: store.words) { words in
+            clampFlashcardIndex(for: words)
         }
     }
 
     // MARK: - Background
 
     private var backgroundGradient: some View {
-        LinearGradient(
-            colors: [
-                Color(red: 0.09, green: 0.07, blue: 0.06),
-                Color(red: 0.06, green: 0.05, blue: 0.04),
-                Color(red: 0.04, green: 0.03, blue: 0.03)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        AppThemeBackground()
+    }
+
+    // MARK: - Header
+
+    private var customHeader: some View {
+        ZStack {
+            Text("Favorites")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(primaryIconColor)
+
+            HStack {
+                Spacer()
+                Button(action: { dismiss() }) {
+                    Text("Done")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(primaryIconColor)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .iconSurface(
+                            colorScheme: colorScheme,
+                            shape: Capsule(),
+                            tint: AppTheme.iconGlassTint(for: colorScheme),
+                            interactive: false
+                        )
+                        .overlay {
+                            Capsule().strokeBorder(chromeStroke, lineWidth: 0.75)
+                        }
+                        .shadow(color: surfaceShadow, radius: 8, y: 4)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(height: 44)
     }
 
     // MARK: - Sentences Tab
@@ -63,15 +161,17 @@ struct FavoritesView: View {
             } else {
                 List {
                     ForEach(store.translations) { translation in
-                        SentenceCardRow(translation: translation)
+                        SentenceCardRow(translation: translation, expandedId: $expandedSentenceId)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                    }
-                    .onDelete { indexSet in
-                        indexSet.forEach { i in
-                            store.removeTranslation(store.translations[i])
-                        }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    store.removeTranslation(translation)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                            }
                     }
                 }
                 .listStyle(.plain)
@@ -92,19 +192,29 @@ struct FavoritesView: View {
             } else {
                 List {
                     ForEach(store.words) { savedWord in
-                        wordRow(savedWord)
+                        Button {
+                            guard !isWordSelectionBlocked else { return }
+                            presentWordDetail(for: savedWord)
+                        } label: {
+                            wordRow(savedWord)
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                    }
-                    .onDelete { indexSet in
-                        indexSet.forEach { i in
-                            store.removeWord(store.words[i])
-                        }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    store.removeWord(savedWord)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                            }
                     }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .simultaneousGesture(wordTapSuppressionGesture)
             }
         }
     }
@@ -126,13 +236,80 @@ struct FavoritesView: View {
             if !savedWord.meaning.isEmpty {
                 Text(savedWord.meaning)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.vermillion.opacity(0.8))
+                    .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
                     .multilineTextAlignment(.trailing)
             }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.45))
+                .padding(.leading, 8)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func presentWordDetail(for savedWord: SavedWord) {
+        selectedWord = savedWord.word
+        selectedReading = savedWord.reading
+        selectedWordData = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
+        wordDetailPresentationOffset = UIScreen.main.bounds.width
+        showWordDetail = true
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            wordDetailPresentationOffset = 0
+        }
+    }
+
+    private var isWordSelectionBlocked: Bool {
+        showWordDetail || isWordTapSuppressed
+    }
+
+    private var wordTapSuppressionGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                updateWordTapSuppression(for: value.translation)
+            }
+            .onEnded { _ in
+                scheduleWordTapSuppressionReset()
+            }
+    }
+
+    private func updateWordTapSuppression(for translation: CGSize) {
+        let horizontalMovement = abs(translation.width)
+        let verticalMovement = abs(translation.height)
+        let totalMovement = hypot(horizontalMovement, verticalMovement)
+
+        guard horizontalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionHorizontalMovement ||
+            verticalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionVerticalMovement ||
+            totalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionTotalMovement
+        else {
+            return
+        }
+
+        wordTapSuppressionResetTask?.cancel()
+        isWordTapSuppressed = true
+    }
+
+    private func scheduleWordTapSuppressionReset() {
+        wordTapSuppressionResetTask?.cancel()
+        wordTapSuppressionResetTask = Task { @MainActor in
+            try? await Task.sleep(for: HorizontalNavigationGestureProfile.resultTapSuppressionResetDelay)
+            isWordTapSuppressed = false
+        }
+    }
+
+    private func clampFlashcardIndex(for words: [SavedWord]) {
+        guard !words.isEmpty else {
+            currentFlashcardIndex = 0
+            isFlashcardAnswerVisible = false
+            return
+        }
+
+        if currentFlashcardIndex >= words.count {
+            currentFlashcardIndex = max(words.count - 1, 0)
+            isFlashcardAnswerVisible = false
+        }
     }
 
     // MARK: - Empty State
@@ -142,13 +319,510 @@ struct FavoritesView: View {
             Spacer()
             Image(systemName: icon)
                 .font(.system(size: 44, weight: .light))
-                .foregroundColor(.secondary.opacity(0.3))
+                .foregroundStyle(tertiaryIconColor)
             Text(message)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundColor(.secondary.opacity(0.5))
+                .foregroundStyle(secondaryIconColor)
             Spacer()
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Flashcards
+
+private struct FlashcardsTab: View {
+    let words: [SavedWord]
+    @Binding var currentIndex: Int
+    @Binding var isAnswerVisible: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("favoritesFlashcardDeckOrderIDs") private var deckOrderStorage = ""
+    @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue
+    @AppStorage("flashcardShowPartOfSpeech") private var showPartOfSpeech = true
+    @AppStorage("flashcardShowExample") private var showExample = true
+    @AppStorage("flashcardShowExampleTranslation") private var showExampleTranslation = true
+    @State private var loadedDetailWordID: UUID?
+    @State private var resolvedWord: JishoWord?
+    @State private var exampleSentence: ExampleSentence?
+
+    private var cardMaterial: AnyShapeStyle {
+        AppTheme.cardFill(for: colorScheme)
+    }
+
+    private var surfaceBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
+    }
+
+    private var readingLocation: FlashcardReadingLocation {
+        FlashcardReadingLocation(rawValue: flashcardReadingLocationRaw) ?? .front
+    }
+
+    private var showReadingOnFront: Bool {
+        readingLocation == .front || readingLocation == .both
+    }
+
+    private var showReadingOnBack: Bool {
+        readingLocation == .back || readingLocation == .both
+    }
+
+    private var deckOrderIDs: [UUID] {
+        deckOrderStorage
+            .split(separator: ",")
+            .compactMap { UUID(uuidString: String($0)) }
+    }
+
+    private var orderedWords: [SavedWord] {
+        guard !deckOrderIDs.isEmpty else { return words }
+
+        let wordsByID = Dictionary(uniqueKeysWithValues: words.map { ($0.id, $0) })
+        let ordered = deckOrderIDs.compactMap { wordsByID[$0] }
+        let orderedIDs = Set(deckOrderIDs)
+        let newWords = words.filter { !orderedIDs.contains($0.id) }
+        return ordered + newWords
+    }
+
+    private var currentPosition: Int {
+        guard !orderedWords.isEmpty else { return 0 }
+        return min(max(currentIndex, 0), orderedWords.count - 1)
+    }
+
+    private var currentWord: SavedWord? {
+        let deckWords = orderedWords
+        guard deckWords.indices.contains(currentPosition) else { return nil }
+        return deckWords[currentPosition]
+    }
+
+    private var progressDotRange: Range<Int> {
+        let totalCount = orderedWords.count
+        let visibleCount = min(totalCount, 8)
+        guard visibleCount > 0 else { return 0..<0 }
+
+        let centeredStart = currentPosition - (visibleCount / 2)
+        let maxStart = max(totalCount - visibleCount, 0)
+        let start = min(max(centeredStart, 0), maxStart)
+        return start..<(start + visibleCount)
+    }
+
+    var body: some View {
+        Group {
+            if words.isEmpty {
+                emptyState
+            } else if let word = currentWord {
+                VStack(spacing: 18) {
+                    progressRow
+
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                            isAnswerVisible.toggle()
+                        }
+                    } label: {
+                        flashcard(for: word)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isAnswerVisible ? "Hide flashcard answer" : "Show flashcard answer")
+
+                    actionRow
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .onAppear {
+                    syncDeckOrder()
+                    isAnswerVisible = false
+                    loadDetails(for: word)
+                }
+                .onChange(of: words) { _ in
+                    syncDeckOrder()
+                    loadDetailsForCurrentWord()
+                }
+                .task(id: word.id) {
+                    loadDetails(for: word)
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "rectangle.on.rectangle.angled")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
+            Text("Save words to make flashcards")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var progressRow: some View {
+        HStack(spacing: 10) {
+            Label("\(currentPosition + 1) of \(orderedWords.count)", systemImage: "rectangle.stack.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+
+            Spacer()
+
+            HStack(spacing: 4) {
+                ForEach(progressDotRange, id: \.self) { index in
+                    Capsule()
+                        .fill(index == currentPosition ? AppTheme.secondary : AppTheme.secondary.opacity(0.22))
+                        .frame(width: index == currentPosition ? 18 : 6, height: 6)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: currentPosition)
+            .animation(.easeInOut(duration: 0.2), value: deckOrderIDs)
+
+            Button {
+                shuffleCard()
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(FlashcardIconButtonStyle(colorScheme: colorScheme))
+            .disabled(words.count < 2)
+            .accessibilityLabel("Shuffle flashcards")
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func flashcard(for savedWord: SavedWord) -> some View {
+        ZStack {
+            flashcardFace(title: "WORD", instruction: "Tap to reveal") {
+                promptContent(for: savedWord)
+            }
+            .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 180 : 0, side: .front))
+
+            flashcardFace(title: "ANSWER", instruction: "Tap to hide") {
+                answerContent(for: savedWord)
+            }
+            .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 0 : -180, side: .back))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 340)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func flashcardFace<Content: View>(
+        title: String,
+        instruction: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(spacing: 18) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(1.3)
+                .foregroundStyle(.secondary)
+
+            content()
+
+            Text(instruction)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 340)
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(surfaceBorder, lineWidth: 1)
+        }
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 18, y: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func promptContent(for savedWord: SavedWord) -> some View {
+        VStack(spacing: 10) {
+            Text(savedWord.word)
+                .font(.custom("FiraCode-Bold", size: 38))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.55)
+                .lineLimit(3)
+
+            if !savedWord.reading.isEmpty {
+                if showReadingOnFront {
+                    readingText(savedWord.reading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 190)
+    }
+
+    private func answerContent(for savedWord: SavedWord) -> some View {
+        VStack(spacing: 16) {
+            Text(primaryMeaning(for: savedWord))
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !savedWord.reading.isEmpty, showReadingOnBack {
+                readingText(savedWord.reading)
+            }
+
+            if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: savedWord) {
+                Text(partOfSpeech)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+                    .multilineTextAlignment(.center)
+            }
+
+            if showExample, let exampleSentence = exampleSentence(for: savedWord) {
+                VStack(spacing: 8) {
+                    FuriganaSentenceText(
+                        text: exampleSentence.japanese,
+                        tokens: exampleSentence.furiganaTokens,
+                        baseFont: .system(size: 16, weight: .semibold),
+                        readingFont: .system(size: 9, weight: .semibold),
+                        readingColor: colorScheme == .dark
+                            ? Color.brandHighlight.opacity(0.90)
+                            : Color.brandPrimary.opacity(0.68),
+                        alignment: .center
+                    )
+
+                    if showExampleTranslation {
+                        Text(exampleSentence.english)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 190)
+    }
+
+    private func readingText(_ reading: String) -> some View {
+        Text(reading)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
+            .multilineTextAlignment(.center)
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                moveBackward()
+            } label: {
+                Label("Back", systemImage: "chevron.left")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: false))
+            .accessibilityLabel("Backward")
+
+            Button {
+                moveForward()
+            } label: {
+                Label("Forward", systemImage: "chevron.right")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: true))
+            .accessibilityLabel("Forward")
+        }
+    }
+
+    private func resolvedWord(for savedWord: SavedWord) -> JishoWord? {
+        loadedDetailWordID == savedWord.id ? resolvedWord : nil
+    }
+
+    private func exampleSentence(for savedWord: SavedWord) -> ExampleSentence? {
+        loadedDetailWordID == savedWord.id ? exampleSentence : nil
+    }
+
+    private func primaryPartOfSpeech(for savedWord: SavedWord) -> String? {
+        resolvedWord(for: savedWord)?.senses.first?.partsOfSpeech.first
+    }
+
+    private func primaryMeaning(for savedWord: SavedWord) -> String {
+        if let definition = resolvedWord(for: savedWord)?.senses.first?.definitions.first, !definition.isEmpty {
+            return definition
+        }
+        return savedWord.meaning.isEmpty ? "No meaning saved" : savedWord.meaning
+    }
+
+    private func moveBackward() {
+        let deckWords = orderedWords
+        guard !deckWords.isEmpty else { return }
+        let nextIndex = (currentPosition - 1 + deckWords.count) % deckWords.count
+
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            isAnswerVisible = false
+            currentIndex = nextIndex
+        }
+        loadDetails(for: deckWords[nextIndex])
+    }
+
+    private func moveForward() {
+        let deckWords = orderedWords
+        guard !deckWords.isEmpty else { return }
+        let nextIndex = (currentPosition + 1) % deckWords.count
+
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            isAnswerVisible = false
+            currentIndex = nextIndex
+        }
+        loadDetails(for: deckWords[nextIndex])
+    }
+
+    private func shuffleCard() {
+        guard words.count > 1 else { return }
+
+        let currentID = currentWord?.id
+        var shuffledIDs = words.map(\.id).shuffled()
+        if shuffledIDs.first == currentID, let first = shuffledIDs.first {
+            shuffledIDs.removeFirst()
+            shuffledIDs.append(first)
+        }
+        let shuffledWord = shuffledIDs.first.flatMap { id in
+            words.first { $0.id == id }
+        }
+
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            saveDeckOrderIDs(shuffledIDs)
+            isAnswerVisible = false
+            currentIndex = 0
+        }
+        if let shuffledWord {
+            loadDetails(for: shuffledWord)
+        }
+    }
+
+    private func syncDeckOrder() {
+        let validIDs = Set(words.map(\.id))
+        let preservedIDs = deckOrderIDs.filter { validIDs.contains($0) }
+        let preservedIDSet = Set(preservedIDs)
+        let addedIDs = words.map(\.id).filter { !preservedIDSet.contains($0) }
+
+        saveDeckOrderIDs(preservedIDs + addedIDs)
+
+        guard !deckOrderIDs.isEmpty else {
+            currentIndex = 0
+            isAnswerVisible = false
+            return
+        }
+
+        if currentIndex >= deckOrderIDs.count {
+            currentIndex = deckOrderIDs.count - 1
+            isAnswerVisible = false
+        }
+    }
+
+    private func saveDeckOrderIDs(_ ids: [UUID]) {
+        let newValue = ids.map(\.uuidString).joined(separator: ",")
+        if deckOrderStorage != newValue {
+            deckOrderStorage = newValue
+        }
+    }
+
+    private func loadDetailsForCurrentWord() {
+        guard let currentWord else { return }
+        loadDetails(for: currentWord)
+    }
+
+    private func loadDetails(for savedWord: SavedWord) {
+        loadedDetailWordID = nil
+        resolvedWord = nil
+        exampleSentence = nil
+
+        let resolved = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
+        loadedDetailWordID = savedWord.id
+        resolvedWord = resolved
+
+        if let resolved {
+            exampleSentence = DictionaryDatabase.shared.exampleSentences(for: resolved, limit: 1).first
+        } else {
+            exampleSentence = DictionaryDatabase.shared.exampleSentences(for: savedWord.word, limit: 1).first
+        }
+    }
+}
+
+private enum FlashcardFlipSide {
+    case front
+    case back
+}
+
+private struct FlashcardFlipFaceModifier: AnimatableModifier {
+    var rotation: Double
+    let side: FlashcardFlipSide
+
+    var animatableData: Double {
+        get { rotation }
+        set { rotation = newValue }
+    }
+
+    private var isVisible: Bool {
+        switch side {
+        case .front:
+            return abs(rotation) <= 90
+        case .back:
+            return abs(rotation) < 90
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isVisible ? 1 : 0)
+            .rotation3DEffect(
+                .degrees(rotation),
+                axis: (x: 1, y: 0, z: 0),
+                perspective: 0.65
+            )
+    }
+}
+
+private struct FlashcardIconButtonStyle: ButtonStyle {
+    let colorScheme: ColorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+            .background(AppTheme.cardFill(for: colorScheme), in: Circle())
+            .overlay {
+                Circle().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+            }
+            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct FlashcardActionButtonStyle: ButtonStyle {
+    let colorScheme: ColorScheme
+    let isPrimary: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
+            .padding(.vertical, 14)
+            .background(background, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+            }
+            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
+    }
+
+    private var background: AnyShapeStyle {
+        if isPrimary {
+            return AppTheme.selectedFill(for: colorScheme)
+        }
+        return AppTheme.cardFill(for: colorScheme)
     }
 }
 
@@ -156,72 +830,178 @@ struct FavoritesView: View {
 
 private struct SentenceCardRow: View {
     let translation: SavedTranslation
-    @State private var isExpanded = false
+    @Binding var expandedId: UUID?
+
+    private var isExpanded: Bool { expandedId == translation.id }
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
+    @AppStorage("isSubscribed") private var isSubscribed = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var cardMaterial: AnyShapeStyle {
+        AppTheme.cardFill(for: colorScheme)
+    }
+
+    private var surfaceBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header — always visible
-            Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top) {
-                        Text(translation.sourceText)
-                            .font(.custom("FiraCode-Regular", size: 14))
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(translation.sourceText)
+                    .font(.custom("FiraCode-Regular", size: 14))
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .padding(.leading, 8)
-                    }
-
-                    if !isExpanded {
-                        Text(japanesePreview)
-                            .font(.custom("FiraCode-Regular", size: 13))
-                            .foregroundColor(.sakura)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
+                if !isExpanded {
+                    Text(japanesePreview)
+                        .font(.custom("FiraCode-Regular", size: 13))
+                        .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .transition(.opacity)
                 }
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 18)
 
             // Expanded content
             if isExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    Divider()
-                        .opacity(0.15)
-                        .padding(.top, 8)
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { index, section in
+                        Divider()
+                            .padding(.horizontal, 18)
+                            .opacity(0.18)
 
-                    ForEach(parsedSections, id: \.title) { section in
-                        expandedSection(section)
+                        sectionCard(for: section)
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .clipped()
+                .transition(expandedContentTransition)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(expandAnimation) {
+                expandedId = isExpanded ? nil : translation.id
+            }
+        }
+        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(surfaceBorder, lineWidth: 1)
+        )
     }
 
-    private func expandedSection(_ section: (title: String, content: String)) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(section.title)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(accentColor(for: section.title))
+    private var expandAnimation: Animation {
+        .spring(response: 0.32, dampingFraction: 0.88)
+    }
 
-            Text(section.content)
-                .font(.custom("FiraCode-Regular", size: 14))
-                .foregroundColor(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+    private var expandedContentTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: -6)),
+            removal: .opacity.combined(with: .offset(y: -3))
+        )
+    }
+
+    private func sectionCard(for section: TranslationSection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(section.kind.eyebrow)
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(1.3)
+                    .foregroundColor(.secondary)
+
+                Text(section.kind.displayTitle)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
+            }
+
+            if section.kind == .vocabulary {
+                vocabularyList(from: section.content)
+            } else if section.kind == .japanese {
+                FuriganaSentenceText(
+                    text: section.content,
+                    baseFont: section.kind.bodyFont,
+                    readingFont: .system(size: 10, weight: .semibold),
+                    readingColor: colorScheme == .dark
+                        ? Color.brandHighlight.opacity(0.90)
+                        : Color.brandPrimary.opacity(0.68)
+                )
+            } else {
+                Text(section.content)
+                    .font(section.kind.bodyFont)
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(section.kind.lineSpacing)
+            }
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
+    }
+
+    private func vocabularyList(from content: String) -> some View {
+        let entries = content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        return VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                if index > 0 {
+                    Divider().opacity(0.15).padding(.vertical, 6)
+                }
+                vocabularyRow(entry)
+            }
+        }
+    }
+
+    private func vocabularyRow(_ entry: String) -> some View {
+        let parsed = parseVocabEntry(entry)
+
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parsed.word)
+                    .font(.custom("FiraCode-Bold", size: 16))
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !parsed.reading.isEmpty {
+                    Text(parsed.reading)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            if !parsed.meaning.isEmpty {
+                Text(parsed.meaning)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
+        let dashParts = entry.components(separatedBy: " — ")
+        let wordPart = dashParts[0].trimmingCharacters(in: .whitespaces)
+        let meaning = dashParts.count > 1 ? dashParts.dropFirst().joined(separator: " — ").trimmingCharacters(in: .whitespaces) : ""
+
+        let readingPattern = /^(.+?)\s*[\(（](.+?)[\)）]$/
+        if let match = try? readingPattern.wholeMatch(in: wordPart) {
+            return (String(match.1), String(match.2), meaning)
+        }
+        return (wordPart, "", meaning)
     }
 
     // MARK: - Helpers
@@ -229,7 +1009,7 @@ private struct SentenceCardRow: View {
     private var japanesePreview: String {
         let text = translation.translatedText
         let japaneseMarker = "🇯🇵 Japanese:"
-        let nextMarkers = ["📖 How to Read:", "📝 Vocabulary:"]
+        let nextMarkers = ["🔤 Furigana:", "📖 How to Read:", "📝 Vocabulary:"]
 
         guard let startRange = text.range(of: japaneseMarker) else { return "" }
         let contentStart = startRange.upperBound
@@ -246,30 +1026,29 @@ private struct SentenceCardRow: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var parsedSections: [(title: String, content: String)] {
+    private var parsedSections: [TranslationSection] {
         let text = translation.translatedText
-        let markers = ["✓ Corrected English:", "🇯🇵 Japanese:", "📖 How to Read:", "📝 Vocabulary:"]
-        var sections: [(title: String, content: String)] = []
+        let kinds = TranslationSectionKind.ordered
+        var sections: [TranslationSection] = []
 
-        for (i, marker) in markers.enumerated() {
-            guard let startRange = text.range(of: marker) else { continue }
+        for (index, kind) in kinds.enumerated() {
+            guard let startRange = text.range(of: kind.marker) else { continue }
             let contentStart = startRange.upperBound
-            let contentEnd: String.Index
-            if i + 1 < markers.count, let nextRange = text.range(of: markers[i + 1]) {
-                contentEnd = nextRange.lowerBound
-            } else {
-                contentEnd = text.endIndex
-            }
+            let laterMarkers = kinds.dropFirst(index + 1)
+                .compactMap { nextKind in
+                    text.range(of: nextKind.marker, range: contentStart..<text.endIndex)?.lowerBound
+                }
+            let contentEnd = laterMarkers.min() ?? text.endIndex
             let content = text[contentStart..<contentEnd]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !content.isEmpty {
-                sections.append((title: marker, content: content))
+                sections.append(TranslationSection(kind: kind, content: content))
             }
         }
 
         if sections.isEmpty && !text.isEmpty {
-            sections.append((
-                title: "Translation",
+            sections.append(TranslationSection(
+                kind: .plain,
                 content: text.trimmingCharacters(in: .whitespacesAndNewlines)
             ))
         }
@@ -277,12 +1056,19 @@ private struct SentenceCardRow: View {
         return sections
     }
 
-    private func accentColor(for title: String) -> Color {
-        if title.contains("English") { return .jade }
-        if title.contains("Japanese") || title.contains("🇯🇵") { return .sakura }
-        if title.contains("Read") || title.contains("📖") { return .amber }
-        if title.contains("Vocabulary") || title.contains("📝") { return .vermillion }
-        return .vermillion
+    private var filteredSections: [TranslationSection] {
+        parsedSections.filter { section in
+            switch section.kind {
+            case .correctedEnglish:
+                return isSubscribed && showCorrectedEnglish
+            case .furigana, .reading:
+                return false
+            case .vocabulary:
+                return isSubscribed
+            default:
+                return true
+            }
+        }
     }
 }
 

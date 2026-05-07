@@ -1,0 +1,292 @@
+import Foundation
+
+enum ReplyCoachSpeaker: String {
+    case them
+    case me
+}
+
+struct ReplyCoachMessage: Identifiable, Hashable {
+    let id: UUID
+    let speaker: ReplyCoachSpeaker
+    let japanese: String
+    let translation: String?
+    let createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        speaker: ReplyCoachSpeaker,
+        japanese: String,
+        translation: String? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.speaker = speaker
+        self.japanese = japanese
+        self.translation = translation
+        self.createdAt = createdAt
+    }
+}
+
+struct ReplyCoachSuggestion {
+    let reply: String
+    let translation: String
+}
+
+@MainActor
+class SuggestReplyService: ObservableObject {
+    @Published var suggestedReply = ""
+    @Published var suggestedTranslation = ""
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+
+    private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
+    private let appSecret = "transcriber-app-2026"
+    private var activeRequestID = UUID()
+    private var currentTask: Task<Void, Never>?
+
+    func cancel(clearOutput: Bool = true) {
+        activeRequestID = UUID()
+        currentTask?.cancel()
+        currentTask = nil
+        isLoading = false
+        errorMessage = nil
+        if clearOutput {
+            suggestedReply = ""
+            suggestedTranslation = ""
+        }
+    }
+
+    func suggest(
+        japanese: String,
+        context: String = "",
+        previousReplies: [String] = []
+    ) async -> String? {
+        guard !japanese.isEmpty else { return nil }
+        let requestID = UUID()
+        activeRequestID = requestID
+
+        isLoading = true
+        errorMessage = nil
+        suggestedReply = ""
+        suggestedTranslation = ""
+        defer {
+            if activeRequestID == requestID {
+                isLoading = false
+            }
+        }
+
+        guard let url = URL(string: serverURL) else {
+            if activeRequestID == requestID {
+                errorMessage = "Invalid server URL."
+            }
+            return nil
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(appSecret)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 15
+
+        var body: [String: Any] = ["japanese": japanese]
+        let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedContext.isEmpty {
+            body["context"] = trimmedContext
+        }
+        let trimmedPreviousReplies = previousReplies
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .suffix(3)
+        if !trimmedPreviousReplies.isEmpty {
+            body["previousReplies"] = Array(trimmedPreviousReplies)
+        }
+
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } catch {
+            if activeRequestID == requestID {
+                errorMessage = "Failed to encode request."
+            }
+            return nil
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+
+            guard !Task.isCancelled, activeRequestID == requestID else { return nil }
+
+            guard let httpResponse = response as? HTTPURLResponse else {
+                if activeRequestID == requestID {
+                    errorMessage = "Invalid response."
+                }
+                return nil
+            }
+
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+
+            if httpResponse.statusCode == 200, let reply = json?["reply"] as? String {
+                if activeRequestID == requestID {
+                    suggestedReply = reply
+                    suggestedTranslation = (json?["translation"] as? String)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                }
+                return reply
+            } else if let errorMsg = json?["error"] as? String {
+                if activeRequestID == requestID {
+                    errorMessage = errorMsg
+                    suggestedTranslation = ""
+                }
+            } else {
+                if activeRequestID == requestID {
+                    errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                    suggestedTranslation = ""
+                }
+            }
+        } catch is CancellationError {
+            return nil
+        } catch {
+            if activeRequestID == requestID {
+                errorMessage = "Connection failed. Check your internet and try again."
+                suggestedTranslation = ""
+            }
+        }
+        return nil
+    }
+}
+
+@MainActor
+class ReplyCoachService: ObservableObject {
+    @Published var pendingReply = ""
+    @Published var pendingTranslation = ""
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+
+    private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
+    private let appSecret = "transcriber-app-2026"
+    private var activeRequestID = UUID()
+    private var currentTask: Task<Void, Never>?
+
+    func cancel(clearOutput: Bool = true) {
+        activeRequestID = UUID()
+        currentTask?.cancel()
+        currentTask = nil
+        isLoading = false
+        errorMessage = nil
+        if clearOutput {
+            clearSuggestion()
+        }
+    }
+
+    func clearSuggestion() {
+        pendingReply = ""
+        pendingTranslation = ""
+    }
+
+    func suggest(thread: [ReplyCoachMessage], context: String = "") async -> ReplyCoachSuggestion? {
+        let normalizedThread = thread
+            .map { message in
+                ReplyCoachMessage(
+                    id: message.id,
+                    speaker: message.speaker,
+                    japanese: message.japanese.trimmingCharacters(in: .whitespacesAndNewlines),
+                    translation: message.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    createdAt: message.createdAt
+                )
+            }
+            .filter { !$0.japanese.isEmpty }
+            .suffix(12)
+
+        guard !normalizedThread.isEmpty else { return nil }
+
+        let requestID = UUID()
+        activeRequestID = requestID
+
+        isLoading = true
+        errorMessage = nil
+        clearSuggestion()
+        defer {
+            if activeRequestID == requestID {
+                isLoading = false
+            }
+        }
+
+        guard let url = URL(string: serverURL) else {
+            if activeRequestID == requestID {
+                errorMessage = "Invalid server URL."
+            }
+            return nil
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(appSecret)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 15
+
+        var body: [String: Any] = [
+            "thread": normalizedThread.map { message in
+                [
+                    "speaker": message.speaker.rawValue,
+                    "text": String(message.japanese.prefix(500))
+                ]
+            }
+        ]
+        let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedContext.isEmpty {
+            body["context"] = trimmedContext
+        }
+
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } catch {
+            if activeRequestID == requestID {
+                errorMessage = "Failed to encode request."
+            }
+            return nil
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+
+            guard !Task.isCancelled, activeRequestID == requestID else { return nil }
+
+            guard let httpResponse = response as? HTTPURLResponse else {
+                if activeRequestID == requestID {
+                    errorMessage = "Invalid response."
+                }
+                return nil
+            }
+
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+
+            if httpResponse.statusCode == 200, let reply = json?["reply"] as? String {
+                let translation = (json?["translation"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let suggestion = ReplyCoachSuggestion(
+                    reply: reply.trimmingCharacters(in: .whitespacesAndNewlines),
+                    translation: translation
+                )
+                if activeRequestID == requestID {
+                    pendingReply = suggestion.reply
+                    pendingTranslation = suggestion.translation
+                }
+                return suggestion
+            } else if let errorMsg = json?["error"] as? String {
+                if activeRequestID == requestID {
+                    errorMessage = errorMsg
+                }
+            } else {
+                if activeRequestID == requestID {
+                    errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                }
+            }
+        } catch is CancellationError {
+            return nil
+        } catch {
+            if activeRequestID == requestID {
+                errorMessage = "Connection failed. Check your internet and try again."
+            }
+        }
+        return nil
+    }
+}

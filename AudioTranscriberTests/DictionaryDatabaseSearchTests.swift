@@ -1,0 +1,366 @@
+import XCTest
+@testable import AudioTranscriber
+
+final class DictionaryDatabaseSearchTests: XCTestCase {
+    private func makeDatabase() throws -> DictionaryDatabase {
+        let bundle = Bundle(for: Self.self)
+        guard let databaseURL = bundle.url(forResource: "dictionary", withExtension: "db") else {
+            XCTFail("dictionary.db missing from test bundle")
+            throw NSError(domain: "DictionaryDatabaseSearchTests", code: 1)
+        }
+        return try DictionaryDatabase(databaseURL: databaseURL)
+    }
+
+    private func firstIndices(in results: [JishoWord]) -> [String: Int] {
+        var indices: [String: Int] = [:]
+        for (index, word) in results.enumerated() where indices[word.word] == nil {
+            indices[word.word] = index
+        }
+        return indices
+    }
+
+    private func topWordSummary(_ results: [JishoWord], limit: Int = 8) -> String {
+        results.prefix(limit).map { "\($0.word)【\($0.reading)】(\($0.senses.first?.definitions.first ?? "-"))" }.joined(separator: ", ")
+    }
+
+    func testApplePrefersCommonFruitEntryAheadOfRareReading() throws {
+        let database = try makeDatabase()
+        let results = database.search("apple")
+        let normalAppleIndex = results.firstIndex { $0.word == "林檎" && $0.reading == "りんご" }
+        let rareAppleIndex = results.firstIndex { $0.word == "林檎" && $0.reading == "りゅうごう" }
+
+        XCTAssertEqual(results.first?.word, "林檎", "Top results: \(topWordSummary(results))")
+        XCTAssertEqual(results.first?.reading, "りんご", "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(
+            try XCTUnwrap(normalAppleIndex, "Top results: \(topWordSummary(results))"),
+            try XCTUnwrap(rareAppleIndex, "Top results: \(topWordSummary(results))"),
+            "Expected common 林檎【りんご】 ahead of rare 林檎【りゅうごう】. Top results: \(topWordSummary(results))"
+        )
+    }
+
+    func testRunPrioritizesCanonicalVerbNearTop() throws {
+        let database = try makeDatabase()
+        let results = database.search("run")
+        let indexByWord = firstIndices(in: results)
+        let hashiruIndex = try XCTUnwrap(indexByWord["走る"], "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(hashiruIndex, 3, "Top results: \(topWordSummary(results))")
+
+        for secondaryWord in ["流す", "営む", "構える", "試運転", "助走"] {
+            if let secondaryIndex = indexByWord[secondaryWord] {
+                XCTAssertGreaterThan(secondaryIndex, hashiruIndex, "Expected 走る ahead of \(secondaryWord). Top results: \(topWordSummary(results))")
+            }
+        }
+    }
+
+    func testHelloPrefersGreetingEntriesAheadOfSecondaryMeanings() throws {
+        let database = try makeDatabase()
+        let results = database.search("hello")
+        let indexByWord = firstIndices(in: results)
+        let greetingWords = ["こんにちは", "もしもし", "どうも", "ハロー", "今日は"]
+        let greetingIndices = greetingWords.compactMap { indexByWord[$0] }
+
+        let bestGreetingIndex = try XCTUnwrap(greetingIndices.min(), "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(bestGreetingIndex, 3, "Top results: \(topWordSummary(results))")
+
+        if let maidoIndex = indexByWord["毎度"] {
+            XCTAssertLessThan(bestGreetingIndex, maidoIndex, "Expected greeting-first entries to rank above 毎度. Top results: \(topWordSummary(results))")
+        }
+    }
+
+    func testHashiruReturnsHashiruNearTop() throws {
+        let database = try makeDatabase()
+        let results = database.search("hashiru")
+        let indexByWord = firstIndices(in: results)
+
+        XCTAssertLessThan(try XCTUnwrap(indexByWord["走る"]), 3)
+    }
+
+    func testHonPrefersKanjiEntryForRomajiReading() throws {
+        let database = try makeDatabase()
+        let results = database.search("hon")
+        let indexByWord = firstIndices(in: results)
+
+        XCTAssertEqual(results.first?.word, "本", "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(try XCTUnwrap(indexByWord["本"], "Top results: \(topWordSummary(results))"), 2)
+    }
+
+    func testJapaneseExactMatchStaysFirst() throws {
+        let database = try makeDatabase()
+        let results = database.search("走る")
+
+        XCTAssertEqual(results.first?.word, "走る")
+        XCTAssertEqual(database.search("旦那さん").first?.word, "旦那")
+        XCTAssertEqual(database.search(" 旦那 さん ").first?.word, "旦那")
+        XCTAssertEqual(database.search("旦那さん、").first?.word, "旦那")
+        XCTAssertEqual(database.search("パチモン").first?.word, "パチ物")
+        XCTAssertEqual(database.search("パチもん").first?.word, "パチ物")
+
+        let katakanaDameResults = database.searchResults("ダメ")
+        let katakanaDameMatch = try XCTUnwrap(katakanaDameResults.primaryMatches.first)
+        XCTAssertEqual(katakanaDameMatch.word.word, "駄目")
+        XCTAssertEqual(katakanaDameMatch.displayWord, "ダメ")
+        XCTAssertEqual(katakanaDameMatch.displayReading, "駄目")
+
+        let hiraganaDameMatch = try XCTUnwrap(database.searchResults("だめ").primaryMatches.first)
+        XCTAssertEqual(hiraganaDameMatch.word.word, "駄目")
+        XCTAssertEqual(hiraganaDameMatch.displayWord, "だめ")
+        XCTAssertEqual(hiraganaDameMatch.displayReading, "駄目")
+
+        let hiraganaTVMatch = try XCTUnwrap(database.searchResults("てれび").primaryMatches.first)
+        XCTAssertEqual(hiraganaTVMatch.word.word, "テレビ")
+        XCTAssertEqual(hiraganaTVMatch.displayWord, "てれび")
+        XCTAssertEqual(hiraganaTVMatch.displayReading, "テレビ")
+
+        XCTAssertEqual(try XCTUnwrap(database.resolve("旦那さん")).word, "旦那")
+        XCTAssertEqual(try XCTUnwrap(database.resolve("旦那さん\u{200B}")).word, "旦那")
+        XCTAssertEqual(try XCTUnwrap(database.resolve("御父さん")).word, "お父さん")
+        XCTAssertEqual(try XCTUnwrap(database.resolve("パチモン")).word, "パチ物")
+        XCTAssertEqual(try XCTUnwrap(database.resolve("パチもん")).word, "パチ物")
+        XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "もの", reading: "もの", meaning: "thing; stuff")).word, "物")
+        XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "もの", reading: "もの", meaning: "person")).word, "者")
+        XCTAssertNotNil(database.resolve("食べました"))
+        XCTAssertNotNil(database.resolve("高かった"))
+        XCTAssertNotNil(database.resolve("行った"))
+    }
+
+    func testJapaneseSearchSeparatesPartialMatchesIntoDedicatedSection() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("辞書")
+
+        XCTAssertEqual(results.primaryMatches.first?.word.word, "辞書")
+        XCTAssertTrue(results.primaryMatches.contains { $0.word.word == "辞書アプリ" })
+        XCTAssertTrue(results.primaryMatches.contains { $0.word.word == "辞書を引く" })
+        XCTAssertFalse(results.primaryMatches.contains { $0.displayWord == "辞" || $0.displayWord == "書" })
+
+        let partialWords = Set(results.partialMatches.map(\.displayWord))
+        XCTAssertEqual(partialWords, Set(["辞", "書"]), "Partial matches: \(results.partialMatches.map(\.displayWord))")
+        XCTAssertTrue(results.partialMatches.contains { $0.displayWord == "辞" && $0.displayReading == "ことば" })
+        XCTAssertTrue(results.partialMatches.contains { $0.displayWord == "書" && $0.displayReading == "ふみ" })
+    }
+
+    func testHonorificQueryUsesPartialMatchesInsteadOfDerivedPrimaryMatches() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("旦那さん")
+
+        XCTAssertTrue(results.primaryMatches.isEmpty, "Primary matches: \(results.primaryMatches.map(\.displayWord))")
+
+        let partialDisplayWords = results.partialMatches.map(\.displayWord)
+        XCTAssertTrue(partialDisplayWords.contains("旦那"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertTrue(partialDisplayWords.contains("さん"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("旦那芸"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("旦那衆"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("3"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("三"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("讃"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("賛"), "Partial matches: \(partialDisplayWords)")
+        XCTAssertFalse(partialDisplayWords.contains("酸"), "Partial matches: \(partialDisplayWords)")
+    }
+
+    func testSuruCompoundPrefersStemEntryOverGenericSuru() throws {
+        let database = try makeDatabase()
+        let results = database.search("夜勤する")
+        let indexByWord = firstIndices(in: results)
+
+        let nightShiftIndex = try XCTUnwrap(indexByWord["夜勤"], "Top results: \(topWordSummary(results))")
+        XCTAssertLessThan(nightShiftIndex, 2, "Top results: \(topWordSummary(results))")
+
+        if let suruIndex = indexByWord["為る"] {
+            XCTAssertLessThan(nightShiftIndex, suruIndex, "Expected 夜勤 before 為る. Top results: \(topWordSummary(results))")
+        }
+    }
+
+    func testSuruVerbalNounConjugationUsesStem() throws {
+        let table = try XCTUnwrap(
+            ConjugationEngine.conjugate(
+                word: "了解",
+                reading: "りょうかい",
+                partsOfSpeech: ["suru verb"]
+            )
+        )
+
+        let positive = try XCTUnwrap(table.sections.first { $0.title == "Positive" })
+        let negative = try XCTUnwrap(table.sections.first { $0.title == "Negative" })
+        let masu = try XCTUnwrap(table.sections.first { $0.title == "Masu" })
+
+        XCTAssertEqual(positive.forms.first { $0.label == "Present:" }?.value, "了解する")
+        XCTAssertEqual(positive.forms.first { $0.label == "Past:" }?.value, "了解した")
+        XCTAssertEqual(negative.forms.first { $0.label == "Present:" }?.value, "了解しない")
+        XCTAssertEqual(masu.forms.first { $0.label == "Present:" }?.value, "了解します")
+    }
+
+    func testKeiyodoshiConjugatesAsNaAdjective() throws {
+        let table = try XCTUnwrap(
+            ConjugationEngine.conjugate(
+                word: "変",
+                reading: "へん",
+                partsOfSpeech: ["adjectival nouns or quasi-adjectives (keiyodoshi)"]
+            )
+        )
+
+        let positive = try XCTUnwrap(table.sections.first { $0.title == "Positive" })
+        let negative = try XCTUnwrap(table.sections.first { $0.title == "Negative" })
+
+        XCTAssertEqual(positive.forms.first { $0.label == "Present:" }?.value, "変な")
+        XCTAssertEqual(positive.forms.first { $0.label == "Present:" }?.alternateValue, "変だ")
+        XCTAssertEqual(positive.forms.first { $0.label == "-eba conditional:" }?.value, "変であれば")
+        XCTAssertEqual(positive.forms.first { $0.label == "Presumptive:" }?.value, "変だろう")
+
+        XCTAssertEqual(negative.forms.first { $0.label == "Present:" }?.value, "変ではない")
+        XCTAssertEqual(negative.forms.first { $0.label == "Present:" }?.alternateValue, "変じゃない")
+        XCTAssertEqual(negative.forms.first { $0.label == "-te:" }?.value, "変ではなくて")
+        XCTAssertEqual(negative.forms.first { $0.label == "-tara conditional:" }?.value, "変ではなかったら")
+    }
+
+    func testHomeRunStillFindsBaseballEntries() throws {
+        let database = try makeDatabase()
+        let results = database.search("home run")
+        let topWords = Set(results.prefix(10).map(\.word))
+
+        XCTAssertFalse(topWords.isDisjoint(with: ["ホームラン", "サヨナラホームラン", "本塁打王"]))
+    }
+
+    func testShortNaAdjectiveFallsBackToSentenceTextExamples() throws {
+        let database = try makeDatabase()
+        let word = try XCTUnwrap(database.resolve("変"))
+        let sentences = database.exampleSentences(for: word)
+
+        XCTAssertFalse(sentences.isEmpty)
+        XCTAssertTrue(sentences.contains { $0.japanese.contains("変") })
+    }
+
+    func testSentenceFuriganaKeepsIchidoAsSingleReading() throws {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "一度手を止めて")
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "一度" && $0.reading == "いちど" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "手" && $0.reading == "て" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "一" && $0.reading == "ひと" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaSplitsVisibleOkuriganaFromReading() {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "どこまで話したっけ？")
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "話" && $0.reading == "はな" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "し" && $0.reading == nil },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "話し" && $0.reading == "はなし" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSearchHistoryReaddingQueryMovesItToTopCaseInsensitive() {
+        let store = SearchHistoryStore.shared
+        store.clear()
+        defer { store.clear() }
+
+        store.add("apple")
+        store.add("banana")
+        store.add("APPLE")
+
+        XCTAssertEqual(store.entries.map(\.query), ["APPLE", "banana"])
+    }
+
+    func testSearchHistoryReaddingQueryRefreshesTimestamp() throws {
+        let store = SearchHistoryStore.shared
+        store.clear()
+        defer { store.clear() }
+
+        store.add("cat")
+        let originalDate = try XCTUnwrap(store.entries.first?.date)
+
+        Thread.sleep(forTimeInterval: 0.02)
+        store.add("cat")
+        let refreshedDate = try XCTUnwrap(store.entries.first?.date)
+        XCTAssertGreaterThan(refreshedDate, originalDate)
+    }
+
+    func testSearchHistoryMaintainsMaxEntriesAfterReadd() {
+        let store = SearchHistoryStore.shared
+        store.clear()
+        defer { store.clear() }
+
+        for index in 0..<100 {
+            store.add("q\(index)")
+        }
+        store.add("q0")
+
+        XCTAssertEqual(store.entries.count, 100)
+        XCTAssertEqual(store.entries.first?.query, "q0")
+        XCTAssertEqual(store.entries.last?.query, "q1")
+    }
+
+    func testSearchHistoryRemoveDeletesOnlyTargetEntry() throws {
+        let store = SearchHistoryStore.shared
+        store.clear()
+        defer { store.clear() }
+
+        store.add("apple")
+        store.add("banana")
+        store.add("carrot")
+
+        let bananaEntry = try XCTUnwrap(store.entries.first { $0.query == "banana" })
+        store.remove(bananaEntry)
+
+        XCTAssertEqual(store.entries.map(\.query), ["carrot", "apple"])
+    }
+
+    func testSearchHistoryRemovePersistsToUserDefaults() throws {
+        let store = SearchHistoryStore.shared
+        store.clear()
+        defer { store.clear() }
+
+        store.add("alpha")
+        store.add("beta")
+
+        let alphaEntry = try XCTUnwrap(store.entries.first { $0.query == "alpha" })
+        store.remove(alphaEntry)
+
+        let data = try XCTUnwrap(UserDefaults.standard.data(forKey: "searchHistoryV1"))
+        let persisted = try JSONDecoder().decode([SearchHistoryEntry].self, from: data)
+
+        XCTAssertEqual(persisted.map(\.query), ["beta"])
+    }
+
+    func testSentenceFuriganaTokenizerAddsReadingsForKanjiTokens() {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "私は眠らなければなりません。")
+
+        XCTAssertFalse(tokens.isEmpty)
+        XCTAssertTrue(tokens.contains { $0.surface == "私" && ($0.reading?.isEmpty == false) })
+        XCTAssertTrue(tokens.contains { $0.surface.contains("眠") && ($0.reading?.isEmpty == false) })
+    }
+
+    func testSentenceFuriganaTokenizerPrefersVocabularyReadings() {
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "何？",
+            preferredReadings: ["何": "なに"]
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerReadsNaniBeforeObjectParticle() {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "一体何を信じるのだ？")
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+    }
+}
