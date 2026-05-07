@@ -1288,6 +1288,16 @@ struct ContentView: View {
                         activeReplyCoachSheet = nil
                     }
                 }
+
+                ToolbarItem(placement: .primaryAction) {
+                    Button(role: .destructive) {
+                        clearReplyCoachThread(for: japanese)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .disabled(!canClearReplyCoachThread(for: japanese))
+                    .accessibilityLabel("Clear conversation coach")
+                }
             }
         }
         .onAppear {
@@ -1458,6 +1468,28 @@ struct ContentView: View {
 
     private func canRequestReplyCoachSuggestion(for japanese: String) -> Bool {
         !replyCoachService.isLoading && !replyCoachMessages(for: japanese).isEmpty
+    }
+
+    private func canClearReplyCoachThread(for japanese: String) -> Bool {
+        replyCoachMessages(for: japanese).count > 1
+            || (activeReplyCoachSource == japanese && (replyCoachService.isLoading || replyCoachService.errorMessage != nil))
+    }
+
+    private func clearReplyCoachThread(for japanese: String) {
+        let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        replyCoachService.cancel()
+        activeReplyCoachSource = trimmed
+        withAnimation(.easeInOut(duration: 0.2)) {
+            replyCoachThreads[trimmed] = [
+                ReplyCoachMessage(
+                    speaker: .them,
+                    japanese: trimmed,
+                    translation: initialReplyCoachTranslation()
+                )
+            ]
+        }
     }
 
     private func startReplyCoachSuggestion(for japanese: String) {
