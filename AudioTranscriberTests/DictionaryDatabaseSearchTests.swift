@@ -230,6 +230,17 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertFalse(partialWords.isDisjoint(with: ["タンパク質", "プロテイン", "蛋白"]), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
     }
 
+    func testMultiwordEnglishTokenFallbackDoesNotUseRomajiMatches() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("claw machine")
+        let partialWords = Set(results.partialMatches.map(\.word.word))
+
+        XCTAssertTrue(results.primaryMatches.isEmpty, "Primary matches: \(topWordSummary(results.primaryMatches.map(\.word)))")
+        XCTAssertLessThanOrEqual(results.partialMatches.count, 2, "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+        XCTAssertFalse(partialWords.contains("マチネ"), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+        XCTAssertFalse(partialWords.isDisjoint(with: ["機", "機械", "マシン"]), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+    }
+
     func testShortNaAdjectiveFallsBackToSentenceTextExamples() throws {
         let database = try makeDatabase()
         let word = try XCTUnwrap(database.resolve("変"))

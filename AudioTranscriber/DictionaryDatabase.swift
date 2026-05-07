@@ -911,8 +911,7 @@ final class DictionaryDatabase: Sendable {
 
         let tokenLimit = mode == .fast ? 3 : 5
         let tokenMatches = try tokens.prefix(tokenLimit).compactMap { token -> DictionarySearchMatch? in
-            let tokenResults = try searchLatin(token, mode: mode, db: db)
-            return (tokenResults.primaryMatches + tokenResults.partialMatches).first
+            try searchLatinDefinitionTokenMatch(token, mode: mode, db: db)
         }
 
         var partialMatches: [DictionarySearchMatch] = []
@@ -925,6 +924,36 @@ final class DictionaryDatabase: Sendable {
 
         guard !partialMatches.isEmpty else { return .empty }
         return DictionarySearchResults(primaryMatches: [], partialMatches: partialMatches)
+    }
+
+    private func searchLatinDefinitionTokenMatch(
+        _ token: String,
+        mode: DictionarySearchMode,
+        db: Database
+    ) throws -> DictionarySearchMatch? {
+        let candidateIDs = try fetchGlossPriorityWordIDs(
+            db: db,
+            normalizedQuery: token,
+            limit: mode == .fast ? 40 : 80
+        )
+        guard !candidateIDs.isEmpty else { return nil }
+
+        let context = LatinSearchContext(
+            query: token,
+            compactQuery: compactLatinText(token),
+            tokens: [token],
+            isSingleToken: true,
+            toQuery: "to \(token)",
+            kanaForms: []
+        )
+        let words = try fetchWords(db: db, wordIDs: candidateIDs)
+
+        return words
+            .enumerated()
+            .map { rank(word: $0.element, context: context, sourceOrder: $0.offset) }
+            .sorted(by: compareRankedWords)
+            .first?
+            .match
     }
 
     private func latinTokenFallbackTokens(from context: LatinSearchContext) -> [String] {
