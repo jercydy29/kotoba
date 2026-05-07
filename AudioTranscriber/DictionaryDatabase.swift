@@ -453,6 +453,11 @@ enum SentenceFuriganaTokenizer {
 final class DictionaryDatabase: Sendable {
     static let shared = DictionaryDatabase()
 
+    private static let latinTokenFallbackStopWords: Set<String> = [
+        "a", "an", "and", "are", "as", "be", "by", "for", "from", "in", "is",
+        "it", "of", "on", "or", "the", "to", "with"
+    ]
+
     private let dbQueue: DatabaseQueue
 
     private init() {
@@ -878,7 +883,9 @@ final class DictionaryDatabase: Sendable {
             }
         }
 
-        guard !orderedIDs.isEmpty else { return .empty }
+        guard !orderedIDs.isEmpty else {
+            return try searchLatinTokenFallback(context: context, mode: mode, db: db)
+        }
 
         let candidateWords = try fetchWords(db: db, wordIDs: Array(orderedIDs.prefix(fastMode ? 160 : 320)))
         let rankedWords = candidateWords
@@ -892,6 +899,43 @@ final class DictionaryDatabase: Sendable {
             preferredPrimaryLimit: fastMode ? 28 : 40,
             preferredPartialLimit: fastMode ? 8 : 14
         )
+    }
+
+    private func searchLatinTokenFallback(
+        context: LatinSearchContext,
+        mode: DictionarySearchMode,
+        db: Database
+    ) throws -> DictionarySearchResults {
+        let tokens = latinTokenFallbackTokens(from: context)
+        guard tokens.count >= 2 else { return .empty }
+
+        let tokenLimit = mode == .fast ? 3 : 5
+        let tokenMatches = try tokens.prefix(tokenLimit).compactMap { token -> DictionarySearchMatch? in
+            let tokenResults = try searchLatin(token, mode: mode, db: db)
+            return (tokenResults.primaryMatches + tokenResults.partialMatches).first
+        }
+
+        var partialMatches: [DictionarySearchMatch] = []
+        var seenWordSlugs = Set<String>()
+
+        for match in tokenMatches {
+            guard seenWordSlugs.insert(match.word.slug).inserted else { continue }
+            partialMatches.append(match)
+        }
+
+        guard !partialMatches.isEmpty else { return .empty }
+        return DictionarySearchResults(primaryMatches: [], partialMatches: partialMatches)
+    }
+
+    private func latinTokenFallbackTokens(from context: LatinSearchContext) -> [String] {
+        var seen = Set<String>()
+        return context.tokens
+            .filter { token in
+                token.count > 1 && !Self.latinTokenFallbackStopWords.contains(token)
+            }
+            .filter { token in
+                seen.insert(token).inserted
+            }
     }
 
     private func fetchFTSWordIDs(db: Database, pattern: String, limit: Int) throws -> [Int64] {
