@@ -892,13 +892,34 @@ final class DictionaryDatabase: Sendable {
             .enumerated()
             .map { rank(word: $0.element, context: context, sourceOrder: $0.offset) }
             .sorted(by: compareRankedWords)
+        let primaryMatches = rankedWords.filter(\.isPrimaryMatch)
+        var partialMatches = rankedWords.filter { !$0.isPrimaryMatch }
+        if !context.isSingleToken && !primaryMatches.isEmpty {
+            partialMatches = partialMatches.filter { isExactLatinTokenPartial($0.match.word, context: context) }
+        }
 
         return splitSearchResults(
-            primaryMatches: rankedWords.filter(\.isPrimaryMatch).map(\.match),
-            partialMatches: rankedWords.filter { !$0.isPrimaryMatch }.map(\.match),
+            primaryMatches: primaryMatches.map(\.match),
+            partialMatches: partialMatches.map(\.match),
             preferredPrimaryLimit: fastMode ? 28 : 40,
             preferredPartialLimit: fastMode ? 8 : 14
         )
+    }
+
+    private func isExactLatinTokenPartial(_ word: JishoWord, context: LatinSearchContext) -> Bool {
+        let tokenSet = Set(latinTokenFallbackTokens(from: context))
+        guard !tokenSet.isEmpty else { return false }
+
+        let forms = [word.word, word.reading] + word.otherForms.flatMap { [$0.word, $0.reading] }
+        if forms.contains(where: { tokenSet.contains(normalizeLatinQuery($0)) }) {
+            return true
+        }
+
+        return word.senses.contains { sense in
+            sense.definitions.contains { definition in
+                tokenSet.contains(normalizeLatinQuery(definition))
+            }
+        }
     }
 
     private func searchLatinTokenFallback(

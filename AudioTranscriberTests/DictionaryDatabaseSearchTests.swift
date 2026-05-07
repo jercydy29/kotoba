@@ -241,6 +241,19 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertFalse(partialWords.isDisjoint(with: ["機", "機械", "マシン"]), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
     }
 
+    func testMultiwordEnglishPrimaryMatchSuppressesNoisyPartials() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("Gen Z")
+        let primaryWords = Set(results.primaryMatches.map(\.word.word))
+        let partialWords = Set(results.partialMatches.map(\.word.word))
+
+        XCTAssertTrue(primaryWords.contains("Ｚ世代"), "Primary matches: \(topWordSummary(results.primaryMatches.map(\.word)))")
+        XCTAssertFalse(partialWords.contains("そよ風"), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+        XCTAssertFalse(partialWords.contains("星味泥"), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+        XCTAssertFalse(partialWords.contains("ゼブラソマ属"), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+        XCTAssertTrue(partialWords.isEmpty || partialWords == Set(["Ｚ"]), "Partial matches: \(topWordSummary(results.partialMatches.map(\.word)))")
+    }
+
     func testShortNaAdjectiveFallsBackToSentenceTextExamples() throws {
         let database = try makeDatabase()
         let word = try XCTUnwrap(database.resolve("変"))

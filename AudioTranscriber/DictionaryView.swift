@@ -1155,19 +1155,10 @@ struct DictionaryView: View {
     @ViewBuilder
     private func primaryGlossLine(firstDefinition: String, otherDefinitions: String) -> some View {
         if !firstDefinition.isEmpty {
-            HStack(spacing: 8) {
-                Text(firstDefinition)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                if !otherDefinitions.isEmpty {
-                    Text(otherDefinitions)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Color.brandSecondary)
-                        .lineLimit(1)
-                }
-            }
+            Text([firstDefinition, otherDefinitions].filter { !$0.isEmpty }.joined(separator: "; "))
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
         }
     }
 
