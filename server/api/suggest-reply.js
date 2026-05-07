@@ -10,7 +10,10 @@ Rules for the Japanese reply:
 - For conversation threads, generate ONLY the requested next speaker's message.
 - If the requested speaker is "Me", generate what the user can say next.
 - If the requested speaker is "Them", generate a plausible next message from the other person.
+- When generating "Them", do not ask "Me" for information that "Me" just said they do not know.
+- When "Me" says they are unsure, have "Them" provide context, clarify what they meant, or share new information.
 - Keep the conversation moving from the latest topic instead of restarting from the first message.
+- Make each new message logically answer or react to the immediately previous message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
 
 Rules for the English translation:
