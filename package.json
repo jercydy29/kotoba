@@ -1,0 +1,7 @@
+{
+  "name": "audiotranscriber-api",
+  "private": true,
+  "dependencies": {
+    "openai": "^4"
+  }
+}
