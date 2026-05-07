@@ -1403,16 +1403,53 @@ struct ContentView: View {
     }
 
     private func ensureReplyCoachThread(for japanese: String) {
-        guard replyCoachThreads[japanese]?.isEmpty ?? true else { return }
+        if var messages = replyCoachThreads[japanese], !messages.isEmpty {
+            if messages[0].speaker == .them,
+               (messages[0].translation ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let translation = initialReplyCoachTranslation() {
+                messages[0] = ReplyCoachMessage(
+                    id: messages[0].id,
+                    speaker: messages[0].speaker,
+                    japanese: messages[0].japanese,
+                    translation: translation,
+                    createdAt: messages[0].createdAt
+                )
+                replyCoachThreads[japanese] = messages
+            }
+            return
+        }
+
         replyCoachThreads[japanese] = [
-            ReplyCoachMessage(speaker: .them, japanese: japanese)
+            ReplyCoachMessage(
+                speaker: .them,
+                japanese: japanese,
+                translation: initialReplyCoachTranslation()
+            )
         ]
     }
 
     private func replyCoachMessages(for japanese: String) -> [ReplyCoachMessage] {
         replyCoachThreads[japanese] ?? [
-            ReplyCoachMessage(speaker: .them, japanese: japanese)
+            ReplyCoachMessage(
+                speaker: .them,
+                japanese: japanese,
+                translation: initialReplyCoachTranslation()
+            )
         ]
+    }
+
+    private func initialReplyCoachTranslation() -> String? {
+        let correctedEnglish = parsedTranslationSections
+            .first { $0.kind == .correctedEnglish }?
+            .content
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !correctedEnglish.isEmpty {
+            return correctedEnglish
+        }
+
+        let sourceText = speechRecognizer.transcribedText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return sourceText.isEmpty ? nil : sourceText
     }
 
     private func nextReplyCoachSpeaker(for japanese: String) -> ReplyCoachSpeaker {
