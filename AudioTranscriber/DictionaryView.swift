@@ -334,6 +334,9 @@ struct DictionaryView: View {
                     onCandidateSelected: insertHandwritingCandidate,
                     onUndo: undoHandwritingStroke,
                     onDelete: deleteLastSearchCharacterAndClearHandwriting,
+                    onDismissPad: {
+                        switchToKeyboard(focusSearch: false)
+                    },
                     onKeyboard: {
                         switchToKeyboard(focusSearch: true)
                     }
@@ -1722,6 +1725,7 @@ private struct DictionaryHandwritingInputPanel: View {
     let onCandidateSelected: (String) -> Void
     let onUndo: () -> Void
     let onDelete: () -> Void
+    let onDismissPad: () -> Void
     let onKeyboard: () -> Void
 
     private var panelBackground: Color {
@@ -1783,6 +1787,8 @@ private struct DictionaryHandwritingInputPanel: View {
                     handwritingControlButton("delete.left.fill", action: onDelete)
                     Divider()
                     handwritingControlButton("arrow.uturn.backward", action: onUndo)
+                    Divider()
+                    handwritingControlButton("chevron.down", action: onDismissPad)
                 }
                 .frame(width: 58)
                 .background(Color(uiColor: .systemGray4).opacity(colorScheme == .dark ? 0.45 : 0.7))
