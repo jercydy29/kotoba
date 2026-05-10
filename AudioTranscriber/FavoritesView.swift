@@ -11,8 +11,6 @@ struct FavoritesView: View {
     @State private var selectedReading = ""
     @State private var selectedWordData: JishoWord?
     @State private var wordDetailPresentationOffset: CGFloat = 0
-    @State private var isWordTapSuppressed = false
-    @State private var wordTapSuppressionResetTask: Task<Void, Never>?
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
     @State private var isFlashcardAnswerVisible = false
 
@@ -97,10 +95,6 @@ struct FavoritesView: View {
                 wordDetailPresentationOffset = 0
                 selectedWordData = nil
             }
-        }
-        .onDisappear {
-            wordTapSuppressionResetTask?.cancel()
-            isWordTapSuppressed = false
         }
         .onChange(of: selectedTab) { _ in
             isFlashcardAnswerVisible = false
@@ -214,7 +208,6 @@ struct FavoritesView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .simultaneousGesture(wordTapSuppressionGesture)
             }
         }
     }
@@ -262,41 +255,7 @@ struct FavoritesView: View {
     }
 
     private var isWordSelectionBlocked: Bool {
-        showWordDetail || isWordTapSuppressed
-    }
-
-    private var wordTapSuppressionGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                updateWordTapSuppression(for: value.translation)
-            }
-            .onEnded { _ in
-                scheduleWordTapSuppressionReset()
-            }
-    }
-
-    private func updateWordTapSuppression(for translation: CGSize) {
-        let horizontalMovement = abs(translation.width)
-        let verticalMovement = abs(translation.height)
-        let totalMovement = hypot(horizontalMovement, verticalMovement)
-
-        guard horizontalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionHorizontalMovement ||
-            verticalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionVerticalMovement ||
-            totalMovement >= HorizontalNavigationGestureProfile.resultTapSuppressionTotalMovement
-        else {
-            return
-        }
-
-        wordTapSuppressionResetTask?.cancel()
-        isWordTapSuppressed = true
-    }
-
-    private func scheduleWordTapSuppressionReset() {
-        wordTapSuppressionResetTask?.cancel()
-        wordTapSuppressionResetTask = Task { @MainActor in
-            try? await Task.sleep(for: HorizontalNavigationGestureProfile.resultTapSuppressionResetDelay)
-            isWordTapSuppressed = false
-        }
+        showWordDetail
     }
 
     private func clampFlashcardIndex(for words: [SavedWord]) {
