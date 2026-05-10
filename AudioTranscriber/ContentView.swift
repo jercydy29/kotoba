@@ -433,6 +433,19 @@ struct ContentView: View {
         cancelInteractiveDictionaryOpen(to: containerWidth)
     }
 
+    private func presentDictionary() {
+        hasPreparedDictionary = true
+        dictionaryOpenOffset = 0
+        isDictionaryOpenSwipeActive = false
+        isTranscriptionFocused = false
+        isContextFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+            showDictionary = true
+        }
+    }
+
     private func showInteractiveDictionaryOpen() {
         showDictionary = true
 
@@ -2179,19 +2192,10 @@ struct ContentView: View {
                         }
                     }
 
-                    floatingBottomButton(icon: "keyboard", iconSize: 18, isActive: isTranscriptionFocused) {
-                        if isTranscriptionFocused {
-                            isTranscriptionFocused = false
-                        } else {
-                            speechRecognizer.transcribedText = ""
-                            translationService.translatedText = ""
-                            replyCoachService.cancel()
-                            replyCoachThreads.removeAll()
-                            activeReplyCoachSheet = nil
-                            activeReplyCoachSource = ""
-                            isTranscriptionFocused = true
-                        }
+                    floatingBottomButton(icon: "book.closed", iconSize: 18, isActive: showDictionary) {
+                        presentDictionary()
                     }
+                    .accessibilityLabel("Open dictionary")
                 }
             }
         }
