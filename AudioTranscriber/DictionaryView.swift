@@ -334,9 +334,7 @@ struct DictionaryView: View {
                     onCandidateSelected: insertHandwritingCandidate,
                     onUndo: undoHandwritingStroke,
                     onDelete: deleteLastSearchCharacterAndClearHandwriting,
-                    onDismissPad: {
-                        switchToKeyboard(focusSearch: false)
-                    },
+                    onDismissPad: dismissHandwritingPad,
                     onKeyboard: {
                         switchToKeyboard(focusSearch: true)
                     }
@@ -462,6 +460,16 @@ struct DictionaryView: View {
         guard inputMode == .handwriting else { return }
         clearHandwriting(keepingCurrentQuery: true)
         inputMode = .keyboard
+        isSearchFocused = false
+    }
+
+    private func dismissHandwritingPad() {
+        clearHandwriting(keepingCurrentQuery: true)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            inputMode = .keyboard
+        }
         isSearchFocused = false
     }
 
