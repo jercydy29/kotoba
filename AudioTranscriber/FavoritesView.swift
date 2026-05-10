@@ -1060,7 +1060,7 @@ private struct SentenceCardRow: View {
         parsedSections.filter { section in
             switch section.kind {
             case .correctedEnglish:
-                return isSubscribed && showCorrectedEnglish
+                return showCorrectedEnglish
             case .furigana, .reading:
                 return false
             case .vocabulary:

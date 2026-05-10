@@ -241,11 +241,19 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         .listRowBackground(rowBackground)
+                    } header: {
+                        sectionHeader("Appearance", systemImage: "paintbrush.fill")
+                    }
+
+                    // MARK: - Translation Display
+                    Section {
+                        Toggle("Show Corrected English", isOn: $showCorrectedEnglish)
+                            .listRowBackground(rowBackground)
 
                         Toggle("Show Furigana", isOn: $showFurigana)
                             .listRowBackground(rowBackground)
                     } header: {
-                        sectionHeader("Appearance", systemImage: "paintbrush.fill")
+                        sectionHeader("Translation Display", systemImage: "textformat")
                     }
 
                     // MARK: - Translate Button
@@ -298,10 +306,6 @@ struct SettingsView: View {
 
                     // MARK: - Kotoba Pro
                     Section {
-                        Toggle("Corrected English", isOn: $showCorrectedEnglish)
-                            .disabled(!isSubscribed)
-                            .listRowBackground(rowBackground)
-
                         ProFeatureRow(
                             title: "Unlimited translations",
                             subtitle: "Keep translating after the free daily limit.",
