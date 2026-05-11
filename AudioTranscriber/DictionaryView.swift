@@ -1438,9 +1438,8 @@ struct DictionaryView: View {
     // MARK: - Search History
 
     private var searchHistoryList: some View {
-        let groups = searchHistory.groupedByDate()
-        return Group {
-            if groups.isEmpty {
+        Group {
+            if searchHistory.groupedEntries.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "character.book.closed")
                         .font(.system(size: 32, weight: .light))
@@ -1453,7 +1452,7 @@ struct DictionaryView: View {
                 .padding(.top, 60)
             } else {
                 List {
-                    ForEach(groups, id: \.date) { group in
+                    ForEach(searchHistory.groupedEntries) { group in
                         historyDateRow(for: group.date)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)

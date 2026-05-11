@@ -15,10 +15,18 @@ struct SearchHistoryEntry: Codable, Identifiable {
     }
 }
 
+struct SearchHistoryDateGroup: Identifiable {
+    let date: Date
+    let entries: [SearchHistoryEntry]
+
+    var id: Date { date }
+}
+
 class SearchHistoryStore: ObservableObject {
     static let shared = SearchHistoryStore()
 
     @Published private(set) var entries: [SearchHistoryEntry] = []
+    @Published private(set) var groupedEntries: [SearchHistoryDateGroup] = []
     private let key: String?
     private let maxEntries: Int
 
@@ -38,6 +46,7 @@ class SearchHistoryStore: ObservableObject {
         } else {
             self.entries = entries
         }
+        refreshGroupedEntries()
     }
 
     #if DEBUG
@@ -65,17 +74,18 @@ class SearchHistoryStore: ObservableObject {
         save()
     }
 
-    func groupedByDate() -> [(date: Date, entries: [SearchHistoryEntry])] {
+    private func refreshGroupedEntries() {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: entries) { entry in
             calendar.startOfDay(for: entry.date)
         }
-        return grouped
+        groupedEntries = grouped
             .sorted { $0.key > $1.key }
-            .map { (date: $0.key, entries: $0.value) }
+            .map { SearchHistoryDateGroup(date: $0.key, entries: $0.value) }
     }
 
     private func save() {
+        refreshGroupedEntries()
         guard let key else { return }
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: key)

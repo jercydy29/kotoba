@@ -93,7 +93,6 @@ struct ContentView: View {
     @State private var showWordDetail = false
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @State private var showDictionary = false
-    @State private var hasPreparedDictionary = false
     @State private var dictionaryOpenOffset: CGFloat = 0
     @State private var isDictionaryOpenSwipeActive = false
     @State private var isDictionaryDismissSwipeActive = false
@@ -305,10 +304,6 @@ struct ContentView: View {
                 wordDetailPresentationOffset = 0
                 refreshParsedTranslationSections(for: translationService.translatedText)
 
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    hasPreparedDictionary = true
-                }
-
                 // Cold-start race: intent may fire before onChange attached
                 if speechRecognizer.shouldAutoRecord {
                     speechRecognizer.shouldAutoRecord = false
@@ -361,12 +356,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
-        if hasPreparedDictionary || showDictionary || isDictionaryOpenSwipeActive {
-            let isVisible = showDictionary || isDictionaryOpenSwipeActive
-            let activeOffset = isVisible ? dictionaryOpenOffset : containerWidth
+        if showDictionary || isDictionaryOpenSwipeActive {
+            let activeOffset = showDictionary || isDictionaryOpenSwipeActive ? dictionaryOpenOffset : containerWidth
             ZStack {
                 DictionaryView(
-                    isPresented: isVisible,
+                    isPresented: showDictionary || isDictionaryOpenSwipeActive,
                     onDismiss: {
                         showDictionary = false
                         isDictionaryDismissSwipeActive = false
@@ -376,8 +370,8 @@ struct ContentView: View {
                     }
                 )
                 .offset(x: activeOffset)
-                .allowsHitTesting(isVisible)
-                .accessibilityHidden(!isVisible)
+                .allowsHitTesting(showDictionary || isDictionaryOpenSwipeActive)
+                .accessibilityHidden(!(showDictionary || isDictionaryOpenSwipeActive))
             }
         }
     }
@@ -407,7 +401,6 @@ struct ContentView: View {
             guard horizontalMovement < 0 else { return }
             guard abs(horizontalMovement) > verticalMovement else { return }
 
-            hasPreparedDictionary = true
             isDictionaryOpenSwipeActive = true
             dictionaryOpenOffset = containerSize.width
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -434,15 +427,15 @@ struct ContentView: View {
     }
 
     private func presentDictionary() {
-        hasPreparedDictionary = true
-        dictionaryOpenOffset = 0
+        dictionaryOpenOffset = UIScreen.main.bounds.width
         isDictionaryOpenSwipeActive = false
         isTranscriptionFocused = false
         isContextFocused = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 
+        showDictionary = true
         withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
-            showDictionary = true
+            dictionaryOpenOffset = 0
         }
     }
 
