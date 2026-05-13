@@ -72,6 +72,10 @@ struct ContentView: View {
     @State private var replyCoachThreads: [String: [ReplyCoachMessage]] = [:]
     @State private var activeReplyCoachSheet: ReplyCoachSheetContext?
     @State private var activeReplyCoachSource = ""
+    @State private var showReplyCoachDictionary = false
+    @State private var replyCoachDictionaryOpenOffset: CGFloat = 0
+    @State private var isReplyCoachDictionaryOpenSwipeActive = false
+    @State private var isReplyCoachDictionaryDismissSwipeActive = false
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var appliedCustomContext = ""
@@ -219,13 +223,15 @@ struct ContentView: View {
             .sheet(isPresented: $showFavorites) {
                 FavoritesView()
             }
-            .sheet(item: $activeReplyCoachSheet, onDismiss: {
+            .fullScreenCover(item: $activeReplyCoachSheet, onDismiss: {
                 replyCoachService.cancel()
                 activeReplyCoachSource = ""
+                showReplyCoachDictionary = false
+                replyCoachDictionaryOpenOffset = 0
+                isReplyCoachDictionaryOpenSwipeActive = false
+                isReplyCoachDictionaryDismissSwipeActive = false
             }) { context in
                 replyCoachSheet(for: context.source)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
             }
             .alert("Clear Recent History?", isPresented: $showClearRecentHistoryAlert) {
                 Button("Cancel", role: .cancel) {}
@@ -1240,91 +1246,189 @@ struct ContentView: View {
     }
 
     private func replyCoachSheet(for japanese: String) -> some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 10) {
-                            ForEach(replyCoachMessages(for: japanese)) { message in
-                                replyCoachMessageBubble(message)
-                                    .id(message.id)
-                            }
-
-                            if activeReplyCoachSource == japanese {
-                                if replyCoachService.isLoading {
-                                    HStack(spacing: 8) {
-                                        ProgressView().scaleEffect(0.7)
-                                        Text("Generating...")
-                                            .font(.system(size: 13, weight: .medium))
-                                            .foregroundColor(.secondary)
+        GeometryReader { proxy in
+            ZStack {
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        ScrollViewReader { proxy in
+                            ScrollView(showsIndicators: false) {
+                                VStack(spacing: 10) {
+                                    ForEach(replyCoachMessages(for: japanese)) { message in
+                                        replyCoachMessageBubble(message)
+                                            .id(message.id)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.top, 6)
-                                } else if let errorMsg = replyCoachService.errorMessage {
-                                    Text(errorMsg)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(.red.opacity(0.85))
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    if activeReplyCoachSource == japanese {
+                                        if replyCoachService.isLoading {
+                                            HStack(spacing: 8) {
+                                                ProgressView().scaleEffect(0.7)
+                                                Text("Generating...")
+                                                    .font(.system(size: 13, weight: .medium))
+                                                    .foregroundColor(.secondary)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.top, 6)
+                                        } else if let errorMsg = replyCoachService.errorMessage {
+                                            Text(errorMsg)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundColor(.red.opacity(0.85))
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.top, 12)
+                                .padding(.bottom, 18)
+                            }
+                            .scrollDisabled(
+                                showReplyCoachDictionary ||
+                                isReplyCoachDictionaryOpenSwipeActive ||
+                                isReplyCoachDictionaryDismissSwipeActive
+                            )
+                            .onChange(of: replyCoachMessages(for: japanese).last?.id) { messageID in
+                                guard let messageID else { return }
+                                withAnimation(.easeOut(duration: 0.2)) {
+                                    proxy.scrollTo(messageID, anchor: .bottom)
                                 }
                             }
                         }
+
+                        Divider().opacity(0.18)
+
+                        Button {
+                            startReplyCoachSuggestion(for: japanese)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: replyCoachService.isLoading && activeReplyCoachSource == japanese ? "sparkles" : "sparkle")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text(nextReplyCoachSpeaker(for: japanese) == .me ? "Generate Me" : "Generate Them")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .foregroundStyle(Color.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
+                            .opacity(canRequestReplyCoachSuggestion(for: japanese) ? 1.0 : 0.55)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canRequestReplyCoachSuggestion(for: japanese))
                         .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                        .padding(.bottom, 18)
+                        .padding(.vertical, 14)
+                        .accessibilityLabel("Generate next conversation message")
                     }
-                    .onChange(of: replyCoachMessages(for: japanese).last?.id) { messageID in
-                        guard let messageID else { return }
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo(messageID, anchor: .bottom)
+                    .background(AppThemeBackground())
+                    .navigationTitle("Freeform")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") {
+                                activeReplyCoachSheet = nil
+                            }
+                        }
+
+                        ToolbarItem(placement: .primaryAction) {
+                            Button(role: .destructive) {
+                                clearReplyCoachThread(for: japanese)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .disabled(!canClearReplyCoachThread(for: japanese))
+                            .accessibilityLabel("Clear conversation coach")
                         }
                     }
                 }
+                .simultaneousGesture(replyCoachOpenDictionaryGesture(containerSize: proxy.size))
 
-                Divider().opacity(0.18)
-
-                Button {
-                    startReplyCoachSuggestion(for: japanese)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: replyCoachService.isLoading && activeReplyCoachSource == japanese ? "sparkles" : "sparkle")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text(nextReplyCoachSpeaker(for: japanese) == .me ? "Generate Me" : "Generate Them")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
-                    .opacity(canRequestReplyCoachSuggestion(for: japanese) ? 1.0 : 0.55)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canRequestReplyCoachSuggestion(for: japanese))
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-                .accessibilityLabel("Generate next conversation message")
-            }
-            .background(AppThemeBackground())
-            .navigationTitle("Freeform")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        activeReplyCoachSheet = nil
-                    }
-                }
-
-                ToolbarItem(placement: .primaryAction) {
-                    Button(role: .destructive) {
-                        clearReplyCoachThread(for: japanese)
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .disabled(!canClearReplyCoachThread(for: japanese))
-                    .accessibilityLabel("Clear conversation coach")
-                }
+                replyCoachDictionarySlideOver(containerWidth: proxy.size.width)
             }
         }
         .onAppear {
             ensureReplyCoachThread(for: japanese)
+        }
+    }
+
+    @ViewBuilder
+    private func replyCoachDictionarySlideOver(containerWidth: CGFloat) -> some View {
+        if showReplyCoachDictionary || isReplyCoachDictionaryOpenSwipeActive {
+            let isPresented = showReplyCoachDictionary || isReplyCoachDictionaryOpenSwipeActive
+            DictionaryView(
+                isPresented: isPresented,
+                onDismiss: {
+                    showReplyCoachDictionary = false
+                    isReplyCoachDictionaryOpenSwipeActive = false
+                    isReplyCoachDictionaryDismissSwipeActive = false
+                    replyCoachDictionaryOpenOffset = containerWidth
+                },
+                onDismissInteractionChanged: { isActive in
+                    isReplyCoachDictionaryDismissSwipeActive = isActive
+                }
+            )
+            .offset(x: replyCoachDictionaryOpenOffset)
+            .allowsHitTesting(isPresented)
+            .accessibilityHidden(!isPresented)
+            .zIndex(1)
+        }
+    }
+
+    private func replyCoachOpenDictionaryGesture(containerSize: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                handleReplyCoachOpenDictionarySwipeChanged(value, containerSize: containerSize)
+            }
+            .onEnded { value in
+                handleReplyCoachOpenDictionarySwipeEnded(value, containerWidth: containerSize.width)
+            }
+    }
+
+    private func handleReplyCoachOpenDictionarySwipeChanged(_ value: DragGesture.Value, containerSize: CGSize) {
+        guard !showReplyCoachDictionary else { return }
+        guard !isReplyCoachDictionaryDismissSwipeActive else { return }
+        guard value.startLocation.y < containerSize.height - 100 else { return }
+
+        if !isReplyCoachDictionaryOpenSwipeActive {
+            let horizontalMovement = value.translation.width
+            let verticalMovement = abs(value.translation.height)
+
+            guard horizontalMovement < 0 else { return }
+            guard abs(horizontalMovement) > verticalMovement else { return }
+
+            isReplyCoachDictionaryOpenSwipeActive = true
+            replyCoachDictionaryOpenOffset = containerSize.width
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+
+        guard isReplyCoachDictionaryOpenSwipeActive else { return }
+        replyCoachDictionaryOpenOffset = max(containerSize.width + min(value.translation.width, 0), 0)
+    }
+
+    private func handleReplyCoachOpenDictionarySwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
+        guard isReplyCoachDictionaryOpenSwipeActive else { return }
+
+        let travel = max(-value.translation.width, 0)
+        let projectedTravel = max(-value.predictedEndTranslation.width, 0)
+        let shouldOpen = travel >= containerWidth * dictionarySwipeDismissRatio ||
+            projectedTravel >= containerWidth * dictionarySwipeFlickRatio
+
+        if shouldOpen {
+            showReplyCoachDictionary = true
+
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                replyCoachDictionaryOpenOffset = 0
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                isReplyCoachDictionaryOpenSwipeActive = false
+                replyCoachDictionaryOpenOffset = 0
+            }
+            return
+        }
+
+        withAnimation(.easeOut(duration: 0.18)) {
+            replyCoachDictionaryOpenOffset = containerWidth
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            isReplyCoachDictionaryOpenSwipeActive = false
+            replyCoachDictionaryOpenOffset = 0
         }
     }
 
