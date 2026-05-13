@@ -104,6 +104,8 @@ struct ContentView: View {
     @State private var hasStartedDictionaryDatabasePrewarm = false
     @State private var dictionaryOpenOffset: CGFloat = 0
     @State private var isDictionaryOpenSwipeActive = false
+    @State private var isDictionarySwipeSuppressingHomeActions = false
+    @State private var dictionarySwipeSuppressionGeneration = 0
     @State private var isDictionaryDismissSwipeActive = false
     @State private var recentChipsFrame: CGRect = .zero
     @State private var contextChipsFrame: CGRect = .zero
@@ -126,6 +128,14 @@ struct ContentView: View {
 
     private var freeUsesRemaining: Int {
         max(freeTranslationLimit - translationCount, 0)
+    }
+
+    private var shouldSuppressHomeActionForDictionaryInteraction: Bool {
+        showDictionary ||
+            isDictionaryOpenSwipeActive ||
+            isDictionaryDismissSwipeActive ||
+            dictionaryOpenOffset > 0 ||
+            isDictionarySwipeSuppressingHomeActions
     }
 
     private let contextTags = [
@@ -346,6 +356,8 @@ struct ContentView: View {
         meaning: String = "",
         animateInFromRight: Bool = true
     ) {
+        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+
         selectedVocabWord = word
         selectedVocabReading = reading
         selectedVocabWordData = DictionaryDatabase.shared.resolveVocabulary(
@@ -419,6 +431,7 @@ struct ContentView: View {
 
             hasPreparedDictionary = true
             isDictionaryOpenSwipeActive = true
+            beginDictionarySwipeHomeActionSuppression()
             dictionaryOpenOffset = containerSize.width
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
@@ -468,6 +481,7 @@ struct ContentView: View {
             isDictionaryOpenSwipeActive = false
             dictionaryOpenOffset = 0
         }
+        endDictionarySwipeHomeActionSuppression(after: 0.36)
     }
 
     private func cancelInteractiveDictionaryOpen(to containerWidth: CGFloat) {
@@ -478,6 +492,20 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             isDictionaryOpenSwipeActive = false
             dictionaryOpenOffset = 0
+        }
+        endDictionarySwipeHomeActionSuppression(after: 0.28)
+    }
+
+    private func beginDictionarySwipeHomeActionSuppression() {
+        dictionarySwipeSuppressionGeneration += 1
+        isDictionarySwipeSuppressingHomeActions = true
+    }
+
+    private func endDictionarySwipeHomeActionSuppression(after delay: TimeInterval) {
+        let generation = dictionarySwipeSuppressionGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard dictionarySwipeSuppressionGeneration == generation else { return }
+            isDictionarySwipeSuppressingHomeActions = false
         }
     }
 
@@ -718,6 +746,7 @@ struct ContentView: View {
                 }
 
                 Button {
+                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                     guard isSubscribed else {
                         showPaywall = true
                         return
@@ -809,6 +838,7 @@ struct ContentView: View {
 
                 if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         if translationService.isTranslating {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 translationService.cancelTranslation()
@@ -944,6 +974,7 @@ struct ContentView: View {
                     translationSectionCopyButton(text: translationService.translatedText, id: "all")
 
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         guard isSubscribed else {
                             showPaywall = true
                             return
@@ -1075,6 +1106,7 @@ struct ContentView: View {
 
     private func suggestReplyButton(japanese: String) -> some View {
         Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             guard isSubscribed else {
                 showPaywall = true
                 return
@@ -1096,6 +1128,7 @@ struct ContentView: View {
         let isActive = activeReplyCoachSheet?.source == trimmed
 
         return Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             guard isSubscribed else {
                 showPaywall = true
                 return
@@ -1125,6 +1158,7 @@ struct ContentView: View {
         let isDisabled = speechRecognizer.isRecording || speechRecognizer.isFinalizing
 
         return Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             speechPlayback.toggleJapaneseSpeech(for: japanese)
         } label: {
             translationSectionActionIcon(
@@ -1153,6 +1187,7 @@ struct ContentView: View {
                         .foregroundColor(.secondary)
                     Spacer()
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         requestSuggestReply(japanese: japanese)
                     } label: {
                         translationSectionActionIcon(
@@ -1169,6 +1204,7 @@ struct ContentView: View {
                     translationSectionCopyButton(text: suggestReplyService.suggestedReply, id: "suggestedReply")
 
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         withAnimation(.easeInOut(duration: 0.2)) {
                             isSuggestedReplyVisible = false
                         }
@@ -1213,6 +1249,7 @@ struct ContentView: View {
                     Spacer()
 
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         requestSuggestReply(japanese: japanese)
                     } label: {
                         translationSectionActionIcon(
@@ -1227,6 +1264,7 @@ struct ContentView: View {
                     .accessibilityLabel("Suggest another reply")
 
                     Button {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         withAnimation(.easeInOut(duration: 0.2)) {
                             isSuggestedReplyVisible = true
                         }
@@ -1734,6 +1772,7 @@ struct ContentView: View {
                 }
 
                 Button {
+                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                     guard isSubscribed else {
                         showPaywall = true
                         return
@@ -2261,6 +2300,7 @@ struct ContentView: View {
 
     private func copyButton(text: String, id: String) -> some View {
         Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             UIPasteboard.general.string = text
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
@@ -2286,6 +2326,7 @@ struct ContentView: View {
 
     private func translationSectionCopyButton(text: String, id: String) -> some View {
         Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             UIPasteboard.general.string = text
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
