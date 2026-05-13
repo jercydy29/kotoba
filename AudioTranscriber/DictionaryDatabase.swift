@@ -213,7 +213,7 @@ private extension Array {
 }
 
 struct ExampleSentence {
-    struct FuriganaToken: Equatable {
+    struct FuriganaToken: Equatable, Sendable {
         let surface: String
         let reading: String?
     }

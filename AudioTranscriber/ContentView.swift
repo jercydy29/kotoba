@@ -83,6 +83,9 @@ struct ContentView: View {
     @FocusState private var isContextFocused: Bool
     @State private var contextRetranslationTask: Task<Void, Never>?
     @State private var translationCache: [TranslationCacheKey: String] = [:]
+    @State private var translationSectionCache: [String: [TranslationSection]] = [:]
+    @State private var translationParsingTask: Task<Void, Never>?
+    @State private var recentTranslationPrewarmTask: Task<Void, Never>?
     @State private var parsedTranslationSections: [TranslationSection] = []
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
@@ -97,6 +100,8 @@ struct ContentView: View {
     @State private var showWordDetail = false
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @State private var showDictionary = false
+    @State private var hasPreparedDictionary = false
+    @State private var hasStartedDictionaryDatabasePrewarm = false
     @State private var dictionaryOpenOffset: CGFloat = 0
     @State private var isDictionaryOpenSwipeActive = false
     @State private var isDictionaryDismissSwipeActive = false
@@ -297,7 +302,7 @@ struct ContentView: View {
             }
             .onChange(of: translationService.translatedText) { newValue in
                 speechPlayback.stop()
-                refreshParsedTranslationSections(for: newValue)
+                scheduleParsedTranslationRefresh(for: newValue)
             }
             .onChange(of: selectedLanguageRaw) { newValue in
                 speechRecognizer.currentLocale = newValue
@@ -308,7 +313,8 @@ struct ContentView: View {
                 isDictionaryOpenSwipeActive = false
                 isDictionaryDismissSwipeActive = false
                 wordDetailPresentationOffset = 0
-                refreshParsedTranslationSections(for: translationService.translatedText)
+                scheduleParsedTranslationRefresh(for: translationService.translatedText)
+                prepareInteractionCaches()
 
                 // Cold-start race: intent may fire before onChange attached
                 if speechRecognizer.shouldAutoRecord {
@@ -327,6 +333,9 @@ struct ContentView: View {
                     wordDetailPresentationOffset = 0
                     selectedVocabWordData = nil
                 }
+            }
+            .onChange(of: recentPhrases.phrases) { _ in
+                prewarmRecentTranslationSections()
             }
         }
     }
@@ -362,11 +371,12 @@ struct ContentView: View {
 
     @ViewBuilder
     private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
-        if showDictionary || isDictionaryOpenSwipeActive {
-            let activeOffset = showDictionary || isDictionaryOpenSwipeActive ? dictionaryOpenOffset : containerWidth
+        if showDictionary || isDictionaryOpenSwipeActive || hasPreparedDictionary {
+            let isVisible = showDictionary || isDictionaryOpenSwipeActive
+            let activeOffset = isVisible ? dictionaryOpenOffset : containerWidth
             ZStack {
                 DictionaryView(
-                    isPresented: showDictionary || isDictionaryOpenSwipeActive,
+                    isPresented: isVisible,
                     onDismiss: {
                         showDictionary = false
                         isDictionaryDismissSwipeActive = false
@@ -376,8 +386,8 @@ struct ContentView: View {
                     }
                 )
                 .offset(x: activeOffset)
-                .allowsHitTesting(showDictionary || isDictionaryOpenSwipeActive)
-                .accessibilityHidden(!(showDictionary || isDictionaryOpenSwipeActive))
+                .allowsHitTesting(isVisible)
+                .accessibilityHidden(!isVisible)
             }
         }
     }
@@ -407,6 +417,7 @@ struct ContentView: View {
             guard horizontalMovement < 0 else { return }
             guard abs(horizontalMovement) > verticalMovement else { return }
 
+            hasPreparedDictionary = true
             isDictionaryOpenSwipeActive = true
             dictionaryOpenOffset = containerSize.width
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -433,6 +444,7 @@ struct ContentView: View {
     }
 
     private func presentDictionary() {
+        hasPreparedDictionary = true
         dictionaryOpenOffset = UIScreen.main.bounds.width
         isDictionaryOpenSwipeActive = false
         isTranscriptionFocused = false
@@ -1654,10 +1666,16 @@ struct ContentView: View {
     }
 
     private func suggestedReplySource(from translatedText: String) -> String {
-        Self.parseTranslationSections(from: translatedText)
-            .first { $0.kind == .japanese }?
+        let trimmedText = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let cachedSource = translationSectionCache[trimmedText]?
+            .first(where: { $0.kind == .japanese })?
             .content
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !cachedSource.isEmpty {
+            return cachedSource
+        }
+
+        return Self.translationSectionContent(.japanese, from: trimmedText)
     }
 
     private func vocabularyList(for section: TranslationSection) -> some View {
@@ -1774,7 +1792,7 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private static func favoriteWordFields(
+    nonisolated private static func favoriteWordFields(
         word: String,
         reading: String,
         meaning: String
@@ -1791,7 +1809,7 @@ struct ContentView: View {
         return (resolvedWord.word, resolvedWord.reading, resolvedMeaning)
     }
 
-    private static func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
+    nonisolated private static func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
         var cleaned = entry
         // Strip leading bullet/dash markers
         if let first = cleaned.first, "•-–—*·".contains(first) {
@@ -1821,8 +1839,106 @@ struct ContentView: View {
         return (word, reading, meaning)
     }
 
-    private func refreshParsedTranslationSections(for text: String) {
-        parsedTranslationSections = Self.parseTranslationSections(from: text)
+    private func scheduleParsedTranslationRefresh(for text: String) {
+        translationParsingTask?.cancel()
+
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else {
+            parsedTranslationSections = []
+            return
+        }
+
+        if applyImmediateTranslationSections(for: trimmedText) { return }
+
+        translationParsingTask = Task { @MainActor in
+            let parsedSections = await Task.detached(priority: .userInitiated) {
+                Self.parseTranslationSections(from: trimmedText)
+            }.value
+
+            guard !Task.isCancelled else { return }
+            guard translationService.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedText else { return }
+
+            translationSectionCache[trimmedText] = parsedSections
+            trimTranslationSectionCache(protecting: trimmedText)
+            parsedTranslationSections = parsedSections
+        }
+    }
+
+    @discardableResult
+    private func applyImmediateTranslationSections(for text: String) -> Bool {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else {
+            parsedTranslationSections = []
+            return true
+        }
+
+        if let cachedSections = translationSectionCache[trimmedText] {
+            parsedTranslationSections = cachedSections
+            return true
+        }
+
+        parsedTranslationSections = Self.parseTranslationSections(from: trimmedText, enrichContent: false)
+        return false
+    }
+
+    private func prepareInteractionCaches() {
+        if !hasPreparedDictionary {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                hasPreparedDictionary = true
+            }
+        }
+
+        prewarmDictionaryDatabase()
+        prewarmRecentTranslationSections()
+    }
+
+    private func prewarmDictionaryDatabase() {
+        guard !hasStartedDictionaryDatabasePrewarm else { return }
+        hasStartedDictionaryDatabasePrewarm = true
+
+        Task.detached(priority: .utility) {
+            _ = DictionaryDatabase.shared
+        }
+    }
+
+    private func prewarmRecentTranslationSections() {
+        recentTranslationPrewarmTask?.cancel()
+
+        let recentTexts = recentPhrases.phrases
+            .map { $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let missingTexts = recentTexts.filter { translationSectionCache[$0] == nil }
+        guard !missingTexts.isEmpty else { return }
+
+        recentTranslationPrewarmTask = Task { @MainActor in
+            let parsedItems = await Task.detached(priority: .utility) {
+                missingTexts.compactMap { text -> (String, [TranslationSection])? in
+                    guard !Task.isCancelled else { return nil }
+                    return (text, Self.parseTranslationSections(from: text))
+                }
+            }.value
+
+            guard !Task.isCancelled else { return }
+            for (text, sections) in parsedItems {
+                translationSectionCache[text] = sections
+            }
+            trimTranslationSectionCache(protecting: translationService.translatedText)
+        }
+    }
+
+    private func trimTranslationSectionCache(protecting protectedText: String) {
+        let protectedKey = protectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recentKeys = Set(
+            recentPhrases.phrases
+                .map { $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+
+        guard translationSectionCache.count > recentKeys.count + 2 else { return }
+
+        for key in Array(translationSectionCache.keys) where key != protectedKey && !recentKeys.contains(key) {
+            translationSectionCache.removeValue(forKey: key)
+        }
     }
 
     // MARK: - Copy Button
@@ -1857,8 +1973,12 @@ struct ContentView: View {
 
     private func clearRecentHistoryAndUI() {
         contextRetranslationTask?.cancel()
+        translationParsingTask?.cancel()
+        recentTranslationPrewarmTask?.cancel()
         translationService.cancelTranslation()
         translationCache.removeAll()
+        translationSectionCache.removeAll()
+        parsedTranslationSections = []
         speechRecognizer.transcribedText = ""
         speechRecognizer.errorMessage = nil
         translationContext = ""
@@ -1959,6 +2079,7 @@ struct ContentView: View {
         replyCoachService.cancel()
         activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
+        applyImmediateTranslationSections(for: phrase.translatedText)
         speechRecognizer.transcribedText = phrase.sourceText
         translationService.translatedText = phrase.translatedText
         translationService.errorMessage = nil
@@ -2517,7 +2638,44 @@ struct ContentView: View {
         return .white
     }
 
-    private static func parseTranslationSections(from text: String) -> [TranslationSection] {
+    nonisolated private static func parseTranslationSections(
+        from text: String,
+        enrichContent: Bool = true
+    ) -> [TranslationSection] {
+        let rawSections = rawTranslationSections(from: text)
+
+        if rawSections.isEmpty && !text.isEmpty {
+            return [makeTranslationSection(
+                kind: .plain,
+                content: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                includeFurigana: enrichContent
+            )]
+        }
+
+        let vocabularyEntries = rawSections
+            .first { $0.kind == .vocabulary }
+            .map { parseVocabularyEntries(from: $0.content, resolveFavorites: enrichContent) } ?? []
+        let preferredFuriganaReadings = enrichContent ? furiganaReadingMap(from: vocabularyEntries) : [:]
+
+        return rawSections.map { section in
+            makeTranslationSection(
+                kind: section.kind,
+                content: section.content,
+                vocabularyEntries: section.kind == .vocabulary ? vocabularyEntries : [],
+                preferredFuriganaReadings: preferredFuriganaReadings,
+                includeFurigana: enrichContent
+            )
+        }
+    }
+
+    nonisolated private static func translationSectionContent(_ kind: TranslationSectionKind, from text: String) -> String {
+        rawTranslationSections(from: text)
+            .first { $0.kind == kind }?
+            .content
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    nonisolated private static func rawTranslationSections(from text: String) -> [(kind: TranslationSectionKind, content: String)] {
         let kinds = TranslationSectionKind.ordered
         var rawSections: [(kind: TranslationSectionKind, content: String)] = []
 
@@ -2536,41 +2694,26 @@ struct ContentView: View {
             }
         }
 
-        if rawSections.isEmpty && !text.isEmpty {
-            return [makeTranslationSection(
-                kind: .plain,
-                content: text.trimmingCharacters(in: .whitespacesAndNewlines)
-            )]
-        }
-
-        let vocabularyEntries = rawSections
-            .first { $0.kind == .vocabulary }
-            .map { parseVocabularyEntries(from: $0.content) } ?? []
-        let preferredFuriganaReadings = furiganaReadingMap(from: vocabularyEntries)
-
-        return rawSections.map { section in
-            makeTranslationSection(
-                kind: section.kind,
-                content: section.content,
-                vocabularyEntries: section.kind == .vocabulary ? vocabularyEntries : [],
-                preferredFuriganaReadings: preferredFuriganaReadings
-            )
-        }
+        return rawSections
     }
 
-    private static func makeTranslationSection(
+    nonisolated private static func makeTranslationSection(
         kind: TranslationSectionKind,
         content: String,
         vocabularyEntries: [VocabularyEntry] = [],
-        preferredFuriganaReadings: [String: String] = [:]
+        preferredFuriganaReadings: [String: String] = [:],
+        includeFurigana: Bool = true
     ) -> TranslationSection {
-        let furiganaTokens = kind == .japanese
-            ? SentenceFuriganaTokenizer.tokens(
+        let furiganaTokens: [ExampleSentence.FuriganaToken]? = {
+            guard kind == .japanese else { return nil }
+            guard includeFurigana else { return [] }
+
+            return SentenceFuriganaTokenizer.tokens(
                 in: content,
                 preferredReadings: preferredFuriganaReadings,
                 compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
             )
-            : nil
+        }()
 
         return TranslationSection(
             kind: kind,
@@ -2580,14 +2723,14 @@ struct ContentView: View {
         )
     }
 
-    private static func furiganaReadingMap(from entries: [VocabularyEntry]) -> [String: String] {
+    nonisolated private static func furiganaReadingMap(from entries: [VocabularyEntry]) -> [String: String] {
         entries.reduce(into: [:]) { readings, entry in
             addFuriganaReading(word: entry.word, reading: entry.reading, to: &readings)
             addFuriganaReading(word: entry.favoriteWord, reading: entry.favoriteReading, to: &readings)
         }
     }
 
-    private static func addFuriganaReading(
+    nonisolated private static func addFuriganaReading(
         word: String,
         reading: String,
         to readings: inout [String: String]
@@ -2603,7 +2746,10 @@ struct ContentView: View {
         readings[trimmedWord] = trimmedReading
     }
 
-    private static func parseVocabularyEntries(from content: String) -> [VocabularyEntry] {
+    nonisolated private static func parseVocabularyEntries(
+        from content: String,
+        resolveFavorites: Bool = true
+    ) -> [VocabularyEntry] {
         content
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -2611,11 +2757,13 @@ struct ContentView: View {
             .enumerated()
             .map { index, entry in
                 let parsed = parseVocabEntry(entry)
-                let favoriteWord = favoriteWordFields(
-                    word: parsed.word,
-                    reading: parsed.reading,
-                    meaning: parsed.meaning
-                )
+                let favoriteWord = resolveFavorites
+                    ? favoriteWordFields(
+                        word: parsed.word,
+                        reading: parsed.reading,
+                        meaning: parsed.meaning
+                    )
+                    : (word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
 
                 return VocabularyEntry(
                     index: index,
@@ -2647,7 +2795,7 @@ struct ContentView: View {
 
 // MARK: - Translation Section
 
-struct TranslationSection: Identifiable {
+struct TranslationSection: Identifiable, Sendable {
     let kind: TranslationSectionKind
     let content: String
     let furiganaTokens: [ExampleSentence.FuriganaToken]?
@@ -2668,7 +2816,7 @@ struct TranslationSection: Identifiable {
     var id: String { kind.rawValue }
 }
 
-struct VocabularyEntry: Identifiable {
+struct VocabularyEntry: Identifiable, Sendable {
     let index: Int
     let word: String
     let reading: String
@@ -2681,7 +2829,7 @@ struct VocabularyEntry: Identifiable {
     var heartKey: String { "\(word)_\(reading)_\(index)" }
 }
 
-enum TranslationSectionKind: String {
+enum TranslationSectionKind: String, Sendable {
     case correctedEnglish
     case japanese
     case furigana
