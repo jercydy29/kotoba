@@ -234,9 +234,19 @@ struct ExampleSentence {
 }
 
 enum SentenceFuriganaTokenizer {
+    #if DEBUG
+    static func mergeCompoundReadingsForTesting(
+        in tokens: [ExampleSentence.FuriganaToken],
+        compoundReadingProvider: ((String) -> String?)? = nil
+    ) -> [ExampleSentence.FuriganaToken] {
+        mergeCompoundReadings(in: tokens, compoundReadingProvider: compoundReadingProvider)
+    }
+    #endif
+
     static func tokens(
         in text: String,
-        preferredReadings: [String: String] = [:]
+        preferredReadings: [String: String] = [:],
+        compoundReadingProvider: ((String) -> String?)? = nil
     ) -> [ExampleSentence.FuriganaToken] {
         let sentence = text as NSString
         guard sentence.length > 0 else { return [] }
@@ -276,7 +286,10 @@ enum SentenceFuriganaTokenizer {
             in: applyContextualReadings(
                 to: applyPreferredReadings(
                     preferredReadings,
-                    to: mergeCompoundReadings(in: furiganaTokens)
+                    to: mergeCompoundReadings(
+                        in: furiganaTokens,
+                        compoundReadingProvider: compoundReadingProvider
+                    )
                 )
             )
         )
@@ -318,24 +331,22 @@ enum SentenceFuriganaTokenizer {
     }
 
     private static func mergeCompoundReadings(
-        in tokens: [ExampleSentence.FuriganaToken]
+        in tokens: [ExampleSentence.FuriganaToken],
+        compoundReadingProvider: ((String) -> String?)?
     ) -> [ExampleSentence.FuriganaToken] {
         var merged: [ExampleSentence.FuriganaToken] = []
         var index = 0
 
         while index < tokens.count {
-            if index + 1 < tokens.count {
-                let twoTokenSurface = tokens[index].surface + tokens[index + 1].surface
-                if let reading = compoundReadingOverrides[twoTokenSurface] {
-                    merged.append(
-                        ExampleSentence.FuriganaToken(
-                            surface: twoTokenSurface,
-                            reading: reading
-                        )
-                    )
-                    index += 2
-                    continue
-                }
+            if index + 1 < tokens.count,
+               let compound = mergedKanjiCompound(
+                tokens[index],
+                tokens[index + 1],
+                compoundReadingProvider: compoundReadingProvider
+               ) {
+                merged.append(compound)
+                index += 2
+                continue
             }
 
             merged.append(tokens[index])
@@ -345,9 +356,24 @@ enum SentenceFuriganaTokenizer {
         return merged
     }
 
-    private static let compoundReadingOverrides: [String: String] = [
-        "一度": "いちど"
-    ]
+    private static func mergedKanjiCompound(
+        _ left: ExampleSentence.FuriganaToken,
+        _ right: ExampleSentence.FuriganaToken,
+        compoundReadingProvider: ((String) -> String?)?
+    ) -> ExampleSentence.FuriganaToken? {
+        guard isAllKanji(left.surface),
+              isAllKanji(right.surface),
+              let leftReading = left.reading,
+              let rightReading = right.reading,
+              !leftReading.isEmpty,
+              !rightReading.isEmpty else {
+            return nil
+        }
+
+        let surface = left.surface + right.surface
+        let reading = compoundReadingProvider?(surface) ?? leftReading + rightReading
+        return ExampleSentence.FuriganaToken(surface: surface, reading: reading)
+    }
 
     private static func splitKanaAffixes(
         in tokens: [ExampleSentence.FuriganaToken]
@@ -442,6 +468,10 @@ enum SentenceFuriganaTokenizer {
 
     private static func containsKanji(_ text: String) -> Bool {
         text.contains(where: isKanji)
+    }
+
+    private static func isAllKanji(_ text: String) -> Bool {
+        !text.isEmpty && text.allSatisfy(isKanji)
     }
 
     private static func isKanji(_ character: Character) -> Bool {
@@ -607,6 +637,40 @@ final class DictionaryDatabase: Sendable {
         }
 
         return lookup(trimmedWord) ?? lookup(trimmedReading)
+    }
+
+    func furiganaReading(for surface: String) -> String? {
+        let trimmed = normalizedLookupInput(surface)
+        guard !trimmed.isEmpty else { return nil }
+
+        do {
+            return try dbQueue.read { db in
+                try furiganaReading(for: trimmed, db: db)
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private func furiganaReading(for surface: String, db: Database) throws -> String? {
+        if let reading: String = try Row.fetchOne(db, sql: """
+            SELECT reading
+            FROM words
+            WHERE word = ? AND reading != ''
+            ORDER BY is_common DESC, length(reading) ASC
+            LIMIT 1
+        """, arguments: [surface])?["reading"] {
+            return reading
+        }
+
+        return try Row.fetchOne(db, sql: """
+            SELECT forms.reading
+            FROM other_forms forms
+            JOIN words w ON w.id = forms.word_id
+            WHERE forms.word = ? AND forms.reading != ''
+            ORDER BY w.is_common DESC, length(forms.reading) ASC
+            LIMIT 1
+        """, arguments: [surface])?["reading"]
     }
 
     private func lookupStrict(_ query: String, db: Database) throws -> JishoWord? {
@@ -2397,7 +2461,10 @@ final class DictionaryDatabase: Sendable {
                 ExampleSentence(
                     japanese: row.japanese,
                     english: row.english,
-                    furiganaTokens: SentenceFuriganaTokenizer.tokens(in: row.japanese)
+                    furiganaTokens: SentenceFuriganaTokenizer.tokens(
+                        in: row.japanese,
+                        compoundReadingProvider: self.furiganaReading
+                    )
                 )
             }
         } catch {
@@ -2435,7 +2502,10 @@ final class DictionaryDatabase: Sendable {
                 ExampleSentence(
                     japanese: row.japanese,
                     english: row.english,
-                    furiganaTokens: SentenceFuriganaTokenizer.tokens(in: row.japanese)
+                    furiganaTokens: SentenceFuriganaTokenizer.tokens(
+                        in: row.japanese,
+                        compoundReadingProvider: self.furiganaReading
+                    )
                 )
             }
         } catch {

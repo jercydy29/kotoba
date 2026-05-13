@@ -325,7 +325,10 @@ struct FuriganaSentenceText: View {
     }
 
     private var resolvedTokens: [ExampleSentence.FuriganaToken] {
-        tokens ?? SentenceFuriganaTokenizer.tokens(in: text)
+        tokens ?? SentenceFuriganaTokenizer.tokens(
+            in: text,
+            compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
+        )
     }
 
     var body: some View {

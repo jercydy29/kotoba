@@ -282,7 +282,11 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
     }
 
     func testSentenceFuriganaKeepsIchidoAsSingleReading() throws {
-        let tokens = SentenceFuriganaTokenizer.tokens(in: "一度手を止めて")
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "一度手を止めて",
+            compoundReadingProvider: database.furiganaReading
+        )
 
         XCTAssertTrue(
             tokens.contains { $0.surface == "一度" && $0.reading == "いちど" },
@@ -296,6 +300,42 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
             tokens.contains { $0.surface == "一" && $0.reading == "ひと" },
             "Tokens: \(tokens)"
         )
+    }
+
+    func testSentenceFuriganaMergesAdjacentKanjiCompounds() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "一次面接を受けた会社は何社ありますか。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "一次" && $0.reading == "いちじ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "面接" && $0.reading == "めんせつ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何社" && $0.reading == "なんしゃ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "一" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaCorrectsDeviceKunReadingBeforeCompoundMerge() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.mergeCompoundReadingsForTesting(in: [
+            ExampleSentence.FuriganaToken(surface: "一", reading: "ひと"),
+            ExampleSentence.FuriganaToken(surface: "次", reading: "じ")
+        ], compoundReadingProvider: database.furiganaReading)
+
+        XCTAssertEqual(tokens.first?.surface, "一次")
+        XCTAssertEqual(tokens.first?.reading, "いちじ")
     }
 
     func testSentenceFuriganaSplitsVisibleOkuriganaFromReading() {

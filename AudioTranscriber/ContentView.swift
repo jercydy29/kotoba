@@ -2565,7 +2565,11 @@ struct ContentView: View {
         preferredFuriganaReadings: [String: String] = [:]
     ) -> TranslationSection {
         let furiganaTokens = kind == .japanese
-            ? SentenceFuriganaTokenizer.tokens(in: content, preferredReadings: preferredFuriganaReadings)
+            ? SentenceFuriganaTokenizer.tokens(
+                in: content,
+                preferredReadings: preferredFuriganaReadings,
+                compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
+            )
             : nil
 
         return TranslationSection(
