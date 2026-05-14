@@ -57,7 +57,7 @@ struct ContentView: View {
     @StateObject private var favorites = FavoritesStore.shared
     @State private var showSettings = false
     @State private var showFavorites = false
-    @State private var showClearRecentHistoryAlert = false
+    @State private var showTranslationHistory = false
     @State private var heartScale: [String: CGFloat] = [:]
     @State private var showCompletionCheck = false
     @State private var dragOffset: CGSize = .zero
@@ -138,8 +138,9 @@ struct ContentView: View {
             isDictionarySwipeSuppressingHomeActions
     }
 
+    private let easyJapaneseContextTag = "Easy Japanese"
     private let contextTags = [
-        "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo"
+        "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
     ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("appTheme") private var appTheme = "system"
@@ -238,6 +239,11 @@ struct ContentView: View {
             .sheet(isPresented: $showFavorites) {
                 FavoritesView()
             }
+            .sheet(isPresented: $showTranslationHistory) {
+                TranslationHistoryView(recentPhrases: recentPhrases) { phrase in
+                    restoreRecentPhrase(phrase)
+                }
+            }
             .fullScreenCover(item: $activeReplyCoachSheet, onDismiss: {
                 replyCoachService.cancel()
                 activeReplyCoachSource = ""
@@ -247,14 +253,6 @@ struct ContentView: View {
                 isReplyCoachDictionaryDismissSwipeActive = false
             }) { context in
                 replyCoachSheet(for: context.source)
-            }
-            .alert("Clear Recent History?", isPresented: $showClearRecentHistoryAlert) {
-                Button("Cancel", role: .cancel) {}
-                Button("Clear", role: .destructive) {
-                    clearRecentHistoryAndUI()
-                }
-            } message: {
-                Text("This removes all recent translations and clears the current draft.")
             }
             .sheet(isPresented: $showLanguagePicker) {
                 LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
@@ -561,21 +559,25 @@ struct ContentView: View {
                 sectionHeader("Recent", systemImage: "clock.arrow.circlepath")
                 Spacer()
                 Button {
-                    showClearRecentHistoryAlert = true
+                    showTranslationHistory = true
                 } label: {
-                    Text("Clear")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary.opacity(0.7))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 4) {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("View all")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(.secondary.opacity(0.75))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 4)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(recentPhrases.phrases) { phrase in
+                    ForEach(Array(recentPhrases.phrases.prefix(5))) { phrase in
                         Button {
                             restoreRecentPhrase(phrase)
                         } label: {
@@ -2010,37 +2012,6 @@ struct ContentView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func clearRecentHistoryAndUI() {
-        contextRetranslationTask?.cancel()
-        translationParsingTask?.cancel()
-        recentTranslationPrewarmTask?.cancel()
-        translationService.cancelTranslation()
-        translationCache.removeAll()
-        translationSectionCache.removeAll()
-        parsedTranslationSections = []
-        speechRecognizer.transcribedText = ""
-        speechRecognizer.errorMessage = nil
-        translationContext = ""
-        appliedCustomContext = ""
-        selectedContextTag = ""
-        copiedId = nil
-        showCompletionCheck = false
-        isTranscriptionFocused = false
-        isContextFocused = false
-        suggestReplyService.cancel()
-        replyCoachService.cancel()
-        suggestedReplyHistory.removeAll()
-        suggestedReplyCache.removeAll()
-        replyCoachThreads.removeAll()
-        activeReplyCoachSheet = nil
-        activeReplyCoachSource = ""
-
-        withAnimation(.easeOut(duration: 0.25)) {
-            recentPhrases.clear()
-        }
-        recentChipsFrame = .zero
-    }
-
     private func requestTranslation(for text: String, consumeUsage: Bool, resetOutput: Bool) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
@@ -2240,7 +2211,7 @@ struct ContentView: View {
         var parts: [String] = []
 
         if !contextTag.isEmpty {
-            parts.append("Tone: \(contextTag)")
+            parts.append(formattedContextTag(contextTag))
         }
 
         if !customContext.isEmpty {
@@ -2248,6 +2219,17 @@ struct ContentView: View {
         }
 
         return parts.joined(separator: "\n")
+    }
+
+    private func formattedContextTag(_ contextTag: String) -> String {
+        guard contextTag == easyJapaneseContextTag else {
+            return "Tone: \(contextTag)"
+        }
+
+        return """
+        Tone: \(contextTag)
+        Instruction: Use very easy Japanese words, common beginner-friendly vocabulary, short sentences, and simple grammar. Avoid rare kanji, idioms, slang, and advanced phrasing unless needed for the meaning.
+        """
     }
 
     private func cacheCurrentTranslation(text: String, translatedText: String, contextTag: String, customContext: String) {
@@ -2831,6 +2813,286 @@ struct ContentView: View {
                 return true
             }
         }
+    }
+}
+
+// MARK: - Translation History
+
+private struct TranslationHistoryGroup: Identifiable {
+    let date: Date
+    let phrases: [RecentPhrase]
+
+    var id: Date { date }
+}
+
+struct TranslationHistoryView: View {
+    @ObservedObject var recentPhrases: RecentPhraseStore
+    let onSelect: (RecentPhrase) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var searchText = ""
+    @State private var showClearAllAlert = false
+
+    private var filteredPhrases: [RecentPhrase] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return recentPhrases.phrases }
+
+        return recentPhrases.phrases.filter { phrase in
+            phrase.sourceText.localizedCaseInsensitiveContains(query) ||
+                phrase.translatedText.localizedCaseInsensitiveContains(query) ||
+                (phrase.contextTag?.localizedCaseInsensitiveContains(query) ?? false) ||
+                (phrase.customContext?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
+
+    private var groupedPhrases: [TranslationHistoryGroup] {
+        let calendar = Calendar.current
+        let groups = Dictionary(grouping: filteredPhrases) { phrase in
+            calendar.startOfDay(for: phrase.timestamp)
+        }
+
+        return groups
+            .map { date, phrases in
+                TranslationHistoryGroup(
+                    date: date,
+                    phrases: phrases.sorted { $0.timestamp > $1.timestamp }
+                )
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppTheme.backgroundGradient(for: colorScheme)
+                    .ignoresSafeArea()
+
+                if recentPhrases.phrases.isEmpty {
+                    emptyState(
+                        icon: "clock.arrow.circlepath",
+                        title: "No history yet",
+                        message: "Translations will appear here."
+                    )
+                } else if filteredPhrases.isEmpty {
+                    emptyState(
+                        icon: "magnifyingglass",
+                        title: "No matches",
+                        message: "Try another word or phrase."
+                    )
+                } else {
+                    historyList
+                }
+            }
+            .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search translations")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        dismiss()
+                    }
+                }
+
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button(role: .destructive) {
+                            showClearAllAlert = true
+                        } label: {
+                            Label("Clear All", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .disabled(recentPhrases.phrases.isEmpty)
+                    .accessibilityLabel("History actions")
+                }
+            }
+            .alert("Clear History?", isPresented: $showClearAllAlert) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear All", role: .destructive) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        recentPhrases.clear()
+                    }
+                }
+            } message: {
+                Text("This removes all saved translation history. Your current draft stays unchanged.")
+            }
+        }
+    }
+
+    private var historyList: some View {
+        List {
+            ForEach(groupedPhrases) { group in
+                dateHeader(group.date)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+
+                ForEach(group.phrases) { phrase in
+                    historyRow(phrase)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.visible)
+                        .listRowSeparatorTint(AppTheme.surfaceBorder(for: colorScheme))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                recentPhrases.remove(phrase)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 1)
+        .scrollContentBackground(.hidden)
+        .background(Color.clear)
+    }
+
+    private func historyRow(_ phrase: RecentPhrase) -> some View {
+        Button {
+            onSelect(phrase)
+            dismiss()
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(phrase.sourceText)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Spacer(minLength: 8)
+
+                    Text(timeTitle(for: phrase.timestamp))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                let preview = japanesePreview(from: phrase.translatedText)
+                if !preview.isEmpty {
+                    Text(preview)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                if let context = contextLabel(for: phrase) {
+                    Text(context)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Restore translation")
+    }
+
+    private func dateHeader(_ date: Date) -> some View {
+        Text(dateTitle(for: date))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 5)
+            .background(AppTheme.controlFill(for: colorScheme))
+    }
+
+    private func emptyState(icon: String, title: String, message: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+    }
+
+    private func dateTitle(for date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return "Today"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    private func timeTitle(for date: Date) -> String {
+        date.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
+    }
+
+    private func contextLabel(for phrase: RecentPhrase) -> String? {
+        let customContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !customContext.isEmpty {
+            return "Freeform"
+        }
+
+        let tag = phrase.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return tag.isEmpty ? nil : tag
+    }
+
+    private func japanesePreview(from translatedText: String) -> String {
+        let content = sectionContent(
+            in: translatedText,
+            marker: TranslationSectionKind.japanese.marker,
+            nextMarkers: [
+                TranslationSectionKind.furigana.marker,
+                TranslationSectionKind.reading.marker,
+                TranslationSectionKind.vocabulary.marker
+            ]
+        )
+        if !content.isEmpty {
+            return normalizePreview(content)
+        }
+
+        return normalizePreview(fallbackPreview(from: translatedText))
+    }
+
+    private func sectionContent(in text: String, marker: String, nextMarkers: [String]) -> String {
+        guard let startRange = text.range(of: marker) else { return "" }
+        let contentStart = startRange.upperBound
+        let contentEnd = nextMarkers
+            .compactMap { nextMarker in
+                text.range(of: nextMarker, range: contentStart..<text.endIndex)?.lowerBound
+            }
+            .min() ?? text.endIndex
+
+        return String(text[contentStart..<contentEnd])
+    }
+
+    private func fallbackPreview(from text: String) -> String {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { line in
+                !line.isEmpty &&
+                    !TranslationSectionKind.ordered.contains { line.contains($0.marker) }
+            } ?? text
+    }
+
+    private func normalizePreview(_ text: String) -> String {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 }
 

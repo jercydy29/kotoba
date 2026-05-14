@@ -25,7 +25,7 @@ class RecentPhraseStore: ObservableObject {
     @Published var phrases: [RecentPhrase] = []
 
     private let key = "recentPhrases"
-    private let maxCount = 5
+    private let maxCount = 100
 
     init() {
         load()
