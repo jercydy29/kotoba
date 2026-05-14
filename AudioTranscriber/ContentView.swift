@@ -109,6 +109,7 @@ struct ContentView: View {
     @State private var isDictionaryDismissSwipeActive = false
     @State private var recentChipsFrame: CGRect = .zero
     @State private var contextChipsFrame: CGRect = .zero
+    @State private var isRecentSwipeSuppressingSelection = false
     @State private var isContextChipSwipeSuppressingSelection = false
     @State private var contextInputFrame: CGRect = .zero
     @State private var transcriptionInputFrame: CGRect = .zero
@@ -559,6 +560,11 @@ struct ContentView: View {
                 sectionHeader("Recent", systemImage: "clock.arrow.circlepath")
                 Spacer()
                 Button {
+                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                    guard !isRecentSwipeSuppressingSelection else {
+                        resetRecentSwipeSuppression()
+                        return
+                    }
                     showTranslationHistory = true
                 } label: {
                     HStack(spacing: 4) {
@@ -579,6 +585,11 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     ForEach(Array(recentPhrases.phrases.prefix(5))) { phrase in
                         Button {
+                            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                            guard !isRecentSwipeSuppressingSelection else {
+                                resetRecentSwipeSuppression()
+                                return
+                            }
                             restoreRecentPhrase(phrase)
                         } label: {
                             Text(phrase.sourceText)
@@ -595,18 +606,19 @@ struct ContentView: View {
                     }
                 }
             }
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: RecentChipsFramePreferenceKey.self,
-                        value: proxy.frame(in: .global)
-                    )
-                }
-            )
-            .onPreferenceChange(RecentChipsFramePreferenceKey.self) { frame in
-                recentChipsFrame = frame
-            }
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: RecentChipsFramePreferenceKey.self,
+                    value: proxy.frame(in: .global)
+                )
+            }
+        )
+        .onPreferenceChange(RecentChipsFramePreferenceKey.self) { frame in
+            recentChipsFrame = frame
+        }
+        .simultaneousGesture(recentSwipeSuppressionGesture)
     }
 
     // MARK: - Context Card
@@ -2112,6 +2124,27 @@ struct ContentView: View {
         )
         DispatchQueue.main.async {
             isRestoringRecentPhrase = false
+        }
+    }
+
+    private var recentSwipeSuppressionGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                let horizontalMovement = abs(value.translation.width)
+                let verticalMovement = abs(value.translation.height)
+
+                guard horizontalMovement > verticalMovement else { return }
+
+                isRecentSwipeSuppressingSelection = true
+            }
+            .onEnded { _ in
+                resetRecentSwipeSuppression()
+            }
+    }
+
+    private func resetRecentSwipeSuppression() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            isRecentSwipeSuppressingSelection = false
         }
     }
 
