@@ -327,16 +327,6 @@ struct SettingsView: View {
                         .listRowBackground(rowBackground)
 
                         ProFeatureRow(
-                            title: "Freeform context",
-                            subtitle: "Write your own tone and situation notes.",
-                            systemImage: "text.quote",
-                            isUnlocked: isSubscribed
-                        ) {
-                            if !isSubscribed { showPaywall = true }
-                        }
-                        .listRowBackground(rowBackground)
-
-                        ProFeatureRow(
                             title: "Reply coach",
                             subtitle: "Generate and practice natural replies.",
                             systemImage: "bubble.left.and.bubble.right.fill",
