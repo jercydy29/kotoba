@@ -1380,7 +1380,7 @@ struct ContentView: View {
                         .accessibilityLabel("Generate next conversation message")
                     }
                     .background(AppThemeBackground())
-                    .navigationTitle("Freeform")
+                    .navigationTitle("Reply Coach")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -3082,7 +3082,7 @@ struct TranslationHistoryView: View {
     private func contextLabel(for phrase: RecentPhrase) -> String? {
         let customContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !customContext.isEmpty {
-            return "Freeform"
+            return "Custom context"
         }
 
         let tag = phrase.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
