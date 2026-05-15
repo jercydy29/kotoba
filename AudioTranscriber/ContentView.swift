@@ -2895,6 +2895,12 @@ struct TranslationHistoryView: View {
             .sorted { $0.date > $1.date }
     }
 
+    private var historyHeaderBackground: Color {
+        colorScheme == .dark
+            ? AppTheme.secondary.opacity(0.14)
+            : AppTheme.highlight.opacity(0.26)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -3039,7 +3045,7 @@ struct TranslationHistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.vertical, 5)
-            .background(AppTheme.controlFill(for: colorScheme))
+            .background(historyHeaderBackground)
     }
 
     private func emptyState(icon: String, title: String, message: String) -> some View {
