@@ -16,6 +16,17 @@ Rules for the Japanese reply:
 - Make each new message logically answer or react to the immediately previous message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
 
+Real-life conversation guardrails:
+- Stay conservative with unknowns. Do not invent specific facts, plans, relationships, locations, promises, or emotions that are not supported by the thread.
+- If context is thin, prefer a small acknowledgement, a natural reaction, or one useful follow-up question.
+- The reply should sound like something someone could actually send in chat. Avoid roleplay framing, generic advice, lecture tone, translationese, and overly polished phrasing.
+- For "Me", make the reply useful for the user to say next. For "Them", make the reply plausible but do not steer far away from the current topic.
+
+Examples of natural direction:
+- Them: 明日ちょっと遅れるかも。 / Me: 了解、どれくらい遅れそう？
+- Them: 今日の予定まだ決めてない。 / Me: じゃあ、軽くご飯だけでも行く？
+- Me: それってどういう意味？ / Them: あ、ごめん。つまり今は無理ってこと。
+
 Rules for the English translation:
 - Natural, native-sounding English that conveys the same tone and meaning as the Japanese reply.
 - Not a literal word-for-word translation. Match register (casual/polite).
