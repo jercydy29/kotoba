@@ -102,6 +102,38 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(indexByWord["本"], "Top results: \(topWordSummary(results))"), 2)
     }
 
+    func testSoPrefersExactKanaEntriesBeforeEnglishGlossMatches() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("so", mode: .fast).allMatches
+        let indexByWord = firstIndices(in: results)
+        let dakaraIndex = try XCTUnwrap(indexByWord["だから"], "Top results: \(topWordSummary(results, limit: 12))")
+
+        XCTAssertEqual(results.first?.word, "祖", "Top results: \(topWordSummary(results, limit: 12))")
+        XCTAssertLessThan(dakaraIndex, 12, "Expected だから near the top for so. Top results: \(topWordSummary(results, limit: 12))")
+        for exactKanaWord in ["粗", "疎", "俎", "素"] {
+            XCTAssertLessThan(
+                try XCTUnwrap(indexByWord[exactKanaWord], "Top results: \(topWordSummary(results, limit: 12))"),
+                dakaraIndex,
+                "Expected exact そ entry \(exactKanaWord) before connector gloss match だから. Top results: \(topWordSummary(results, limit: 12))"
+            )
+        }
+    }
+
+    func testThereforeStillFindsConnectorGlosses() throws {
+        let database = try makeDatabase()
+        let results = database.search("therefore")
+        let topWords = Set(results.prefix(10).map(\.word))
+
+        XCTAssertFalse(
+            topWords.isDisjoint(with: ["故に", "従って"]),
+            "Expected core therefore entries near the top. Top results: \(topWordSummary(results, limit: 12))"
+        )
+        XCTAssertFalse(
+            topWords.isDisjoint(with: ["其れで", "だから", "其処で", "ですから"]),
+            "Expected so/therefore connector entries near the top. Top results: \(topWordSummary(results, limit: 12))"
+        )
+    }
+
     func testJapaneseExactMatchStaysFirst() throws {
         let database = try makeDatabase()
         let results = database.search("走る")

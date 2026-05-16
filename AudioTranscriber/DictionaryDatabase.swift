@@ -812,6 +812,39 @@ final class DictionaryDatabase: Sendable {
         ]
     ]
 
+    private static func latinConnectorPreferences(for context: LatinSearchContext) -> [(word: String, score: Int)] {
+        if context.query == "so" {
+            return [
+                ("だから", 6_100),
+                ("ですから", 6_000),
+                ("ので", 5_600),
+                ("なので", 5_500),
+                ("それ故", 0),
+                ("それ故に", 0),
+                ("其れで", 0),
+                ("其処で", 0)
+            ]
+        }
+
+        let tokenSet = Set(context.tokens)
+        if context.query == "therefore" || tokenSet.isSuperset(of: ["so", "therefore"]) {
+            return [
+                ("故に", 1_200),
+                ("従って", 1_100),
+                ("だから", 1_000),
+                ("ですから", 950),
+                ("其れで", 850),
+                ("其処で", 800),
+                ("ので", 700),
+                ("なので", 650),
+                ("それ故", 600),
+                ("それ故に", 600)
+            ]
+        }
+
+        return []
+    }
+
     private struct JapaneseSearchContext {
         let query: String
         let directVariants: [String]
@@ -953,6 +986,8 @@ final class DictionaryDatabase: Sendable {
             }
         }
 
+        appendUniqueIDs(try fetchLatinConnectorWordIDs(db: db, context: context), to: &orderedIDs, seen: &seen)
+
         let exactPattern = "\"\(escapedFTS(normalizedQuery))\""
         appendUniqueIDs(try fetchFTSWordIDs(db: db, pattern: exactPattern, limit: 120), to: &orderedIDs, seen: &seen)
 
@@ -1033,6 +1068,18 @@ final class DictionaryDatabase: Sendable {
 
         guard !partialMatches.isEmpty else { return .empty }
         return DictionarySearchResults(primaryMatches: [], partialMatches: partialMatches)
+    }
+
+    private func fetchLatinConnectorWordIDs(db: Database, context: LatinSearchContext) throws -> [Int64] {
+        let preferences = Self.latinConnectorPreferences(for: context)
+        guard !preferences.isEmpty else { return [] }
+
+        var orderedIDs: [Int64] = []
+        var seen = Set<Int64>()
+        for preference in preferences {
+            appendUniqueIDs(try fetchExactWordIDs(db: db, query: preference.word, limit: 4), to: &orderedIDs, seen: &seen)
+        }
+        return orderedIDs
     }
 
     private func searchLatinDefinitionTokenMatch(
@@ -1452,6 +1499,9 @@ final class DictionaryDatabase: Sendable {
         let hasExactKanaHeadwordMatch = context.kanaForms.contains { kana in
             japaneseForms.contains(where: { $0 == kana })
         }
+        let hasExactPreferredKanaHeadwordMatch = context.isSingleToken && context.kanaForms.first.map { kana in
+            japaneseForms.contains(where: { $0 == kana })
+        } ?? false
         let hasPrefixKanaHeadwordMatch = context.kanaForms.contains { kana in
             japaneseForms.contains(where: { $0.hasPrefix(kana) })
         }
@@ -1492,6 +1542,13 @@ final class DictionaryDatabase: Sendable {
             score += word.isCommon ? 1_800 : -600
         }
 
+        if hasExactPreferredKanaHeadwordMatch {
+            score += 7_000
+            if !word.isCommon && glossMatch.score > 0 {
+                score -= glossMatch.score + 500
+            }
+        }
+
         let verbBonus = verbLike ? 280 : 0
         score += verbBonus
 
@@ -1504,6 +1561,7 @@ final class DictionaryDatabase: Sendable {
         }
 
         score += learnerPreferenceBonus(for: word, context: context)
+        score += latinConnectorPreferenceBonus(for: word, context: context)
 
         if !isPrimaryMatch {
             score -= 900
@@ -1545,6 +1603,12 @@ final class DictionaryDatabase: Sendable {
         }
 
         return preferredHeadwords["\(word.word)|\(word.reading)"] ?? 0
+    }
+
+    private func latinConnectorPreferenceBonus(for word: JishoWord, context: LatinSearchContext) -> Int {
+        Self.latinConnectorPreferences(for: context).first { preference in
+            preference.word == word.word
+        }?.score ?? 0
     }
 
     private func compareRankedWords(_ lhs: RankedWord, _ rhs: RankedWord) -> Bool {
