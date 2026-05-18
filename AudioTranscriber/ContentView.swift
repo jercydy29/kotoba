@@ -89,8 +89,9 @@ struct ContentView: View {
     @State private var parsedTranslationSections: [TranslationSection] = []
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
-    @AppStorage("translationCount") private var translationCount = 0
-    private let freeTranslationLimit = 5
+    @State private var freeTranslationUsageCount = 0
+    private let freeTranslationQuota = FreeTranslationQuota()
+    private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
@@ -123,12 +124,8 @@ struct ContentView: View {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
     }
 
-    private var canTranslate: Bool {
-        isSubscribed || translationCount < freeTranslationLimit
-    }
-
     private var freeUsesRemaining: Int {
-        max(freeTranslationLimit - translationCount, 0)
+        max(freeTranslationLimit - freeTranslationUsageCount, 0)
     }
 
     private var shouldSuppressHomeActionForDictionaryInteraction: Bool {
@@ -148,6 +145,7 @@ struct ContentView: View {
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     private let micVisualSize: CGFloat = 72
     private let micHitTargetSize: CGFloat = 104
@@ -316,7 +314,13 @@ struct ContentView: View {
             .onChange(of: selectedLanguageRaw) { newValue in
                 speechRecognizer.currentLocale = newValue
             }
+            .onChange(of: scenePhase) { newValue in
+                if newValue == .active {
+                    refreshFreeTranslationQuota()
+                }
+            }
             .onAppear {
+                refreshFreeTranslationQuota()
                 speechRecognizer.currentLocale = selectedLanguageRaw
                 dictionaryOpenOffset = 0
                 isDictionaryOpenSwipeActive = false
@@ -2059,13 +2063,15 @@ struct ContentView: View {
             return
         }
 
-        guard canTranslate || !consumeUsage else {
-            showPaywall = true
-            return
-        }
-
         if consumeUsage && !isSubscribed {
-            translationCount += 1
+            guard freeTranslationQuota.consume() else {
+                refreshFreeTranslationQuota()
+                showPaywall = true
+                return
+            }
+            refreshFreeTranslationQuota()
+        } else {
+            refreshFreeTranslationQuota()
         }
 
         contextRetranslationTask?.cancel()
@@ -2092,6 +2098,10 @@ struct ContentView: View {
                 customContext: customContext
             )
         }
+    }
+
+    private func refreshFreeTranslationQuota() {
+        freeTranslationUsageCount = freeTranslationQuota.count()
     }
 
     private func restoreRecentPhrase(_ phrase: RecentPhrase) {

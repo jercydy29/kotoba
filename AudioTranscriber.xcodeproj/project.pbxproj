@@ -26,12 +26,14 @@
 		A1000010 /* WordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000013 /* WordDetailView.swift */; };
 		A1000011 /* SuggestReplyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000015 /* SuggestReplyService.swift */; };
 		A1000012 /* SpeechPlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000016 /* SpeechPlaybackService.swift */; };
+		A1000013 /* FreeTranslationQuota.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000017 /* FreeTranslationQuota.swift */; };
 		D1000002 /* DictionaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000001 /* DictionaryView.swift */; };
 		D1000006 /* ConjugationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000005 /* ConjugationEngine.swift */; };
 		E1000003 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = E1000002 /* GRDB */; };
 		E1000005 /* DictionaryDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000004 /* DictionaryDatabase.swift */; };
 		E1000007 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 		T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000001 /* DictionaryDatabaseSearchTests.swift */; };
+		T1000003 /* FreeTranslationQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000003 /* FreeTranslationQuotaTests.swift */; };
 		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 /* End PBXBuildFile section */
 
@@ -68,12 +70,14 @@
 		A2000014 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		A2000015 /* SuggestReplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestReplyService.swift; sourceTree = "<group>"; };
 		A2000016 /* SpeechPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlaybackService.swift; sourceTree = "<group>"; };
+		A2000017 /* FreeTranslationQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuota.swift; sourceTree = "<group>"; };
 		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
 		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
 		E1000004 /* DictionaryDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabase.swift; sourceTree = "<group>"; };
 		E1000006 /* dictionary.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = dictionary.db; sourceTree = "<group>"; };
 		T2000001 /* DictionaryDatabaseSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabaseSearchTests.swift; sourceTree = "<group>"; };
+		T2000003 /* FreeTranslationQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuotaTests.swift; sourceTree = "<group>"; };
 		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -135,6 +139,7 @@
 				A2000016 /* SpeechPlaybackService.swift */,
 				A2000005 /* SettingsView.swift */,
 				A2000006 /* TranslationService.swift */,
+				A2000017 /* FreeTranslationQuota.swift */,
 				A2000015 /* SuggestReplyService.swift */,
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
@@ -185,6 +190,7 @@
 			isa = PBXGroup;
 			children = (
 				T2000001 /* DictionaryDatabaseSearchTests.swift */,
+				T2000003 /* FreeTranslationQuotaTests.swift */,
 			);
 			path = AudioTranscriberTests;
 			sourceTree = "<group>";
@@ -338,6 +344,7 @@
 				A1000012 /* SpeechPlaybackService.swift in Sources */,
 				A1000004 /* SettingsView.swift in Sources */,
 				A1000005 /* TranslationService.swift in Sources */,
+				A1000013 /* FreeTranslationQuota.swift in Sources */,
 				A1000011 /* SuggestReplyService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,
 				A1000009 /* RecentPhraseStore.swift in Sources */,
@@ -359,6 +366,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */,
+				T1000003 /* FreeTranslationQuotaTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -494,6 +502,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = M8UKN2S624;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Pods/MLKitCommon/Frameworks",
+					"$(SRCROOT)/Pods/MLKitDigitalInkRecognition/Frameworks",
+					"$(SRCROOT)/Pods/MLKitMDD/Frameworks",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -521,6 +535,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = M8UKN2S624;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Pods/MLKitCommon/Frameworks",
+					"$(SRCROOT)/Pods/MLKitDigitalInkRecognition/Frameworks",
+					"$(SRCROOT)/Pods/MLKitMDD/Frameworks",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
