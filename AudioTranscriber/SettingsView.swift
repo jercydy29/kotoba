@@ -327,6 +327,26 @@ struct SettingsView: View {
                         .listRowBackground(rowBackground)
 
                         ProFeatureRow(
+                            title: "Flashcards",
+                            subtitle: "Review saved words with custom study cards.",
+                            systemImage: "rectangle.stack.fill",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+
+                        ProFeatureRow(
+                            title: "Custom context",
+                            subtitle: "Guide tone, setting, and phrasing.",
+                            systemImage: "slider.horizontal.3",
+                            isUnlocked: isSubscribed
+                        ) {
+                            if !isSubscribed { showPaywall = true }
+                        }
+                        .listRowBackground(rowBackground)
+
+                        ProFeatureRow(
                             title: "Reply coach",
                             subtitle: "Generate and practice natural replies.",
                             systemImage: "bubble.left.and.bubble.right.fill",
@@ -338,7 +358,7 @@ struct SettingsView: View {
                     } header: {
                         sectionHeader("Kotoba Pro", systemImage: "sparkles")
                     } footer: {
-                        Text("Voice input, language selection, vocabulary extraction, dictionary search, and furigana stay free.")
+                        Text("Voice input, language selection, corrected English, vocabulary extraction, dictionary search, and furigana stay free.")
                     }
 
                     #if DEBUG

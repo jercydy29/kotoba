@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct PaywallView: View {
-    @AppStorage("isSubscribed") private var isSubscribed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedPlan: String = "yearly"
+    @State private var showPurchaseUnavailableAlert = false
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -56,10 +57,7 @@ struct PaywallView: View {
                             period: "/year",
                             detail: "Just $1.67/month",
                             recommended: true
-                        ) {
-                            isSubscribed = true
-                            dismiss()
-                        }
+                        )
 
                         // Monthly option
                         pricingOption(
@@ -68,16 +66,12 @@ struct PaywallView: View {
                             period: "/month",
                             detail: nil,
                             recommended: false
-                        ) {
-                            isSubscribed = true
-                            dismiss()
-                        }
+                        )
                     }
 
                     // CTA button
                     Button {
-                        isSubscribed = true
-                        dismiss()
+                        showPurchaseUnavailableAlert = true
                     } label: {
                         Text("Continue")
                             .font(.system(size: 16, weight: .bold))
@@ -93,8 +87,7 @@ struct PaywallView: View {
 
                     // Restore purchases
                     Button {
-                        isSubscribed = true
-                        dismiss()
+                        showPurchaseUnavailableAlert = true
                     } label: {
                         Text("Restore Purchases")
                             .font(.system(size: 13, weight: .medium))
@@ -126,6 +119,11 @@ struct PaywallView: View {
             .padding(.trailing, 20)
             .padding(.top, 16)
         }
+        .alert("Purchases unavailable", isPresented: $showPurchaseUnavailableAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Purchases are not connected in this build yet. Pro unlock will be available after StoreKit is configured.")
+        }
     }
 
     // MARK: - Feature Data
@@ -140,7 +138,7 @@ struct PaywallView: View {
         Feature(icon: "infinity", title: "Unlimited translations", subtitle: "No daily limits or restrictions"),
         Feature(icon: "heart", title: "Save favorites & words", subtitle: "Build your personal phrase collection"),
         Feature(icon: "rectangle.stack", title: "Flashcards", subtitle: "Review saved words with custom study cards"),
-        Feature(icon: "text.badge.checkmark", title: "Corrected English", subtitle: "See grammar improvements on your input"),
+        Feature(icon: "slider.horizontal.3", title: "Custom context", subtitle: "Guide tone, setting, and phrasing"),
         Feature(icon: "bubble.left.and.bubble.right", title: "Reply coach", subtitle: "Practice natural follow-up replies"),
     ]
 
@@ -171,9 +169,7 @@ struct PaywallView: View {
 
     // MARK: - Pricing Option
 
-    @State private var selectedPlan: String = "yearly"
-
-    private func pricingOption(label: String, price: String, period: String, detail: String?, recommended: Bool, action: @escaping () -> Void) -> some View {
+    private func pricingOption(label: String, price: String, period: String, detail: String?, recommended: Bool) -> some View {
         let planId = label.lowercased()
         let isSelected = selectedPlan == planId
 
