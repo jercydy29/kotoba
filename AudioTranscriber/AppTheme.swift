@@ -353,21 +353,24 @@ struct FuriganaSentenceText: View {
 
     private func tokenView(_ token: ExampleSentence.FuriganaToken) -> some View {
         VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 12)
+
+            Text(token.surface)
+                .font(baseFont)
+                .foregroundColor(baseColor)
+                .fixedSize(horizontal: true, vertical: true)
+        }
+        // Keep ruby out of layout width so it stays anchored to the base glyphs
+        // instead of shifting nearby Japanese text and looking attached to the wrong token.
+        .overlay(alignment: .top) {
             if let reading = token.reading {
                 Text(reading)
                     .font(readingFont)
                     .foregroundColor(readingColor)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: true)
-            } else {
-                Color.clear
-                    .frame(height: 12)
             }
-
-            Text(token.surface)
-                .font(baseFont)
-                .foregroundColor(baseColor)
-                .fixedSize(horizontal: true, vertical: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(

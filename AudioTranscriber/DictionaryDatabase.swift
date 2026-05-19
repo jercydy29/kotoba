@@ -283,30 +283,141 @@ enum SentenceFuriganaTokenizer {
         }
 
         return splitKanaAffixes(
-            in: applyContextualReadings(
-                to: applyPreferredReadings(
-                    preferredReadings,
+            in: applyPreferredReadings(
+                preferredReadings,
+                to: applyDictionaryReadings(
                     to: mergeCompoundReadings(
                         in: furiganaTokens,
                         compoundReadingProvider: compoundReadingProvider
-                    )
+                    ),
+                    readingProvider: compoundReadingProvider
                 )
             )
         )
     }
 
-    private static func applyContextualReadings(
-        to tokens: [ExampleSentence.FuriganaToken]
+    private static func applyDictionaryReadings(
+        to tokens: [ExampleSentence.FuriganaToken],
+        readingProvider: ((String) -> String?)?
     ) -> [ExampleSentence.FuriganaToken] {
-        tokens.enumerated().map { index, token in
-            if token.surface == "何を" {
-                return ExampleSentence.FuriganaToken(surface: token.surface, reading: "なにを")
+        guard let readingProvider else { return tokens }
+
+        return tokens.enumerated().map { index, token in
+            guard containsKanji(token.surface),
+                  let reading = dictionaryReading(
+                    for: token.surface,
+                    before: tokens[safe: index + 1]?.surface,
+                    currentReading: token.reading,
+                    readingProvider: readingProvider
+                  ),
+                  !reading.isEmpty else {
+                return token
             }
-            if token.surface == "何", tokens[safe: index + 1]?.surface == "を" {
-                return ExampleSentence.FuriganaToken(surface: token.surface, reading: "なに")
-            }
-            return token
+
+            return ExampleSentence.FuriganaToken(surface: token.surface, reading: reading)
         }
+    }
+
+    private static func dictionaryReading(
+        for surface: String,
+        before nextSurface: String?,
+        currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        if let stemReading = verbStemReading(
+            for: surface,
+            before: nextSurface,
+            matching: currentReading,
+            readingProvider: readingProvider
+        ) {
+            return stemReading
+        }
+
+        if let adjectiveStemReading = iAdjectiveStemReading(
+            for: surface,
+            before: nextSurface,
+            readingProvider: readingProvider
+        ) {
+            return adjectiveStemReading
+        }
+
+        if let contextualReading = contextualSingleKanjiReading(for: surface, before: nextSurface) {
+            return contextualReading
+        }
+
+        if isSingleKanji(surface),
+           let currentReading = currentReading?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !currentReading.isEmpty {
+            return currentReading
+        }
+
+        return readingProvider(surface)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func contextualSingleKanjiReading(
+        for surface: String,
+        before nextSurface: String?
+    ) -> String? {
+        guard surface == "何",
+              ["が", "を", "も"].contains(nextSurface) else {
+            return nil
+        }
+
+        return "なに"
+    }
+
+    private static func inflectableStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        matching currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        verbStemReading(for: surface, before: nextSurface, matching: currentReading, readingProvider: readingProvider)
+            ?? iAdjectiveStemReading(for: surface, before: nextSurface, readingProvider: readingProvider)
+    }
+
+    private static func verbStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        matching currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard isAllKanji(surface),
+              nextSurface?.allSatisfy(isKana) == true,
+              let currentReading = currentReading?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !currentReading.isEmpty else {
+            return nil
+        }
+
+        for ending in ["る", "う", "く", "ぐ", "す", "つ", "ぬ", "ぶ", "む"] {
+            guard var reading = readingProvider(surface + ending)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  reading.hasSuffix(ending) else {
+                continue
+            }
+
+            reading.removeLast()
+            if reading == currentReading {
+                return reading
+            }
+        }
+
+        return nil
+    }
+
+    private static func iAdjectiveStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard isAllKanji(surface),
+              nextSurface?.allSatisfy(isKana) == true,
+              var reading = readingProvider(surface + "い")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              reading.hasSuffix("い") else {
+            return nil
+        }
+
+        reading.removeLast()
+        return reading.isEmpty ? nil : reading
     }
 
     private static func applyPreferredReadings(
@@ -339,6 +450,11 @@ enum SentenceFuriganaTokenizer {
 
         while index < tokens.count {
             if index + 1 < tokens.count,
+               !shouldKeepRightKanjiSeparate(
+                tokens[index + 1],
+                before: tokens[safe: index + 2]?.surface,
+                compoundReadingProvider: compoundReadingProvider
+               ),
                let compound = mergedKanjiCompound(
                 tokens[index],
                 tokens[index + 1],
@@ -354,6 +470,26 @@ enum SentenceFuriganaTokenizer {
         }
 
         return merged
+    }
+
+    private static func shouldKeepRightKanjiSeparate(
+        _ right: ExampleSentence.FuriganaToken,
+        before nextSurface: String?,
+        compoundReadingProvider: ((String) -> String?)?
+    ) -> Bool {
+        guard let compoundReadingProvider,
+              let currentReading = right.reading?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !currentReading.isEmpty,
+              let stemReading = inflectableStemReading(
+                for: right.surface,
+                before: nextSurface,
+                matching: currentReading,
+                readingProvider: compoundReadingProvider
+              ) else {
+            return false
+        }
+
+        return currentReading == stemReading
     }
 
     private static func mergedKanjiCompound(
@@ -472,6 +608,10 @@ enum SentenceFuriganaTokenizer {
 
     private static func isAllKanji(_ text: String) -> Bool {
         !text.isEmpty && text.allSatisfy(isKanji)
+    }
+
+    private static func isSingleKanji(_ text: String) -> Bool {
+        text.count == 1 && text.allSatisfy(isKanji)
     }
 
     private static func isKanji(_ character: Character) -> Bool {
@@ -654,23 +794,29 @@ final class DictionaryDatabase: Sendable {
 
     private func furiganaReading(for surface: String, db: Database) throws -> String? {
         if let reading: String = try Row.fetchOne(db, sql: """
+            WITH candidates AS (
+                SELECT id, reading, is_common
+                FROM words
+                WHERE word = ? AND reading != ''
+
+                UNION ALL
+
+                SELECT w.id, forms.reading, w.is_common
+                FROM other_forms forms
+                JOIN words w ON w.id = forms.word_id
+                WHERE forms.word = ? AND forms.reading != ''
+            )
             SELECT reading
-            FROM words
-            WHERE word = ? AND reading != ''
-            ORDER BY is_common DESC, length(reading) ASC
+            FROM candidates
+            LEFT JOIN senses ON senses.word_id = candidates.id
+            GROUP BY reading
+            ORDER BY max(is_common) DESC, count(senses.id) DESC, length(reading) ASC
             LIMIT 1
-        """, arguments: [surface])?["reading"] {
+        """, arguments: [surface, surface])?["reading"] {
             return reading
         }
 
-        return try Row.fetchOne(db, sql: """
-            SELECT forms.reading
-            FROM other_forms forms
-            JOIN words w ON w.id = forms.word_id
-            WHERE forms.word = ? AND forms.reading != ''
-            ORDER BY w.is_common DESC, length(forms.reading) ASC
-            LIMIT 1
-        """, arguments: [surface])?["reading"]
+        return nil
     }
 
     private func lookupStrict(_ query: String, db: Database) throws -> JishoWord? {
