@@ -72,10 +72,6 @@ struct ContentView: View {
     @State private var replyCoachThreads: [String: [ReplyCoachMessage]] = [:]
     @State private var activeReplyCoachSheet: ReplyCoachSheetContext?
     @State private var activeReplyCoachSource = ""
-    @State private var showReplyCoachDictionary = false
-    @State private var replyCoachDictionaryOpenOffset: CGFloat = 0
-    @State private var isReplyCoachDictionaryOpenSwipeActive = false
-    @State private var isReplyCoachDictionaryDismissSwipeActive = false
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var appliedCustomContext = ""
@@ -246,10 +242,6 @@ struct ContentView: View {
             .fullScreenCover(item: $activeReplyCoachSheet, onDismiss: {
                 replyCoachService.cancel()
                 activeReplyCoachSource = ""
-                showReplyCoachDictionary = false
-                replyCoachDictionaryOpenOffset = 0
-                isReplyCoachDictionaryOpenSwipeActive = false
-                isReplyCoachDictionaryDismissSwipeActive = false
             }) { context in
                 replyCoachSheet(for: context.source)
             }
@@ -1314,239 +1306,30 @@ struct ContentView: View {
     }
 
     private func replyCoachSheet(for japanese: String) -> some View {
-        GeometryReader { proxy in
-            ZStack {
-                NavigationStack {
-                    VStack(spacing: 0) {
-                        ScrollViewReader { proxy in
-                            ScrollView(showsIndicators: false) {
-                                VStack(spacing: 10) {
-                                    ForEach(replyCoachMessages(for: japanese)) { message in
-                                        replyCoachMessageBubble(message)
-                                            .id(message.id)
-                                    }
-
-                                    if activeReplyCoachSource == japanese {
-                                        if replyCoachService.isLoading {
-                                            HStack(spacing: 8) {
-                                                ProgressView().scaleEffect(0.7)
-                                                Text("Generating...")
-                                                    .font(.system(size: 13, weight: .medium))
-                                                    .foregroundColor(.secondary)
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.top, 6)
-                                        } else if let errorMsg = replyCoachService.errorMessage {
-                                            Text(errorMsg)
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundColor(.red.opacity(0.85))
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 12)
-                                .padding(.bottom, 18)
-                            }
-                            .scrollDisabled(
-                                showReplyCoachDictionary ||
-                                isReplyCoachDictionaryOpenSwipeActive ||
-                                isReplyCoachDictionaryDismissSwipeActive
-                            )
-                            .onChange(of: replyCoachMessages(for: japanese).last?.id) { messageID in
-                                guard let messageID else { return }
-                                withAnimation(.easeOut(duration: 0.2)) {
-                                    proxy.scrollTo(messageID, anchor: .bottom)
-                                }
-                            }
-                        }
-
-                        Divider().opacity(0.18)
-
-                        Button {
-                            startReplyCoachSuggestion(for: japanese)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: replyCoachService.isLoading && activeReplyCoachSource == japanese ? "sparkles" : "sparkle")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text(nextReplyCoachSpeaker(for: japanese) == .me ? "Generate Me" : "Generate Them")
-                                    .font(.system(size: 15, weight: .semibold))
-                            }
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
-                            .opacity(canRequestReplyCoachSuggestion(for: japanese) ? 1.0 : 0.55)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canRequestReplyCoachSuggestion(for: japanese))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .accessibilityLabel("Generate next conversation message")
-                    }
-                    .background(AppThemeBackground())
-                    .navigationTitle("Reply Coach")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") {
-                                activeReplyCoachSheet = nil
-                            }
-                        }
-
-                        ToolbarItem(placement: .primaryAction) {
-                            Button(role: .destructive) {
-                                clearReplyCoachThread(for: japanese)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .disabled(!canClearReplyCoachThread(for: japanese))
-                            .accessibilityLabel("Clear conversation coach")
-                        }
-                    }
-                }
-                .simultaneousGesture(replyCoachOpenDictionaryGesture(containerSize: proxy.size))
-
-                replyCoachDictionarySlideOver(containerWidth: proxy.size.width)
+        ReplyCoachSheetView(
+            messages: replyCoachMessages(for: japanese),
+            isActive: activeReplyCoachSource == japanese,
+            isLoading: replyCoachService.isLoading,
+            errorMessage: replyCoachService.errorMessage,
+            nextSpeaker: nextReplyCoachSpeaker(for: japanese),
+            canRequestSuggestion: canRequestReplyCoachSuggestion(for: japanese),
+            canClearThread: canClearReplyCoachThread(for: japanese),
+            colorScheme: colorScheme,
+            dismissRatio: dictionarySwipeDismissRatio,
+            flickRatio: dictionarySwipeFlickRatio,
+            onAppear: {
+                ensureReplyCoachThread(for: japanese)
+            },
+            onClose: {
+                activeReplyCoachSheet = nil
+            },
+            onClear: {
+                clearReplyCoachThread(for: japanese)
+            },
+            onGenerate: {
+                startReplyCoachSuggestion(for: japanese)
             }
-        }
-        .onAppear {
-            ensureReplyCoachThread(for: japanese)
-        }
-    }
-
-    @ViewBuilder
-    private func replyCoachDictionarySlideOver(containerWidth: CGFloat) -> some View {
-        if showReplyCoachDictionary || isReplyCoachDictionaryOpenSwipeActive {
-            let isPresented = showReplyCoachDictionary || isReplyCoachDictionaryOpenSwipeActive
-            DictionaryView(
-                isPresented: isPresented,
-                onDismiss: {
-                    showReplyCoachDictionary = false
-                    isReplyCoachDictionaryOpenSwipeActive = false
-                    isReplyCoachDictionaryDismissSwipeActive = false
-                    replyCoachDictionaryOpenOffset = containerWidth
-                },
-                onDismissInteractionChanged: { isActive in
-                    isReplyCoachDictionaryDismissSwipeActive = isActive
-                }
-            )
-            .offset(x: replyCoachDictionaryOpenOffset)
-            .allowsHitTesting(isPresented)
-            .accessibilityHidden(!isPresented)
-            .zIndex(1)
-        }
-    }
-
-    private func replyCoachOpenDictionaryGesture(containerSize: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in
-                handleReplyCoachOpenDictionarySwipeChanged(value, containerSize: containerSize)
-            }
-            .onEnded { value in
-                handleReplyCoachOpenDictionarySwipeEnded(value, containerWidth: containerSize.width)
-            }
-    }
-
-    private func handleReplyCoachOpenDictionarySwipeChanged(_ value: DragGesture.Value, containerSize: CGSize) {
-        guard !showReplyCoachDictionary else { return }
-        guard !isReplyCoachDictionaryDismissSwipeActive else { return }
-        guard value.startLocation.y < containerSize.height - 100 else { return }
-
-        if !isReplyCoachDictionaryOpenSwipeActive {
-            let horizontalMovement = value.translation.width
-            let verticalMovement = abs(value.translation.height)
-
-            guard horizontalMovement < 0 else { return }
-            guard abs(horizontalMovement) > verticalMovement else { return }
-
-            isReplyCoachDictionaryOpenSwipeActive = true
-            replyCoachDictionaryOpenOffset = containerSize.width
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-
-        guard isReplyCoachDictionaryOpenSwipeActive else { return }
-        replyCoachDictionaryOpenOffset = max(containerSize.width + min(value.translation.width, 0), 0)
-    }
-
-    private func handleReplyCoachOpenDictionarySwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        guard isReplyCoachDictionaryOpenSwipeActive else { return }
-
-        let travel = max(-value.translation.width, 0)
-        let projectedTravel = max(-value.predictedEndTranslation.width, 0)
-        let shouldOpen = travel >= containerWidth * dictionarySwipeDismissRatio ||
-            projectedTravel >= containerWidth * dictionarySwipeFlickRatio
-
-        if shouldOpen {
-            showReplyCoachDictionary = true
-
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
-                replyCoachDictionaryOpenOffset = 0
-            }
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                isReplyCoachDictionaryOpenSwipeActive = false
-                replyCoachDictionaryOpenOffset = 0
-            }
-            return
-        }
-
-        withAnimation(.easeOut(duration: 0.18)) {
-            replyCoachDictionaryOpenOffset = containerWidth
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            isReplyCoachDictionaryOpenSwipeActive = false
-            replyCoachDictionaryOpenOffset = 0
-        }
-    }
-
-    private func replyCoachMessageBubble(_ message: ReplyCoachMessage) -> some View {
-        let isMine = message.speaker == .me
-        let bubbleFill = isMine
-            ? AnyShapeStyle(Color.brandSecondary.opacity(colorScheme == .dark ? 0.26 : 0.18))
-            : AppTheme.controlFill(for: colorScheme)
-        let strokeColor = isMine
-            ? Color.brandHighlight.opacity(colorScheme == .dark ? 0.38 : 0.20)
-            : AppTheme.chromeStroke(for: colorScheme)
-
-        return HStack {
-            if isMine {
-                Spacer(minLength: 34)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(isMine ? "Me" : "Them")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.secondary)
-
-                FuriganaSentenceText(
-                    text: message.japanese,
-                    baseFont: .system(size: 16, weight: .medium, design: .rounded),
-                    readingFont: .system(size: 9, weight: .semibold),
-                    readingColor: colorScheme == .dark
-                        ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68)
-                )
-
-                if let translation = message.translation, !translation.isEmpty {
-                    Text(translation)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(bubbleFill, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(strokeColor, lineWidth: 0.75)
-            )
-
-            if !isMine {
-                Spacer(minLength: 34)
-            }
-        }
+        )
     }
 
     private func requestSuggestReply(japanese: String) {
@@ -3259,6 +3042,343 @@ private struct VocabularyPrimaryRowAlignment: AlignmentID {
 
 private extension VerticalAlignment {
     static let vocabularyPrimaryRow = VerticalAlignment(VocabularyPrimaryRowAlignment.self)
+}
+
+// MARK: - Reply Coach Conversation
+
+private struct ReplyCoachSheetView: View {
+    let messages: [ReplyCoachMessage]
+    let isActive: Bool
+    let isLoading: Bool
+    let errorMessage: String?
+    let nextSpeaker: ReplyCoachSpeaker
+    let canRequestSuggestion: Bool
+    let canClearThread: Bool
+    let colorScheme: ColorScheme
+    let dismissRatio: CGFloat
+    let flickRatio: CGFloat
+    let onAppear: () -> Void
+    let onClose: () -> Void
+    let onClear: () -> Void
+    let onGenerate: () -> Void
+
+    @State private var showDictionary = false
+    @State private var hasPreparedDictionary = false
+    @State private var dictionaryOpenOffset: CGFloat = 0
+    @State private var isDictionaryOpenSwipeActive = false
+    @State private var isDictionaryDismissSwipeActive = false
+
+    private var isDictionaryPresented: Bool {
+        showDictionary || isDictionaryOpenSwipeActive
+    }
+
+    private var isConversationScrollDisabled: Bool {
+        showDictionary || isDictionaryOpenSwipeActive || isDictionaryDismissSwipeActive
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        ReplyCoachConversationList(
+                            messages: messages,
+                            isActive: isActive,
+                            isLoading: isLoading,
+                            errorMessage: errorMessage,
+                            isScrollDisabled: isConversationScrollDisabled,
+                            colorScheme: colorScheme
+                        )
+                        .equatable()
+
+                        Divider().opacity(0.18)
+
+                        generateButton
+                    }
+                    .background(AppThemeBackground())
+                    .navigationTitle("Reply Coach")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", action: onClose)
+                        }
+
+                        ToolbarItem(placement: .primaryAction) {
+                            Button(role: .destructive, action: onClear) {
+                                Image(systemName: "trash")
+                            }
+                            .disabled(!canClearThread)
+                            .accessibilityLabel("Clear conversation coach")
+                        }
+                    }
+                }
+                .simultaneousGesture(openDictionaryGesture(containerSize: proxy.size))
+
+                dictionarySlideOver(containerWidth: proxy.size.width)
+            }
+            .onAppear {
+                onAppear()
+                hasPreparedDictionary = true
+                dictionaryOpenOffset = proxy.size.width
+            }
+        }
+    }
+
+    private var generateButton: some View {
+        Button(action: onGenerate) {
+            HStack(spacing: 8) {
+                Image(systemName: isLoading ? "sparkles" : "sparkle")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(nextSpeaker == .me ? "Generate Me" : "Generate Them")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(Color.white)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
+            .opacity(canRequestSuggestion ? 1.0 : 0.55)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canRequestSuggestion)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .accessibilityLabel("Generate next conversation message")
+    }
+
+    @ViewBuilder
+    private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
+        if showDictionary || isDictionaryOpenSwipeActive || hasPreparedDictionary {
+            let activeOffset = isDictionaryPresented ? dictionaryOpenOffset : containerWidth
+            ReplyCoachDictionaryContent(
+                isPresented: isDictionaryPresented,
+                onDismiss: {
+                    showDictionary = false
+                    isDictionaryOpenSwipeActive = false
+                    isDictionaryDismissSwipeActive = false
+                    dictionaryOpenOffset = containerWidth
+                },
+                onDismissInteractionChanged: { isActive in
+                    isDictionaryDismissSwipeActive = isActive
+                }
+            )
+            .equatable()
+            .offset(x: activeOffset)
+            .allowsHitTesting(isDictionaryPresented)
+            .accessibilityHidden(!isDictionaryPresented)
+            .zIndex(1)
+        }
+    }
+
+    private func openDictionaryGesture(containerSize: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                handleOpenDictionarySwipeChanged(value, containerSize: containerSize)
+            }
+            .onEnded { value in
+                handleOpenDictionarySwipeEnded(value, containerWidth: containerSize.width)
+            }
+    }
+
+    private func handleOpenDictionarySwipeChanged(_ value: DragGesture.Value, containerSize: CGSize) {
+        guard !showDictionary else { return }
+        guard !isDictionaryDismissSwipeActive else { return }
+        guard value.startLocation.y < containerSize.height - 100 else { return }
+
+        if !isDictionaryOpenSwipeActive {
+            let horizontalMovement = value.translation.width
+            let verticalMovement = abs(value.translation.height)
+
+            guard horizontalMovement < 0 else { return }
+            guard abs(horizontalMovement) > verticalMovement else { return }
+
+            hasPreparedDictionary = true
+            isDictionaryOpenSwipeActive = true
+            dictionaryOpenOffset = containerSize.width
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+
+        guard isDictionaryOpenSwipeActive else { return }
+        dictionaryOpenOffset = max(containerSize.width + min(value.translation.width, 0), 0)
+    }
+
+    private func handleOpenDictionarySwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
+        guard isDictionaryOpenSwipeActive else { return }
+
+        let travel = max(-value.translation.width, 0)
+        let projectedTravel = max(-value.predictedEndTranslation.width, 0)
+        let shouldOpen = travel >= containerWidth * dismissRatio ||
+            projectedTravel >= containerWidth * flickRatio
+
+        if shouldOpen {
+            showDictionary = true
+
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                dictionaryOpenOffset = 0
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                isDictionaryOpenSwipeActive = false
+                dictionaryOpenOffset = 0
+            }
+            return
+        }
+
+        withAnimation(.easeOut(duration: 0.18)) {
+            dictionaryOpenOffset = containerWidth
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            isDictionaryOpenSwipeActive = false
+            dictionaryOpenOffset = 0
+        }
+    }
+}
+
+private struct ReplyCoachDictionaryContent: View, Equatable {
+    let isPresented: Bool
+    let onDismiss: () -> Void
+    let onDismissInteractionChanged: (Bool) -> Void
+
+    static func == (lhs: ReplyCoachDictionaryContent, rhs: ReplyCoachDictionaryContent) -> Bool {
+        lhs.isPresented == rhs.isPresented
+    }
+
+    var body: some View {
+        DictionaryView(
+            isPresented: isPresented,
+            onDismiss: onDismiss,
+            onDismissInteractionChanged: onDismissInteractionChanged
+        )
+    }
+}
+
+private struct ReplyCoachConversationList: View, Equatable {
+    let messages: [ReplyCoachMessage]
+    let isActive: Bool
+    let isLoading: Bool
+    let errorMessage: String?
+    let isScrollDisabled: Bool
+    let colorScheme: ColorScheme
+
+    private var lastMessageID: UUID? {
+        messages.last?.id
+    }
+
+    static func == (lhs: ReplyCoachConversationList, rhs: ReplyCoachConversationList) -> Bool {
+        lhs.messages == rhs.messages &&
+            lhs.isActive == rhs.isActive &&
+            lhs.isLoading == rhs.isLoading &&
+            lhs.errorMessage == rhs.errorMessage &&
+            lhs.isScrollDisabled == rhs.isScrollDisabled &&
+            lhs.colorScheme == rhs.colorScheme
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 10) {
+                    ForEach(messages) { message in
+                        ReplyCoachMessageBubbleView(message: message, colorScheme: colorScheme)
+                            .id(message.id)
+                    }
+
+                    if isActive {
+                        generationStatus
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 18)
+            }
+            .scrollDisabled(isScrollDisabled)
+            .onChange(of: lastMessageID) { messageID in
+                guard let messageID else { return }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo(messageID, anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var generationStatus: some View {
+        if isLoading {
+            HStack(spacing: 8) {
+                ProgressView().scaleEffect(0.7)
+                Text("Generating...")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        } else if let errorMessage {
+            Text(errorMessage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.red.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct ReplyCoachMessageBubbleView: View, Equatable {
+    let message: ReplyCoachMessage
+    let colorScheme: ColorScheme
+
+    private var isMine: Bool {
+        message.speaker == .me
+    }
+
+    private var bubbleFill: AnyShapeStyle {
+        isMine
+            ? AnyShapeStyle(Color.brandSecondary.opacity(colorScheme == .dark ? 0.26 : 0.18))
+            : AppTheme.controlFill(for: colorScheme)
+    }
+
+    private var strokeColor: Color {
+        isMine
+            ? Color.brandHighlight.opacity(colorScheme == .dark ? 0.38 : 0.20)
+            : AppTheme.chromeStroke(for: colorScheme)
+    }
+
+    var body: some View {
+        HStack {
+            if isMine {
+                Spacer(minLength: 34)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isMine ? "Me" : "Them")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.secondary)
+
+                FuriganaSentenceText(
+                    text: message.japanese,
+                    baseFont: .system(size: 16, weight: .medium, design: .rounded),
+                    readingFont: .system(size: 9, weight: .semibold),
+                    readingColor: colorScheme == .dark
+                        ? Color.brandHighlight.opacity(0.90)
+                        : Color.brandPrimary.opacity(0.68)
+                )
+
+                if let translation = message.translation, !translation.isEmpty {
+                    Text(translation)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(bubbleFill, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(strokeColor, lineWidth: 0.75)
+            )
+
+            if !isMine {
+                Spacer(minLength: 34)
+            }
+        }
+    }
 }
 
 // MARK: - Waveform Bars
