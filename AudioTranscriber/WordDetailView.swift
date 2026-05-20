@@ -577,14 +577,15 @@ struct WordDetailView: View {
 
     @ViewBuilder
     private func headerTitle(_ word: JishoWord) -> some View {
-        let primaryText = Text(word.reading.isEmpty ? word.word : word.reading)
+        let displayWord = headerDisplayWord(for: word)
+        let primaryText = Text(word.reading.isEmpty ? displayWord : word.reading)
             .font(.system(size: 34, weight: .semibold))
             .foregroundStyle(.primary)
-        let bracketedWord = Text("【\(word.word)】")
+        let bracketedWord = Text("【\(displayWord)】")
             .font(.system(size: 22, weight: .medium))
             .foregroundStyle(Color.brandSecondary)
 
-        if !word.reading.isEmpty && word.reading != word.word {
+        if !word.reading.isEmpty && word.reading != displayWord {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     primaryText
@@ -602,6 +603,14 @@ struct WordDetailView: View {
             primaryText
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func headerDisplayWord(for word: JishoWord) -> String {
+        let tappedWord = initialWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tappedWord.isEmpty else { return word.word }
+        guard currentSearchWord.trimmingCharacters(in: .whitespacesAndNewlines) == tappedWord else { return word.word }
+        guard tappedWord == word.word || word.otherForms.contains(where: { $0.word == tappedWord }) else { return word.word }
+        return tappedWord
     }
 
     private func tagBadge(_ text: String, color: Color) -> some View {
@@ -999,16 +1008,16 @@ struct WordDetailView: View {
 
     private func fetchExtras(_ word: JishoWord, requestID: UUID) {
         let allPOS = word.senses.flatMap { $0.partsOfSpeech }
-        conjugationTable = ConjugationEngine.conjugate(word: word.word, reading: word.reading, partsOfSpeech: allPOS)
+        let displayWord = headerDisplayWord(for: word)
+        conjugationTable = ConjugationEngine.conjugate(word: displayWord, reading: word.reading, partsOfSpeech: allPOS)
         isLoadingKanjiDetails = true
         isLoadingExampleSentences = true
         kanjiDetails = []
         exampleSentences = []
 
-        let wordText = word.word
         Task.detached(priority: .userInitiated) {
-            let kanji = DictionaryDatabase.shared.kanjiDetails(for: wordText)
-            let sentences = DictionaryDatabase.shared.exampleSentences(for: word)
+            let kanji = DictionaryDatabase.shared.kanjiDetails(for: displayWord)
+            let sentences = DictionaryDatabase.shared.exampleSentences(for: word, preferredForm: displayWord)
 
             await MainActor.run {
                 guard extrasRequestID == requestID else { return }

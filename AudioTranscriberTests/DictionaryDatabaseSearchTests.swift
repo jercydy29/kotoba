@@ -168,6 +168,8 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(database.resolve("パチもん")).word, "パチ物")
         XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "もの", reading: "もの", meaning: "thing; stuff")).word, "物")
         XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "もの", reading: "もの", meaning: "person")).word, "者")
+        XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "空く", reading: "aku", meaning: "to become empty")).reading, "あく")
+        XCTAssertEqual(try XCTUnwrap(database.resolveVocabulary(word: "空く", reading: "suku", meaning: "to become empty")).reading, "すく")
         XCTAssertNotNil(database.resolve("食べました"))
         XCTAssertNotNil(database.resolve("高かった"))
         XCTAssertNotNil(database.resolve("行った"))

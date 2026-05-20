@@ -753,6 +753,29 @@ final class DictionaryDatabase: Sendable {
         let trimmedReading = normalizedLookupInput(reading)
         let meaningTerms = meaningHintTerms(from: meaning)
 
+        do {
+            let readingMatchedWord = try dbQueue.read { db -> JishoWord? in
+                let candidates = try fetchVocabularyReadingCandidates(
+                    db: db,
+                    word: trimmedWord,
+                    reading: trimmedReading
+                )
+
+                if !meaningTerms.isEmpty,
+                   let hintedWord = bestMeaningHintMatch(in: candidates, terms: meaningTerms) {
+                    return hintedWord
+                }
+
+                return candidates.first
+            }
+
+            if let readingMatchedWord {
+                return readingMatchedWord
+            }
+        } catch {
+            // Fall through to normal lookup.
+        }
+
         if !meaningTerms.isEmpty {
             do {
                 let hintedWord = try dbQueue.read { db -> JishoWord? in
@@ -777,6 +800,39 @@ final class DictionaryDatabase: Sendable {
         }
 
         return lookup(trimmedWord) ?? lookup(trimmedReading)
+    }
+
+    private func fetchVocabularyReadingCandidates(db: Database, word: String, reading: String) throws -> [JishoWord] {
+        guard !word.isEmpty, !reading.isEmpty else { return [] }
+
+        let readingVariants = vocabularyReadingVariants(for: reading)
+        guard !readingVariants.isEmpty else { return [] }
+
+        var orderedIDs: [Int64] = []
+        var seen = Set<Int64>()
+
+        for variant in readingVariants {
+            appendUniqueIDs(try fetchExactWordReadingIDs(db: db, word: word, reading: variant, limit: 20), to: &orderedIDs, seen: &seen)
+            appendUniqueIDs(try fetchExactOtherFormWordReadingIDs(db: db, word: word, reading: variant, limit: 20), to: &orderedIDs, seen: &seen)
+        }
+
+        return try fetchWords(db: db, wordIDs: orderedIDs)
+    }
+
+    private func vocabularyReadingVariants(for reading: String) -> [String] {
+        var variants: [String] = []
+        var seen = Set<String>()
+
+        func append(_ value: String) {
+            let normalized = normalizedLookupInput(value)
+            guard !normalized.isEmpty, seen.insert(normalized).inserted else { return }
+            variants.append(normalized)
+        }
+
+        append(reading)
+        RomajiNormalizer.kanaForms(for: reading).forEach(append)
+
+        return variants
     }
 
     func furiganaReading(for surface: String) -> String? {
@@ -1296,6 +1352,26 @@ final class DictionaryDatabase: Sendable {
             ORDER BY w.is_common DESC, length(w.word) ASC, w.id ASC
             LIMIT ?
         """, arguments: [query, query, limit]).map { $0["id"] }
+    }
+
+    private func fetchExactWordReadingIDs(db: Database, word: String, reading: String, limit: Int) throws -> [Int64] {
+        try Row.fetchAll(db, sql: """
+            SELECT id FROM words
+            WHERE word = ? AND reading = ?
+            ORDER BY is_common DESC, length(word) ASC, id ASC
+            LIMIT ?
+        """, arguments: [word, reading, limit]).map { $0["id"] }
+    }
+
+    private func fetchExactOtherFormWordReadingIDs(db: Database, word: String, reading: String, limit: Int) throws -> [Int64] {
+        try Row.fetchAll(db, sql: """
+            SELECT DISTINCT w.id
+            FROM words w
+            JOIN other_forms forms ON forms.word_id = w.id
+            WHERE forms.word = ? AND forms.reading = ?
+            ORDER BY w.is_common DESC, length(w.word) ASC, w.id ASC
+            LIMIT ?
+        """, arguments: [word, reading, limit]).map { $0["id"] }
     }
 
     private func fetchWordPrefixIDs(db: Database, query: String, limit: Int) throws -> [Int64] {
@@ -2645,16 +2721,16 @@ final class DictionaryDatabase: Sendable {
 
     // MARK: - Example Sentences
 
-    func exampleSentences(for word: JishoWord, limit: Int = 5) -> [ExampleSentence] {
+    func exampleSentences(for word: JishoWord, preferredForm: String? = nil, limit: Int = 5) -> [ExampleSentence] {
         guard limit > 0 else { return [] }
 
         do {
             let rows = try dbQueue.read { db in
-                let exactTerms = exampleSentenceLinkedTerms(for: word)
+                let exactTerms = exampleSentenceLinkedTerms(for: word, preferredForm: preferredForm)
                 var collected = try fetchExampleSentenceRows(db: db, linkedTerms: exactTerms, limit: limit * 3)
 
                 if collected.count < limit {
-                    let fallbackTerms = exampleSentenceFallbackTerms(for: word)
+                    let fallbackTerms = exampleSentenceFallbackTerms(for: word, preferredForm: preferredForm)
                     let fallbackRows = try fetchExampleSentenceFallbackRows(
                         db: db,
                         fallbackTerms: fallbackTerms,
@@ -2664,7 +2740,16 @@ final class DictionaryDatabase: Sendable {
                     collected.append(contentsOf: fallbackRows)
                 }
 
-                return Array(rankExampleSentenceRows(collected, for: word).prefix(limit))
+                let rankedRows = rankExampleSentenceRows(collected, for: word, preferredForm: preferredForm)
+                let trimmedPreferredForm = preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let trimmedPreferredForm, !trimmedPreferredForm.isEmpty {
+                    let preferredRows = rankedRows.filter { $0.matchedTerm == trimmedPreferredForm }
+                    if !preferredRows.isEmpty {
+                        return Array(preferredRows.prefix(limit))
+                    }
+                }
+
+                return Array(rankedRows.prefix(limit))
             }
 
             return rows.map { row in
@@ -2736,17 +2821,18 @@ final class DictionaryDatabase: Sendable {
         case fallbackText
     }
 
-    private func exampleSentenceLinkedTerms(for word: JishoWord) -> [String] {
+    private func exampleSentenceLinkedTerms(for word: JishoWord, preferredForm: String? = nil) -> [String] {
         var terms: [String] = []
         var seen = Set<String>()
 
-        func append(_ text: String) {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        func append(_ text: String?) {
+            let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard trimmed.count >= 2 else { return }
             guard seen.insert(trimmed).inserted else { return }
             terms.append(trimmed)
         }
 
+        append(preferredForm)
         append(word.word)
         for form in word.otherForms {
             append(form.word)
@@ -2755,7 +2841,7 @@ final class DictionaryDatabase: Sendable {
         return terms
     }
 
-    private func exampleSentenceFallbackTerms(for word: JishoWord) -> [String] {
+    private func exampleSentenceFallbackTerms(for word: JishoWord, preferredForm: String? = nil) -> [String] {
         var terms: [String] = []
         var seen = Set<String>()
 
@@ -2766,6 +2852,9 @@ final class DictionaryDatabase: Sendable {
             terms.append(trimmed)
         }
 
+        let baseWord = preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? preferredForm!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : word.word
         let partsOfSpeech = word.senses.flatMap(\.partsOfSpeech).map { $0.lowercased() }
         let joinedPOS = partsOfSpeech.joined(separator: " ")
         let isNaAdjective =
@@ -2780,18 +2869,18 @@ final class DictionaryDatabase: Sendable {
             joinedPOS.contains("keiyoushi")
 
         if isNaAdjective {
-            append(word.word + "な")
-            append(word.word + "だ")
-            append(word.word + "で")
-            append(word.word + "では")
-            append(word.word + "じゃ")
-            append(word.word + "に")
-            append(word.word + "だった")
-            append(word.word + "ではない")
-            append(word.word + "ではなくて")
-        } else if isIAdjective, word.word.hasSuffix("い"), word.word.count >= 2 {
-            let stem = String(word.word.dropLast())
-            append(word.word)
+            append(baseWord + "な")
+            append(baseWord + "だ")
+            append(baseWord + "で")
+            append(baseWord + "では")
+            append(baseWord + "じゃ")
+            append(baseWord + "に")
+            append(baseWord + "だった")
+            append(baseWord + "ではない")
+            append(baseWord + "ではなくて")
+        } else if isIAdjective, baseWord.hasSuffix("い"), baseWord.count >= 2 {
+            let stem = String(baseWord.dropLast())
+            append(baseWord)
             append(stem + "く")
             append(stem + "くて")
             append(stem + "かった")
@@ -2889,14 +2978,17 @@ final class DictionaryDatabase: Sendable {
 
     private func rankExampleSentenceRows(
         _ rows: [ExampleSentenceRow],
-        for word: JishoWord
+        for word: JishoWord,
+        preferredForm: String? = nil
     ) -> [ExampleSentenceRow] {
-        let preferredTerms = exampleSentenceFallbackTerms(for: word)
-        let preferredExactTerms = Set(exampleSentenceLinkedTerms(for: word))
+        let preferredTerms = exampleSentenceFallbackTerms(for: word, preferredForm: preferredForm)
+        let preferredExactTerms = Set(exampleSentenceLinkedTerms(for: word, preferredForm: preferredForm))
+
+        let preferredForm = preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return rows.sorted { lhs, rhs in
-            let lhsScore = exampleSentenceScore(lhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms)
-            let rhsScore = exampleSentenceScore(rhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms)
+            let lhsScore = exampleSentenceScore(lhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm)
+            let rhsScore = exampleSentenceScore(rhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm)
             if lhsScore != rhsScore {
                 return lhsScore > rhsScore
             }
@@ -2910,7 +3002,8 @@ final class DictionaryDatabase: Sendable {
     private func exampleSentenceScore(
         _ row: ExampleSentenceRow,
         preferredTerms: [String],
-        preferredExactTerms: Set<String>
+        preferredExactTerms: Set<String>,
+        preferredForm: String?
     ) -> Int {
         var score = 0
 
@@ -2927,6 +3020,10 @@ final class DictionaryDatabase: Sendable {
 
         if preferredExactTerms.contains(row.matchedTerm) {
             score += 250
+        }
+
+        if let preferredForm, row.matchedTerm == preferredForm {
+            score += 2_000
         }
 
         score -= min(row.japanese.count, 160)
