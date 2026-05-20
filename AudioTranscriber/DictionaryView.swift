@@ -246,6 +246,7 @@ struct DictionaryView: View {
                     .padding(.bottom, 16)
             }
             .background(AppTheme.screenBackground(for: colorScheme).ignoresSafeArea(.all))
+            .compositingGroup()
             .contentShape(Rectangle())
             .offset(x: horizontalDragOffset)
             .overlay {
@@ -1041,20 +1042,27 @@ struct DictionaryView: View {
     }
 
     private func presentKanjiDetail(_ kanji: KanjiDetail) {
-        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
         let requestID = UUID()
         kanjiPresentationRequestID = requestID
 
+        // Show the summary immediately and slide in. The expanded data
+        // (compounds + stroke-order SVG) is fetched below and merged in
+        // when ready, so the user never sees a loading spinner.
+        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
+        selectedKanjiDetail = kanji
+
+        DispatchQueue.main.async {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                kanjiDetailPresentationOffset = 0
+            }
+        }
+
         Task.detached(priority: .userInitiated) {
-            let loadedDetail = DictionaryDatabase.shared.kanjiDetail(for: kanji.kanji) ?? kanji
+            guard let loadedDetail = DictionaryDatabase.shared.kanjiDetail(for: kanji.kanji) else { return }
 
             await MainActor.run {
                 guard kanjiPresentationRequestID == requestID else { return }
                 selectedKanjiDetail = loadedDetail
-
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                    kanjiDetailPresentationOffset = 0
-                }
             }
         }
     }

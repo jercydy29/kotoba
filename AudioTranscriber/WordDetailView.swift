@@ -367,20 +367,27 @@ struct WordDetailView: View {
     private func presentKanjiDetail(_ kanjiDetail: KanjiDetail) {
         guard !isKanjiSelectionBlocked else { return }
 
-        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
         let requestID = UUID()
         kanjiPresentationRequestID = requestID
 
+        // Show the summary immediately and slide in. The expanded data
+        // (compounds + stroke-order SVG) is fetched below and merged in
+        // when ready, so the user never sees a loading spinner.
+        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
+        selectedKanjiDetail = kanjiDetail
+
+        DispatchQueue.main.async {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                kanjiDetailPresentationOffset = 0
+            }
+        }
+
         Task.detached(priority: .userInitiated) {
-            let loadedDetail = DictionaryDatabase.shared.kanjiDetail(for: kanjiDetail.kanji) ?? kanjiDetail
+            guard let loadedDetail = DictionaryDatabase.shared.kanjiDetail(for: kanjiDetail.kanji) else { return }
 
             await MainActor.run {
                 guard kanjiPresentationRequestID == requestID else { return }
                 selectedKanjiDetail = loadedDetail
-
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                    kanjiDetailPresentationOffset = 0
-                }
             }
         }
     }
@@ -459,10 +466,7 @@ struct WordDetailView: View {
         sectionSeparator
         definitionsSection(word)
 
-        if isLoadingKanjiDetails {
-            sectionSeparator
-            loadingSection(title: "Kanji")
-        } else if !kanjiDetails.isEmpty {
+        if !kanjiDetails.isEmpty {
             sectionSeparator
             kanjiSection
         }
@@ -482,10 +486,7 @@ struct WordDetailView: View {
             relatedWordsSection(word)
         }
 
-        if isLoadingExampleSentences {
-            sectionSeparator
-            loadingSection(title: "Examples")
-        } else if !exampleSentences.isEmpty {
+        if !exampleSentences.isEmpty {
             sectionSeparator
             examplesSection
         }
@@ -815,10 +816,17 @@ struct WordDetailView: View {
                             .frame(width: 56)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(kanji.meanings.joined(separator: ", "))
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundColor(.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if kanji.meanings.isEmpty {
+                                Text("…")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundColor(.secondary.opacity(0.55))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(kanji.meanings.joined(separator: ", "))
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundColor(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
 
                             if !kanji.kunReadings.isEmpty {
                                 Text("Kun: \(kanji.kunReadings.joined(separator: ", "))")
@@ -1012,7 +1020,9 @@ struct WordDetailView: View {
         conjugationTable = ConjugationEngine.conjugate(word: displayWord, reading: word.reading, partsOfSpeech: allPOS)
         isLoadingKanjiDetails = true
         isLoadingExampleSentences = true
-        kanjiDetails = []
+        // Seed kanji section with placeholder cards (one per kanji char in
+        // the word). Real meanings/readings populate when the DB returns.
+        kanjiDetails = Self.placeholderKanjiDetails(for: displayWord)
         exampleSentences = []
 
         Task.detached(priority: .userInitiated) {
@@ -1029,6 +1039,37 @@ struct WordDetailView: View {
             }
         }
     }
+
+    private static func placeholderKanjiDetails(for word: String) -> [KanjiDetail] {
+        var seen = Set<Character>()
+        var result: [KanjiDetail] = []
+        for char in word {
+            guard !seen.contains(char) else { continue }
+            guard let scalar = char.unicodeScalars.first else { continue }
+            let value = scalar.value
+            let isKanji = (0x4E00...0x9FFF).contains(value) || (0x3400...0x4DBF).contains(value)
+            guard isKanji else { continue }
+            seen.insert(char)
+            result.append(
+                KanjiDetail(
+                    kanji: String(char),
+                    grade: nil,
+                    strokeCount: nil,
+                    meanings: [],
+                    kunReadings: [],
+                    onReadings: [],
+                    nanoriReadings: [],
+                    jlptLevel: nil,
+                    frequency: nil,
+                    radicalNumber: nil,
+                    compounds: [],
+                    kanjiVGSVG: nil,
+                    isExpanded: false
+                )
+            )
+        }
+        return result
+    }
 }
 
 struct KanjiCharacterDetailScreen: View {
@@ -1037,7 +1078,6 @@ struct KanjiCharacterDetailScreen: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var detail: KanjiDetail?
-    @State private var isLoading = true
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
@@ -1046,7 +1086,6 @@ struct KanjiCharacterDetailScreen: View {
         self.initialDetail = initialDetail
         _isPresented = isPresented
         _detail = State(initialValue: initialDetail.isExpanded ? initialDetail : nil)
-        _isLoading = State(initialValue: !initialDetail.isExpanded)
     }
 
     private var displayedDetail: KanjiDetail {
@@ -1106,13 +1145,7 @@ struct KanjiCharacterDetailScreen: View {
                     topBar
                         .padding(.top, proxy.safeAreaInsets.top)
 
-                    Group {
-                        if isLoading, detail == nil {
-                            loadingView
-                        } else {
-                            detailContent(displayedDetail)
-                        }
-                    }
+                    detailContent(displayedDetail)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1152,17 +1185,6 @@ struct KanjiCharacterDetailScreen: View {
         .padding(.top, 6)
         .padding(.bottom, 10)
         .background(backgroundColor.opacity(0.96))
-    }
-
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Loading kanji details...")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func detailContent(_ detail: KanjiDetail) -> some View {
@@ -1571,11 +1593,9 @@ struct KanjiCharacterDetailScreen: View {
     private func loadKanjiDetail() async {
         if initialDetail.isExpanded {
             detail = initialDetail
-            isLoading = false
             return
         }
 
-        isLoading = true
         let baseDetail = initialDetail
 
         let loadedDetail = await Task.detached(priority: .userInitiated) {
@@ -1583,7 +1603,6 @@ struct KanjiCharacterDetailScreen: View {
         }.value
 
         detail = loadedDetail ?? baseDetail
-        isLoading = false
     }
 }
 

@@ -382,7 +382,7 @@ struct ContentView: View {
             let isVisible = showDictionary || isDictionaryOpenSwipeActive
             let activeOffset = isVisible ? dictionaryOpenOffset : containerWidth
             ZStack {
-                DictionaryView(
+                EquatableDictionaryContent(
                     isPresented: isVisible,
                     onDismiss: {
                         showDictionary = false
@@ -392,6 +392,7 @@ struct ContentView: View {
                         isDictionaryDismissSwipeActive = isActive
                     }
                 )
+                .equatable()
                 .offset(x: activeOffset)
                 .allowsHitTesting(isVisible)
                 .accessibilityHidden(!isVisible)
@@ -3148,7 +3149,7 @@ private struct ReplyCoachSheetView: View {
     private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
         if showDictionary || isDictionaryOpenSwipeActive || hasPreparedDictionary {
             let activeOffset = isDictionaryPresented ? dictionaryOpenOffset : containerWidth
-            ReplyCoachDictionaryContent(
+            EquatableDictionaryContent(
                 isPresented: isDictionaryPresented,
                 onDismiss: {
                     showDictionary = false
@@ -3233,12 +3234,12 @@ private struct ReplyCoachSheetView: View {
     }
 }
 
-private struct ReplyCoachDictionaryContent: View, Equatable {
+private struct EquatableDictionaryContent: View, Equatable {
     let isPresented: Bool
     let onDismiss: () -> Void
     let onDismissInteractionChanged: (Bool) -> Void
 
-    static func == (lhs: ReplyCoachDictionaryContent, rhs: ReplyCoachDictionaryContent) -> Bool {
+    static func == (lhs: EquatableDictionaryContent, rhs: EquatableDictionaryContent) -> Bool {
         lhs.isPresented == rhs.isPresented
     }
 
