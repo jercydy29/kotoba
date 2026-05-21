@@ -814,6 +814,11 @@ private struct SentenceCardRow: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                Text(metadataLabel)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                    .lineLimit(1)
+
                 if !isExpanded {
                     Text(japanesePreview)
                         .font(.custom("FiraCode-Regular", size: 13))
@@ -964,6 +969,22 @@ private struct SentenceCardRow: View {
     }
 
     // MARK: - Helpers
+
+    private var metadataLabel: String {
+        var parts = [SupportedLanguage(rawValue: translation.sourceLanguage)?.displayName ?? translation.sourceLanguage]
+        let customContext = translation.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !customContext.isEmpty {
+            parts.append("Custom context")
+            return parts.joined(separator: " · ")
+        }
+
+        let tag = translation.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !tag.isEmpty {
+            parts.append(tag)
+        }
+
+        return parts.joined(separator: " · ")
+    }
 
     private var japanesePreview: String {
         let text = translation.translatedText

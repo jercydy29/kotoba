@@ -412,6 +412,47 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         )
     }
 
+    func testFuriganaRendererKeepsTrailingPunctuationWithPreviousToken() {
+        let groups = FuriganaSentenceText.nonBreakingTokenGroups(from: [
+            ExampleSentence.FuriganaToken(surface: "考", reading: "かんが"),
+            ExampleSentence.FuriganaToken(surface: "えるしかないね", reading: nil),
+            ExampleSentence.FuriganaToken(surface: "。", reading: nil)
+        ])
+
+        XCTAssertEqual(groups.map { $0.map(\.surface).joined() }, ["考", "えるしかないね。"])
+        XCTAssertEqual(groups.first?.first?.reading, "かんが")
+    }
+
+    func testFuriganaRendererDoesNotAttachReadableKanjiToPreviousToken() {
+        let groups = FuriganaSentenceText.nonBreakingTokenGroups(from: [
+            ExampleSentence.FuriganaToken(surface: "次", reading: "つぎ"),
+            ExampleSentence.FuriganaToken(surface: "考", reading: "かんが")
+        ])
+
+        XCTAssertEqual(groups.map { $0.map(\.surface).joined() }, ["次", "考"])
+    }
+
+    func testSentenceFuriganaTokenizerKeepsYarikataAndKangaeSeparate() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "だよね、たぶん最初から別のやり方考えた",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "方" && $0.reading?.isEmpty == false },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "考" && $0.reading == "かんが" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "方考" },
+            "Tokens: \(tokens)"
+        )
+    }
+
     func testSearchHistoryReaddingQueryMovesItToTopCaseInsensitive() {
         let store = SearchHistoryStore.shared
         store.clear()

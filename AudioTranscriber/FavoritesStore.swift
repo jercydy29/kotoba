@@ -4,13 +4,66 @@ struct SavedTranslation: Codable, Identifiable, Equatable {
     let id: UUID
     let sourceText: String
     let translatedText: String
+    let sourceLanguage: String
+    let contextTag: String?
+    let customContext: String?
     let timestamp: Date
 
-    init(sourceText: String, translatedText: String) {
-        self.id = UUID()
-        self.sourceText = sourceText
+    var identity: TranslationIdentity {
+        TranslationIdentity(
+            sourceText: sourceText,
+            sourceLanguage: sourceLanguage,
+            contextTag: contextTag,
+            customContext: customContext
+        )
+    }
+
+    init(
+        id: UUID = UUID(),
+        sourceText: String,
+        translatedText: String,
+        sourceLanguage: String = SupportedLanguage.english.rawValue,
+        contextTag: String? = nil,
+        customContext: String? = nil,
+        timestamp: Date = Date()
+    ) {
+        let identity = TranslationIdentity(
+            sourceText: sourceText,
+            sourceLanguage: sourceLanguage,
+            contextTag: contextTag,
+            customContext: customContext
+        )
+
+        self.id = id
+        self.sourceText = identity.sourceText
         self.translatedText = translatedText
-        self.timestamp = Date()
+        self.sourceLanguage = identity.sourceLanguage
+        self.contextTag = identity.contextTag.isEmpty ? nil : identity.contextTag
+        self.customContext = identity.customContext.isEmpty ? nil : identity.customContext
+        self.timestamp = timestamp
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case sourceText
+        case translatedText
+        case sourceLanguage
+        case contextTag
+        case customContext
+        case timestamp
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID(),
+            sourceText: try container.decode(String.self, forKey: .sourceText),
+            translatedText: try container.decode(String.self, forKey: .translatedText),
+            sourceLanguage: try container.decodeIfPresent(String.self, forKey: .sourceLanguage) ?? SupportedLanguage.english.rawValue,
+            contextTag: try container.decodeIfPresent(String.self, forKey: .contextTag),
+            customContext: try container.decodeIfPresent(String.self, forKey: .customContext),
+            timestamp: try container.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
+        )
     }
 }
 
@@ -37,20 +90,48 @@ class FavoritesStore: ObservableObject {
     @Published var translations: [SavedTranslation] = []
     @Published var words: [SavedWord] = []
 
-    private let translationsKey = "savedTranslations"
-    private let wordsKey = "savedWords"
+    private let defaults: UserDefaults
+    private let translationsKey: String
+    private let wordsKey: String
 
-    init() {
+    init(
+        defaults: UserDefaults = .standard,
+        translationsKey: String = "savedTranslations",
+        wordsKey: String = "savedWords"
+    ) {
+        self.defaults = defaults
+        self.translationsKey = translationsKey
+        self.wordsKey = wordsKey
         load()
     }
 
     // MARK: - Translations
 
-    func saveTranslation(sourceText: String, translatedText: String) {
-        let trimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        guard !translations.contains(where: { $0.sourceText == trimmed }) else { return }
-        translations.insert(SavedTranslation(sourceText: trimmed, translatedText: translatedText), at: 0)
+    func saveTranslation(
+        sourceText: String,
+        translatedText: String,
+        sourceLanguage: String = SupportedLanguage.english.rawValue,
+        contextTag: String? = nil,
+        customContext: String? = nil
+    ) {
+        let identity = TranslationIdentity(
+            sourceText: sourceText,
+            sourceLanguage: sourceLanguage,
+            contextTag: contextTag,
+            customContext: customContext
+        )
+        guard !identity.sourceText.isEmpty else { return }
+        guard !translations.contains(where: { $0.identity == identity }) else { return }
+        translations.insert(
+            SavedTranslation(
+                sourceText: identity.sourceText,
+                translatedText: translatedText,
+                sourceLanguage: identity.sourceLanguage,
+                contextTag: identity.contextTag,
+                customContext: identity.customContext
+            ),
+            at: 0
+        )
         saveTranslations()
     }
 
@@ -59,17 +140,44 @@ class FavoritesStore: ObservableObject {
         saveTranslations()
     }
 
-    func isTranslationSaved(sourceText: String) -> Bool {
-        let trimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return translations.contains { $0.sourceText == trimmed }
+    func isTranslationSaved(
+        sourceText: String,
+        sourceLanguage: String = SupportedLanguage.english.rawValue,
+        contextTag: String? = nil,
+        customContext: String? = nil
+    ) -> Bool {
+        let identity = TranslationIdentity(
+            sourceText: sourceText,
+            sourceLanguage: sourceLanguage,
+            contextTag: contextTag,
+            customContext: customContext
+        )
+        return translations.contains { $0.identity == identity }
     }
 
-    func toggleTranslation(sourceText: String, translatedText: String) {
-        let trimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let existing = translations.first(where: { $0.sourceText == trimmed }) {
+    func toggleTranslation(
+        sourceText: String,
+        translatedText: String,
+        sourceLanguage: String = SupportedLanguage.english.rawValue,
+        contextTag: String? = nil,
+        customContext: String? = nil
+    ) {
+        let identity = TranslationIdentity(
+            sourceText: sourceText,
+            sourceLanguage: sourceLanguage,
+            contextTag: contextTag,
+            customContext: customContext
+        )
+        if let existing = translations.first(where: { $0.identity == identity }) {
             removeTranslation(existing)
         } else {
-            saveTranslation(sourceText: trimmed, translatedText: translatedText)
+            saveTranslation(
+                sourceText: identity.sourceText,
+                translatedText: translatedText,
+                sourceLanguage: identity.sourceLanguage,
+                contextTag: identity.contextTag,
+                customContext: identity.customContext
+            )
         }
     }
 
@@ -169,22 +277,22 @@ class FavoritesStore: ObservableObject {
 
     private func saveTranslations() {
         if let data = try? JSONEncoder().encode(translations) {
-            UserDefaults.standard.set(data, forKey: translationsKey)
+            defaults.set(data, forKey: translationsKey)
         }
     }
 
     private func saveWords() {
         if let data = try? JSONEncoder().encode(words) {
-            UserDefaults.standard.set(data, forKey: wordsKey)
+            defaults.set(data, forKey: wordsKey)
         }
     }
 
     private func load() {
-        if let data = UserDefaults.standard.data(forKey: translationsKey),
+        if let data = defaults.data(forKey: translationsKey),
            let decoded = try? JSONDecoder().decode([SavedTranslation].self, from: data) {
             translations = decoded
         }
-        if let data = UserDefaults.standard.data(forKey: wordsKey),
+        if let data = defaults.data(forKey: wordsKey),
            let decoded = try? JSONDecoder().decode([SavedWord].self, from: data) {
             words = decoded
         }

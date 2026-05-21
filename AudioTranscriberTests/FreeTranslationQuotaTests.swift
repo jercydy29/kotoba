@@ -82,3 +82,152 @@ final class FreeTranslationQuotaTests: XCTestCase {
         return calendar.date(from: components)!
     }
 }
+
+final class TranslationIdentityStoreTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+
+        suiteName = "TranslationIdentityStoreTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+
+        super.tearDown()
+    }
+
+    @MainActor
+    func testRecentPhraseIdentityIncludesLanguageAndContext() {
+        let store = RecentPhraseStore(defaults: defaults)
+
+        store.add("gift", translatedText: "plain English", sourceLanguage: SupportedLanguage.english.rawValue)
+        store.add("gift", translatedText: "plain German", sourceLanguage: SupportedLanguage.german.rawValue)
+        store.add(
+            "gift",
+            translatedText: "easy English",
+            sourceLanguage: SupportedLanguage.english.rawValue,
+            contextTag: "Easy Japanese"
+        )
+
+        XCTAssertEqual(store.phrases.count, 3)
+        XCTAssertEqual(Set(store.phrases.map(\.translatedText)), ["plain English", "plain German", "easy English"])
+
+        store.add(" gift ", translatedText: "updated English", sourceLanguage: SupportedLanguage.english.rawValue)
+
+        XCTAssertEqual(store.phrases.count, 3)
+        XCTAssertEqual(store.phrases.first?.translatedText, "updated English")
+        XCTAssertTrue(store.phrases.contains { $0.translatedText == "plain German" })
+        XCTAssertTrue(store.phrases.contains { $0.translatedText == "easy English" })
+    }
+
+    @MainActor
+    func testFavoriteTranslationIdentityIncludesLanguageAndContext() {
+        let store = FavoritesStore(defaults: defaults)
+
+        store.saveTranslation(
+            sourceText: "gift",
+            translatedText: "plain English",
+            sourceLanguage: SupportedLanguage.english.rawValue
+        )
+        store.saveTranslation(
+            sourceText: "gift",
+            translatedText: "plain German",
+            sourceLanguage: SupportedLanguage.german.rawValue
+        )
+        store.saveTranslation(
+            sourceText: "gift",
+            translatedText: "easy English",
+            sourceLanguage: SupportedLanguage.english.rawValue,
+            contextTag: "Easy Japanese"
+        )
+
+        XCTAssertEqual(store.translations.count, 3)
+        XCTAssertTrue(store.isTranslationSaved(sourceText: "gift", sourceLanguage: SupportedLanguage.english.rawValue))
+        XCTAssertTrue(store.isTranslationSaved(sourceText: "gift", sourceLanguage: SupportedLanguage.german.rawValue))
+        XCTAssertTrue(
+            store.isTranslationSaved(
+                sourceText: "gift",
+                sourceLanguage: SupportedLanguage.english.rawValue,
+                contextTag: "Easy Japanese"
+            )
+        )
+
+        store.toggleTranslation(
+            sourceText: "gift",
+            translatedText: "plain German",
+            sourceLanguage: SupportedLanguage.german.rawValue
+        )
+
+        XCTAssertEqual(store.translations.count, 2)
+        XCTAssertFalse(store.isTranslationSaved(sourceText: "gift", sourceLanguage: SupportedLanguage.german.rawValue))
+        XCTAssertTrue(store.isTranslationSaved(sourceText: "gift", sourceLanguage: SupportedLanguage.english.rawValue))
+        XCTAssertTrue(
+            store.isTranslationSaved(
+                sourceText: "gift",
+                sourceLanguage: SupportedLanguage.english.rawValue,
+                contextTag: "Easy Japanese"
+            )
+        )
+    }
+
+    @MainActor
+    func testLegacySavedTranslationsAndRecentsDefaultToEnglish() throws {
+        let legacyTranslationsKey = "savedTranslations"
+        let legacyRecentsKey = "recentPhrases"
+        let encoder = JSONEncoder()
+
+        defaults.set(
+            try encoder.encode([
+                LegacySavedTranslation(
+                    id: UUID(),
+                    sourceText: "hello",
+                    translatedText: "こんにちは",
+                    timestamp: Date(timeIntervalSince1970: 0)
+                )
+            ]),
+            forKey: legacyTranslationsKey
+        )
+        defaults.set(
+            try encoder.encode([
+                LegacyRecentPhrase(
+                    id: UUID(),
+                    sourceText: "hello",
+                    translatedText: "こんにちは",
+                    contextTag: nil,
+                    customContext: nil,
+                    timestamp: Date(timeIntervalSince1970: 0)
+                )
+            ]),
+            forKey: legacyRecentsKey
+        )
+
+        let favorites = FavoritesStore(defaults: defaults)
+        let recents = RecentPhraseStore(defaults: defaults)
+
+        XCTAssertEqual(favorites.translations.first?.sourceLanguage, SupportedLanguage.english.rawValue)
+        XCTAssertEqual(recents.phrases.first?.sourceLanguage, SupportedLanguage.english.rawValue)
+    }
+
+    private struct LegacySavedTranslation: Codable {
+        let id: UUID
+        let sourceText: String
+        let translatedText: String
+        let timestamp: Date
+    }
+
+    private struct LegacyRecentPhrase: Codable {
+        let id: UUID
+        let sourceText: String
+        let translatedText: String
+        let contextTag: String?
+        let customContext: String?
+        let timestamp: Date
+    }
+}

@@ -342,40 +342,86 @@ struct FuriganaSentenceText: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
         } else {
+            let tokenGroups = Self.nonBreakingTokenGroups(from: resolvedTokens)
+
             FlowLayout(spacing: 0, horizontalAlignment: alignment.flowAlignment) {
-                ForEach(Array(resolvedTokens.enumerated()), id: \.offset) { _, token in
-                    tokenView(token)
+                ForEach(Array(tokenGroups.enumerated()), id: \.offset) { _, group in
+                    tokenGroupView(group)
                 }
             }
             .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
         }
     }
 
+    static func nonBreakingTokenGroups(
+        from tokens: [ExampleSentence.FuriganaToken]
+    ) -> [[ExampleSentence.FuriganaToken]] {
+        var groups: [[ExampleSentence.FuriganaToken]] = []
+
+        for token in tokens {
+            if shouldAttachToPreviousToken(token), !groups.isEmpty {
+                groups[groups.count - 1].append(token)
+            } else {
+                groups.append([token])
+            }
+        }
+
+        return groups
+    }
+
+    private static func shouldAttachToPreviousToken(_ token: ExampleSentence.FuriganaToken) -> Bool {
+        !token.surface.isEmpty &&
+            token.reading == nil &&
+            token.surface.unicodeScalars.allSatisfy { trailingPunctuation.contains($0) }
+    }
+
+    private static let trailingPunctuation = CharacterSet(charactersIn: "。、，．！？!?：；…）」』】〕〉》）］｝,.")
+
+    private func tokenGroupView(_ tokens: [ExampleSentence.FuriganaToken]) -> some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
+                tokenView(token)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: true)
+    }
+
     private func tokenView(_ token: ExampleSentence.FuriganaToken) -> some View {
         VStack(spacing: 0) {
-            Color.clear
-                .frame(height: 12)
+            rubySlot(for: token.reading)
 
             Text(token.surface)
                 .font(baseFont)
                 .foregroundColor(baseColor)
                 .fixedSize(horizontal: true, vertical: true)
         }
-        // Keep ruby out of layout width so it stays anchored to the base glyphs
-        // instead of shifting nearby Japanese text and looking attached to the wrong token.
-        .overlay(alignment: .top) {
-            if let reading = token.reading {
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            token.reading.map { "\(token.surface), \($0)" } ?? token.surface
+        )
+    }
+
+    @ViewBuilder
+    private func rubySlot(for reading: String?) -> some View {
+        if let reading {
+            ZStack {
+                Text(reading)
+                    .font(readingFont)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: true)
+                    .opacity(0)
+
                 Text(reading)
                     .font(readingFont)
                     .foregroundColor(readingColor)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: true)
             }
+            .frame(height: 12, alignment: .top)
+        } else {
+            Color.clear
+                .frame(height: 12)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            token.reading.map { "\(token.surface), \($0)" } ?? token.surface
-        )
     }
 }
 

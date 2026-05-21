@@ -124,6 +124,15 @@ struct ContentView: View {
         max(freeTranslationLimit - freeTranslationUsageCount, 0)
     }
 
+    private var isCurrentTranslationSaved: Bool {
+        favorites.isTranslationSaved(
+            sourceText: speechRecognizer.transcribedText,
+            sourceLanguage: selectedLanguageRaw,
+            contextTag: effectiveContextTag,
+            customContext: effectiveCustomContext
+        )
+    }
+
     private var shouldSuppressHomeActionForDictionaryInteraction: Bool {
         showDictionary ||
             isDictionaryOpenSwipeActive ||
@@ -993,7 +1002,10 @@ struct ContentView: View {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
                             favorites.toggleTranslation(
                                 sourceText: speechRecognizer.transcribedText,
-                                translatedText: translationService.translatedText
+                                translatedText: translationService.translatedText,
+                                sourceLanguage: selectedLanguageRaw,
+                                contextTag: effectiveContextTag,
+                                customContext: effectiveCustomContext
                             )
                             heartScale["translation"] = 1.3
                         }
@@ -1005,8 +1017,8 @@ struct ContentView: View {
                         }
                     } label: {
                         translationSectionActionIcon(
-                            systemName: favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText) ? "heart.fill" : "heart",
-                            isActive: favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText),
+                            systemName: isCurrentTranslationSaved ? "heart.fill" : "heart",
+                            isActive: isCurrentTranslationSaved,
                             scale: heartScale["translation"] ?? 1.0,
                             activeForeground: Color.white.opacity(0.98),
                             inactiveForeground: AppTheme.secondaryIconColor(for: colorScheme),
@@ -1017,7 +1029,7 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
-                        favorites.isTranslationSaved(sourceText: speechRecognizer.transcribedText)
+                        isCurrentTranslationSaved
                             ? "Remove translation from favorites"
                             : "Save translation to favorites"
                     )
@@ -1841,6 +1853,7 @@ struct ContentView: View {
             recentPhrases.add(
                 trimmedText,
                 translatedText: cachedTranslation,
+                sourceLanguage: sourceLanguage,
                 contextTag: contextTag,
                 customContext: customContext
             )
@@ -1878,6 +1891,7 @@ struct ContentView: View {
             recentPhrases.add(
                 trimmedText,
                 translatedText: translationService.translatedText,
+                sourceLanguage: sourceLanguage,
                 contextTag: contextTag,
                 customContext: customContext
             )
@@ -1896,6 +1910,8 @@ struct ContentView: View {
         activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
         applyImmediateTranslationSections(for: phrase.translatedText)
+        selectedLanguageRaw = phrase.sourceLanguage
+        speechRecognizer.currentLocale = phrase.sourceLanguage
         speechRecognizer.transcribedText = phrase.sourceText
         translationService.translatedText = phrase.translatedText
         translationService.errorMessage = nil
@@ -1913,6 +1929,7 @@ struct ContentView: View {
         cacheCurrentTranslation(
             text: phrase.sourceText,
             translatedText: phrase.translatedText,
+            sourceLanguage: phrase.sourceLanguage,
             contextTag: restoredCustomContext.isEmpty ? (phrase.contextTag ?? "") : "",
             customContext: restoredCustomContext
         )
@@ -2059,7 +2076,13 @@ struct ContentView: View {
         """
     }
 
-    private func cacheCurrentTranslation(text: String, translatedText: String, contextTag: String, customContext: String) {
+    private func cacheCurrentTranslation(
+        text: String,
+        translatedText: String,
+        sourceLanguage: String,
+        contextTag: String,
+        customContext: String
+    ) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTranslation = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty, !trimmedTranslation.isEmpty else { return }
@@ -2070,7 +2093,7 @@ struct ContentView: View {
         let cacheKey = TranslationCacheKey(
             text: trimmedText,
             context: context,
-            sourceLanguage: selectedLanguageRaw,
+            sourceLanguage: sourceLanguage,
             showVocabulary: true
         )
 
@@ -2668,6 +2691,7 @@ struct TranslationHistoryView: View {
         return recentPhrases.phrases.filter { phrase in
             phrase.sourceText.localizedCaseInsensitiveContains(query) ||
                 phrase.translatedText.localizedCaseInsensitiveContains(query) ||
+                languageTitle(for: phrase).localizedCaseInsensitiveContains(query) ||
                 (phrase.contextTag?.localizedCaseInsensitiveContains(query) ?? false) ||
                 (phrase.customContext?.localizedCaseInsensitiveContains(query) ?? false)
         }
@@ -2814,8 +2838,8 @@ struct TranslationHistoryView: View {
                         .multilineTextAlignment(.leading)
                 }
 
-                if let context = contextLabel(for: phrase) {
-                    Text(context)
+                if let metadata = metadataLabel(for: phrase) {
+                    Text(metadata)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .lineLimit(1)
@@ -2873,14 +2897,24 @@ struct TranslationHistoryView: View {
         date.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
     }
 
-    private func contextLabel(for phrase: RecentPhrase) -> String? {
+    private func metadataLabel(for phrase: RecentPhrase) -> String? {
+        var parts = [languageTitle(for: phrase)]
         let customContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !customContext.isEmpty {
-            return "Custom context"
+            parts.append("Custom context")
+            return parts.joined(separator: " · ")
         }
 
         let tag = phrase.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return tag.isEmpty ? nil : tag
+        if !tag.isEmpty {
+            parts.append(tag)
+        }
+
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func languageTitle(for phrase: RecentPhrase) -> String {
+        SupportedLanguage(rawValue: phrase.sourceLanguage)?.displayName ?? phrase.sourceLanguage
     }
 
     private func japanesePreview(from translatedText: String) -> String {
