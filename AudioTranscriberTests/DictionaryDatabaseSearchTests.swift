@@ -546,6 +546,24 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         )
     }
 
+    func testSentenceFuriganaTokenizerNormalizesRomajiPreferredReadings() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "あいつら、めっちゃ差別主義だよ。",
+            preferredReadings: ["差別主義": "sabetsu shugi"],
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "差別主義" && $0.reading == "さべつしゅぎ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.reading?.localizedCaseInsensitiveContains("sabetsu") == true },
+            "Tokens: \(tokens)"
+        )
+    }
+
     func testSentenceFuriganaTokenizerReadsNaniBeforeObjectParticle() throws {
         let database = try makeDatabase()
         let tokens = SentenceFuriganaTokenizer.tokens(

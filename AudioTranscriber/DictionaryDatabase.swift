@@ -468,7 +468,8 @@ enum SentenceFuriganaTokenizer {
         return tokens.map { token in
             let surface = token.surface.trimmingCharacters(in: .whitespacesAndNewlines)
             guard containsKanji(surface),
-                  let preferredReading = preferredReadings[surface]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let rawPreferredReading = preferredReadings[surface],
+                  let preferredReading = normalizedPreferredReading(rawPreferredReading),
                   !preferredReading.isEmpty else {
                 return token
             }
@@ -478,6 +479,48 @@ enum SentenceFuriganaTokenizer {
                 reading: preferredReading
             )
         }
+    }
+
+    private static func normalizedPreferredReading(_ reading: String) -> String? {
+        let trimmed = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if containsLatinLetter(trimmed),
+           let hiragana = RomajiNormalizer.kanaForms(for: trimmed).first {
+            return normalizedKanaReading(hiragana)
+        }
+
+        return normalizedKanaReading(trimmed)
+    }
+
+    private static func normalizedKanaReading(_ reading: String) -> String? {
+        let compact = String(reading.filter { !isReadingSeparator($0) })
+        guard !compact.isEmpty,
+              compact.allSatisfy(isKana) else {
+            return nil
+        }
+
+        let converted = NSMutableString(string: compact)
+        CFStringTransform(converted, nil, kCFStringTransformHiraganaKatakana, true)
+
+        let normalized = converted as String
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func containsLatinLetter(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x0041...0x005A).contains(scalar.value) ||
+                (0x0061...0x007A).contains(scalar.value) ||
+                (0x00C0...0x024F).contains(scalar.value)
+        }
+    }
+
+    private static func isReadingSeparator(_ character: Character) -> Bool {
+        if character.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.contains($0) }) {
+            return true
+        }
+
+        return ["'", "’", "-", "‐", "‑", "‒", "–", "—", "・", "･"].contains(character)
     }
 
     private static func mergeCompoundReadings(
