@@ -95,7 +95,7 @@ class SearchHistoryStore: ObservableObject {
 
 // MARK: - Models
 
-struct JishoWord: Codable {
+struct JishoWord: Codable, Sendable {
     let slug: String
     let word: String
     let reading: String
@@ -105,19 +105,19 @@ struct JishoWord: Codable {
     let relatedWords: [String]
     let otherForms: [OtherForm]
 
-    struct Sense: Codable {
+    struct Sense: Codable, Sendable {
         let definitions: [String]
         let partsOfSpeech: [String]
         let info: [String]
     }
 
-    struct OtherForm: Codable {
+    struct OtherForm: Codable, Sendable {
         let word: String
         let reading: String
     }
 }
 
-struct DictionarySearchMatch: Identifiable {
+struct DictionarySearchMatch: Identifiable, Sendable {
     let word: JishoWord
     let displayWord: String
     let displayReading: String
@@ -127,7 +127,7 @@ struct DictionarySearchMatch: Identifiable {
     }
 }
 
-struct DictionarySearchResults {
+struct DictionarySearchResults: Sendable {
     let primaryMatches: [DictionarySearchMatch]
     let partialMatches: [DictionarySearchMatch]
     let kanjiMatch: KanjiDetail?
@@ -166,7 +166,7 @@ enum DictionarySearchMode: Equatable {
     case comprehensive
 }
 
-struct KanjiCompound: Identifiable, Hashable {
+struct KanjiCompound: Identifiable, Hashable, Sendable {
     let word: String
     let reading: String
     let meanings: [String]
@@ -176,7 +176,7 @@ struct KanjiCompound: Identifiable, Hashable {
     }
 }
 
-struct KanjiDetail: Identifiable, Hashable {
+struct KanjiDetail: Identifiable, Hashable, Sendable {
     let kanji: String
     let grade: Int?
     let strokeCount: Int?
@@ -212,7 +212,7 @@ private extension Array {
     }
 }
 
-struct ExampleSentence {
+struct ExampleSentence: Sendable {
     struct FuriganaToken: Equatable, Sendable {
         let surface: String
         let reading: String?
@@ -230,6 +230,45 @@ struct ExampleSentence {
         self.japanese = japanese
         self.english = english
         self.furiganaTokens = furiganaTokens
+    }
+}
+
+private struct ExampleSentenceCacheKey: Hashable {
+    let word: String
+    let reading: String
+    let preferredForm: String
+    let limit: Int
+}
+
+private final class ExampleSentenceMemoryCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [ExampleSentenceCacheKey: [ExampleSentence]] = [:]
+    private var order: [ExampleSentenceCacheKey] = []
+    private let maxEntries: Int
+
+    init(maxEntries: Int = 128) {
+        self.maxEntries = maxEntries
+    }
+
+    func value(for key: ExampleSentenceCacheKey) -> [ExampleSentence]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage[key]
+    }
+
+    func insert(_ value: [ExampleSentence], for key: ExampleSentenceCacheKey) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if storage[key] == nil {
+            order.append(key)
+        }
+        storage[key] = value
+
+        while order.count > maxEntries, let oldest = order.first {
+            order.removeFirst()
+            storage.removeValue(forKey: oldest)
+        }
     }
 }
 
@@ -639,6 +678,7 @@ final class DictionaryDatabase: Sendable {
     ]
 
     private let dbQueue: DatabaseQueue
+    private let exampleSentenceCache = ExampleSentenceMemoryCache()
 
     private init() {
         guard let databaseURL = Self.bundledDatabaseURL(in: .main) else {
@@ -2723,6 +2763,10 @@ final class DictionaryDatabase: Sendable {
 
     func exampleSentences(for word: JishoWord, preferredForm: String? = nil, limit: Int = 5) -> [ExampleSentence] {
         guard limit > 0 else { return [] }
+        let cacheKey = exampleSentenceCacheKey(for: word, preferredForm: preferredForm, limit: limit)
+        if let cached = exampleSentenceCache.value(for: cacheKey) {
+            return cached
+        }
 
         do {
             let rows = try dbQueue.read { db in
@@ -2752,7 +2796,7 @@ final class DictionaryDatabase: Sendable {
                 return Array(rankedRows.prefix(limit))
             }
 
-            return rows.map { row in
+            let sentences = rows.map { row in
                 ExampleSentence(
                     japanese: row.japanese,
                     english: row.english,
@@ -2762,9 +2806,33 @@ final class DictionaryDatabase: Sendable {
                     )
                 )
             }
+            exampleSentenceCache.insert(sentences, for: cacheKey)
+            return sentences
         } catch {
             return []
         }
+    }
+
+    func cachedExampleSentences(for word: JishoWord, preferredForm: String? = nil, limit: Int = 5) -> [ExampleSentence]? {
+        guard limit > 0 else { return [] }
+        return exampleSentenceCache.value(for: exampleSentenceCacheKey(for: word, preferredForm: preferredForm, limit: limit))
+    }
+
+    func prepareExampleSentences(for word: JishoWord, preferredForm: String? = nil, limit: Int = 5) {
+        _ = exampleSentences(for: word, preferredForm: preferredForm, limit: limit)
+    }
+
+    private func exampleSentenceCacheKey(
+        for word: JishoWord,
+        preferredForm: String?,
+        limit: Int
+    ) -> ExampleSentenceCacheKey {
+        ExampleSentenceCacheKey(
+            word: word.word,
+            reading: word.reading,
+            preferredForm: preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            limit: limit
+        )
     }
 
     func exampleSentences(for word: String, limit: Int = 5) -> [ExampleSentence] {

@@ -122,6 +122,7 @@ struct DictionaryView: View {
     @State private var isResultTapSuppressed = false
     @State private var isDismissInteractionActive = false
     @State private var resultTapSuppressionResetTask: Task<Void, Never>?
+    @State private var exampleWarmupTask: Task<Void, Never>?
     @State private var selectedKanjiDetail: KanjiDetail?
     @State private var kanjiDetailPresentationOffset: CGFloat = 0
     @State private var kanjiPresentationRequestID = UUID()
@@ -296,6 +297,7 @@ struct DictionaryView: View {
         .onDisappear {
             liveSearchTask?.cancel()
             resultTapSuppressionResetTask?.cancel()
+            exampleWarmupTask?.cancel()
             handwritingRecognitionTask?.cancel()
             finishHandwritingComposition()
             horizontalDragOffset = 0
@@ -1562,7 +1564,9 @@ struct DictionaryView: View {
             guard !Task.isCancelled else { return }
 
             let words = await Task.detached(priority: .userInitiated) {
-                DictionaryDatabase.shared.searchResults(trimmed, mode: .fast)
+                let results = DictionaryDatabase.shared.searchResults(trimmed, mode: .fast)
+                Self.prepareExampleSentences(for: results, limit: 3)
+                return results
             }.value
 
             guard !Task.isCancelled else { return }
@@ -1590,6 +1594,7 @@ struct DictionaryView: View {
 
         Task.detached(priority: .userInitiated) {
             let words = DictionaryDatabase.shared.searchResults(trimmed)
+            Self.prepareExampleSentences(for: words, limit: 3)
 
             await MainActor.run { [words] in
                 applySearchResults(words, for: trimmed, searchID: searchID, addToHistory: addToHistory)
@@ -1598,6 +1603,7 @@ struct DictionaryView: View {
     }
 
     private func resetSearchState() {
+        exampleWarmupTask?.cancel()
         searchResults = .empty
         isSearching = false
         lastVisibleSearchQuery = ""
@@ -1634,9 +1640,39 @@ struct DictionaryView: View {
         } else {
             searchResults = words
             errorMessage = nil
+            warmExampleSentences(for: words)
             if addToHistory {
                 searchHistory.add(query)
             }
+        }
+    }
+
+    private func warmExampleSentences(for results: DictionarySearchResults) {
+        exampleWarmupTask?.cancel()
+
+        let matches = Array((results.primaryMatches + results.partialMatches).prefix(8))
+        guard !matches.isEmpty else { return }
+
+        exampleWarmupTask = Task.detached(priority: .utility) {
+            for match in matches {
+                guard !Task.isCancelled else { return }
+                DictionaryDatabase.shared.prepareExampleSentences(
+                    for: match.word,
+                    preferredForm: match.displayWord
+                )
+            }
+        }
+    }
+
+    nonisolated private static func prepareExampleSentences(
+        for results: DictionarySearchResults,
+        limit: Int
+    ) {
+        for match in (results.primaryMatches + results.partialMatches).prefix(limit) {
+            DictionaryDatabase.shared.prepareExampleSentences(
+                for: match.word,
+                preferredForm: match.displayWord
+            )
         }
     }
 

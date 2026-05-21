@@ -315,6 +315,29 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertTrue(sentences.contains { $0.japanese.contains("変") })
     }
 
+    func testExampleSentencesAreCachedForDetailWarmup() throws {
+        let database = try makeDatabase()
+        let word = try XCTUnwrap(database.resolve("内臓"))
+
+        XCTAssertNil(database.cachedExampleSentences(for: word, preferredForm: "内臓"))
+        let sentences = database.exampleSentences(for: word, preferredForm: "内臓")
+        let cached = try XCTUnwrap(database.cachedExampleSentences(for: word, preferredForm: "内臓"))
+
+        XCTAssertFalse(sentences.isEmpty)
+        XCTAssertEqual(cached.map(\.japanese), sentences.map(\.japanese))
+    }
+
+    func testKanjiDetailsLoadForNaizou() throws {
+        let database = try makeDatabase()
+        let kanji = database.kanjiDetails(for: "内臓")
+
+        XCTAssertEqual(kanji.map(\.kanji), ["内", "臓"])
+        let first = try XCTUnwrap(kanji.first)
+        let second = try XCTUnwrap(kanji.dropFirst().first)
+        XCTAssertTrue(first.meanings.contains("inside"))
+        XCTAssertTrue(second.meanings.contains("viscera"))
+    }
+
     func testSentenceFuriganaKeepsIchidoAsSingleReading() throws {
         let database = try makeDatabase()
         let tokens = SentenceFuriganaTokenizer.tokens(

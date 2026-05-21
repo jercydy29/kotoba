@@ -16,9 +16,8 @@ struct WordDetailView: View {
     @State private var conjugationTable: ConjugationTable?
     @State private var exampleSentences: [ExampleSentence] = []
     @State private var selectedKanjiDetail: KanjiDetail?
-    @State private var isLoadingKanjiDetails = false
     @State private var isLoadingExampleSentences = false
-    @State private var extrasRequestID = UUID()
+    @State private var examplesRequestID = UUID()
     @StateObject private var speechPlayback = SpeechPlaybackService()
     @State private var loadedExtrasKey: String?
     @State private var kanjiPresentationRequestID = UUID()
@@ -121,6 +120,8 @@ struct WordDetailView: View {
             if !presented {
                 speechPlayback.stop()
                 horizontalDragOffset = 0
+                examplesRequestID = UUID()
+                isLoadingExampleSentences = false
                 kanjiPresentationRequestID = UUID()
                 selectedKanjiDetail = nil
                 kanjiDetailPresentationOffset = 0
@@ -273,10 +274,8 @@ struct WordDetailView: View {
         guard currentSearchWord != targetWord || jishoWord?.word != targetWord || jishoWord?.reading != targetReading else {
             if let word = jishoWord {
                 let extrasKey = extrasKey(for: word)
-                if loadedExtrasKey != extrasKey && !isLoadingKanjiDetails && !isLoadingExampleSentences {
-                    let requestID = UUID()
-                    extrasRequestID = requestID
-                    fetchExtras(word, requestID: requestID)
+                if loadedExtrasKey != extrasKey && !isLoadingExampleSentences {
+                    fetchExtras(word)
                 }
             }
             return
@@ -285,10 +284,8 @@ struct WordDetailView: View {
         currentSearchWord = targetWord
 
         if let prefetchedWord = matchedInitialWordData(for: targetWord) {
-            let requestID = UUID()
-            extrasRequestID = requestID
             applyLoadedWord(prefetchedWord)
-            fetchExtras(prefetchedWord, requestID: requestID)
+            fetchExtras(prefetchedWord)
             return
         }
 
@@ -992,12 +989,9 @@ struct WordDetailView: View {
         kanjiDetails = []
         conjugationTable = nil
         exampleSentences = []
-        isLoadingKanjiDetails = false
         isLoadingExampleSentences = false
+        examplesRequestID = UUID()
         loadedExtrasKey = nil
-
-        let requestID = UUID()
-        extrasRequestID = requestID
 
         Task.detached(priority: .userInitiated) {
             let word = DictionaryDatabase.shared.resolve(searchWord)
@@ -1006,7 +1000,7 @@ struct WordDetailView: View {
                 guard currentSearchWord == searchWord else { return }
                 if let word {
                     applyLoadedWord(word)
-                    fetchExtras(word, requestID: requestID)
+                    fetchExtras(word)
                 } else {
                     viewState = .notFound
                 }
@@ -1014,61 +1008,35 @@ struct WordDetailView: View {
         }
     }
 
-    private func fetchExtras(_ word: JishoWord, requestID: UUID) {
+    private func fetchExtras(_ word: JishoWord) {
         let allPOS = word.senses.flatMap { $0.partsOfSpeech }
         let displayWord = headerDisplayWord(for: word)
         conjugationTable = ConjugationEngine.conjugate(word: displayWord, reading: word.reading, partsOfSpeech: allPOS)
-        isLoadingKanjiDetails = true
-        isLoadingExampleSentences = true
-        // Seed kanji section with placeholder cards (one per kanji char in
-        // the word). Real meanings/readings populate when the DB returns.
-        kanjiDetails = Self.placeholderKanjiDetails(for: displayWord)
+        kanjiDetails = DictionaryDatabase.shared.kanjiDetails(for: displayWord)
+
+        if let cachedSentences = DictionaryDatabase.shared.cachedExampleSentences(for: word, preferredForm: displayWord) {
+            exampleSentences = cachedSentences
+            isLoadingExampleSentences = false
+            loadedExtrasKey = extrasKey(for: word)
+            return
+        }
+
         exampleSentences = []
+        isLoadingExampleSentences = true
+
+        let requestID = UUID()
+        examplesRequestID = requestID
 
         Task.detached(priority: .userInitiated) {
-            let kanji = DictionaryDatabase.shared.kanjiDetails(for: displayWord)
             let sentences = DictionaryDatabase.shared.exampleSentences(for: word, preferredForm: displayWord)
 
             await MainActor.run {
-                guard extrasRequestID == requestID else { return }
-                kanjiDetails = kanji
+                guard examplesRequestID == requestID else { return }
                 exampleSentences = sentences
-                isLoadingKanjiDetails = false
                 isLoadingExampleSentences = false
                 loadedExtrasKey = extrasKey(for: word)
             }
         }
-    }
-
-    private static func placeholderKanjiDetails(for word: String) -> [KanjiDetail] {
-        var seen = Set<Character>()
-        var result: [KanjiDetail] = []
-        for char in word {
-            guard !seen.contains(char) else { continue }
-            guard let scalar = char.unicodeScalars.first else { continue }
-            let value = scalar.value
-            let isKanji = (0x4E00...0x9FFF).contains(value) || (0x3400...0x4DBF).contains(value)
-            guard isKanji else { continue }
-            seen.insert(char)
-            result.append(
-                KanjiDetail(
-                    kanji: String(char),
-                    grade: nil,
-                    strokeCount: nil,
-                    meanings: [],
-                    kunReadings: [],
-                    onReadings: [],
-                    nanoriReadings: [],
-                    jlptLevel: nil,
-                    frequency: nil,
-                    radicalNumber: nil,
-                    compounds: [],
-                    kanjiVGSVG: nil,
-                    isExpanded: false
-                )
-            )
-        }
-        return result
     }
 }
 
