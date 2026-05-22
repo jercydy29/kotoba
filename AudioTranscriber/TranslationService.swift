@@ -93,6 +93,14 @@ class TranslationService: ObservableObject {
                 if activeRequestID == requestID {
                     translatedText = translation
                 }
+            } else if httpResponse.statusCode == 200,
+                      let translationPayload = json?["translation"] as? [String: Any],
+                      JSONSerialization.isValidJSONObject(translationPayload),
+                      let payloadData = try? JSONSerialization.data(withJSONObject: translationPayload),
+                      let payloadText = String(data: payloadData, encoding: .utf8) {
+                if activeRequestID == requestID {
+                    translatedText = payloadText
+                }
             } else if let errorMsg = json?["error"] as? String {
                 if activeRequestID == requestID {
                     errorMessage = errorMsg

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct FavoritesView: View {
+    var onSelectTranslation: ((SavedTranslation) -> Void)? = nil
+
     @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -155,7 +157,16 @@ struct FavoritesView: View {
             } else {
                 List {
                     ForEach(store.translations) { translation in
-                        SentenceCardRow(translation: translation, expandedId: $expandedSentenceId)
+                        SentenceCardRow(
+                            translation: translation,
+                            expandedId: $expandedSentenceId,
+                            onOpenInTranslator: onSelectTranslation.map { openAction in
+                                {
+                                    openAction(translation)
+                                    dismiss()
+                                }
+                            }
+                        )
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
@@ -790,6 +801,7 @@ private struct FlashcardActionButtonStyle: ButtonStyle {
 private struct SentenceCardRow: View {
     let translation: SavedTranslation
     @Binding var expandedId: UUID?
+    let onOpenInTranslator: (() -> Void)?
 
     private var isExpanded: Bool { expandedId == translation.id }
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
@@ -834,6 +846,22 @@ private struct SentenceCardRow: View {
             // Expanded content
             if isExpanded {
                 VStack(spacing: 0) {
+                    if let onOpenInTranslator {
+                        Divider()
+                            .padding(.horizontal, 18)
+                            .opacity(0.18)
+
+                        Button(action: onOpenInTranslator) {
+                            Label("Open in translator", systemImage: "arrow.uturn.left")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     ForEach(Array(filteredSections.enumerated()), id: \.element.id) { index, section in
                         Divider()
                             .padding(.horizontal, 18)
@@ -987,53 +1015,11 @@ private struct SentenceCardRow: View {
     }
 
     private var japanesePreview: String {
-        let text = translation.translatedText
-        let japaneseMarker = "🇯🇵 Japanese:"
-        let nextMarkers = ["🔤 Furigana:", "📖 How to Read:", "📝 Vocabulary:"]
-
-        guard let startRange = text.range(of: japaneseMarker) else { return "" }
-        let contentStart = startRange.upperBound
-
-        var contentEnd = text.endIndex
-        for marker in nextMarkers {
-            if let nextRange = text.range(of: marker, range: contentStart..<text.endIndex) {
-                contentEnd = nextRange.lowerBound
-                break
-            }
-        }
-
-        return String(text[contentStart..<contentEnd])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        TranslationResponseParser.preview(from: translation.translatedText)
     }
 
     private var parsedSections: [TranslationSection] {
-        let text = translation.translatedText
-        let kinds = TranslationSectionKind.ordered
-        var sections: [TranslationSection] = []
-
-        for (index, kind) in kinds.enumerated() {
-            guard let startRange = text.range(of: kind.marker) else { continue }
-            let contentStart = startRange.upperBound
-            let laterMarkers = kinds.dropFirst(index + 1)
-                .compactMap { nextKind in
-                    text.range(of: nextKind.marker, range: contentStart..<text.endIndex)?.lowerBound
-                }
-            let contentEnd = laterMarkers.min() ?? text.endIndex
-            let content = text[contentStart..<contentEnd]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !content.isEmpty {
-                sections.append(TranslationSection(kind: kind, content: content))
-            }
-        }
-
-        if sections.isEmpty && !text.isEmpty {
-            sections.append(TranslationSection(
-                kind: .plain,
-                content: text.trimmingCharacters(in: .whitespacesAndNewlines)
-            ))
-        }
-
-        return sections
+        TranslationResponseParser.parseSections(from: translation.translatedText, enrichContent: false)
     }
 
     private var filteredSections: [TranslationSection] {

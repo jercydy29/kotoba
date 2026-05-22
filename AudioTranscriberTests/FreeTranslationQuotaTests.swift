@@ -231,3 +231,44 @@ final class TranslationIdentityStoreTests: XCTestCase {
         let timestamp: Date
     }
 }
+
+final class TranslationResponseParserTests: XCTestCase {
+    func testParsesStructuredTranslationJSON() {
+        let response = """
+        {"correctedEnglish":"What are you doing?","japanese":"何してるの？","reading":"nani shiteru no?","vocabulary":[{"word":"何","reading":"なに","meaning":"what"},{"word":"する","reading":"する","meaning":"to do"}]}
+        """
+
+        let sections = TranslationResponseParser.parseSections(from: response, enrichContent: false)
+
+        XCTAssertEqual(sections.map(\.kind), [.correctedEnglish, .japanese, .reading, .vocabulary])
+        XCTAssertEqual(sections.first { $0.kind == .correctedEnglish }?.content, "What are you doing?")
+        XCTAssertEqual(sections.first { $0.kind == .japanese }?.content, "何してるの？")
+        XCTAssertEqual(sections.first { $0.kind == .reading }?.content, "nani shiteru no?")
+        XCTAssertEqual(sections.first { $0.kind == .vocabulary }?.vocabularyEntries.map(\.word), ["何", "する"])
+        XCTAssertEqual(TranslationResponseParser.preview(from: response), "何してるの？")
+    }
+
+    func testKeepsLegacyMarkerParsingForSavedTranslations() {
+        let response = """
+        ✓ Corrected English:
+        What are you doing?
+
+        🇯🇵 Japanese:
+        何してるの？
+
+        📖 How to Read:
+        nani shiteru no?
+
+        📝 Vocabulary:
+        何 (なに) — what
+        する (する) — to do
+        """
+
+        let sections = TranslationResponseParser.parseSections(from: response, enrichContent: false)
+
+        XCTAssertEqual(sections.map(\.kind), [.correctedEnglish, .japanese, .reading, .vocabulary])
+        XCTAssertEqual(sections.first { $0.kind == .japanese }?.content, "何してるの？")
+        XCTAssertEqual(sections.first { $0.kind == .vocabulary }?.vocabularyEntries.map(\.meaning), ["what", "to do"])
+        XCTAssertEqual(TranslationResponseParser.content(.japanese, from: response), "何してるの？")
+    }
+}

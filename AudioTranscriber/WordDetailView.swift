@@ -9,9 +9,11 @@ struct WordDetailView: View {
     var onDisplayedWordChanged: (String, String) -> Void = { _, _ in }
 
     @StateObject private var favorites = FavoritesStore.shared
+    @AppStorage("isSubscribed") private var isSubscribed = false
     @State private var jishoWord: JishoWord?
     @State private var viewState: ViewState = .loading
     @State private var currentSearchWord: String = ""
+    @State private var showPaywall = false
     @State private var kanjiDetails: [KanjiDetail] = []
     @State private var conjugationTable: ConjugationTable?
     @State private var exampleSentences: [ExampleSentence] = []
@@ -106,6 +108,9 @@ struct WordDetailView: View {
             }
             .simultaneousGesture(edgeSwipeBackGesture(containerWidth: proxy.size.width))
             .simultaneousGesture(scrollLockGesture)
+        }
+        .fullScreenCover(isPresented: $showPaywall) {
+            PaywallView()
         }
         .onAppear {
             syncDisplayedWord()
@@ -525,6 +530,10 @@ struct WordDetailView: View {
                 )
 
                 Button {
+                    guard isSubscribed else {
+                        showPaywall = true
+                        return
+                    }
                     let meaning = word.senses.first?.definitions.first ?? ""
                     if let fallback {
                         favorites.toggleWord(

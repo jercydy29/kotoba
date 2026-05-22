@@ -32,6 +32,7 @@
 		E1000003 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = E1000002 /* GRDB */; };
 		E1000005 /* DictionaryDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000004 /* DictionaryDatabase.swift */; };
 		E1000007 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
+		F1000001 /* TranslationResponseParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000001 /* TranslationResponseParser.swift */; };
 		T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000001 /* DictionaryDatabaseSearchTests.swift */; };
 		T1000003 /* FreeTranslationQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000003 /* FreeTranslationQuotaTests.swift */; };
 		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
@@ -76,6 +77,7 @@
 		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
 		E1000004 /* DictionaryDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabase.swift; sourceTree = "<group>"; };
 		E1000006 /* dictionary.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = dictionary.db; sourceTree = "<group>"; };
+		F2000001 /* TranslationResponseParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationResponseParser.swift; sourceTree = "<group>"; };
 		T2000001 /* DictionaryDatabaseSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabaseSearchTests.swift; sourceTree = "<group>"; };
 		T2000003 /* FreeTranslationQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuotaTests.swift; sourceTree = "<group>"; };
 		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -139,6 +141,7 @@
 				A2000016 /* SpeechPlaybackService.swift */,
 				A2000005 /* SettingsView.swift */,
 				A2000006 /* TranslationService.swift */,
+				F2000001 /* TranslationResponseParser.swift */,
 				A2000017 /* FreeTranslationQuota.swift */,
 				A2000015 /* SuggestReplyService.swift */,
 				A2000007 /* RecordIntent.swift */,
@@ -344,6 +347,7 @@
 				A1000012 /* SpeechPlaybackService.swift in Sources */,
 				A1000004 /* SettingsView.swift in Sources */,
 				A1000005 /* TranslationService.swift in Sources */,
+				F1000001 /* TranslationResponseParser.swift in Sources */,
 				A1000013 /* FreeTranslationQuota.swift in Sources */,
 				A1000011 /* SuggestReplyService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,

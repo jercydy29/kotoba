@@ -1,0 +1,359 @@
+import Foundation
+
+enum TranslationResponseParser {
+    private struct RawSection {
+        let kind: TranslationSectionKind
+        let content: String
+        let vocabularyItems: [TranslationVocabularyItem]
+    }
+
+    private struct TranslationPayload: Decodable {
+        let correctedEnglish: String
+        let japanese: String
+        let furigana: String
+        let reading: String
+        let vocabulary: [TranslationVocabularyItem]
+
+        private enum CodingKeys: String, CodingKey {
+            case correctedEnglish
+            case corrected_english
+            case japanese
+            case furigana
+            case reading
+            case howToRead
+            case how_to_read
+            case vocabulary
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            correctedEnglish = Self.decodeString(
+                from: container,
+                keys: [.correctedEnglish, .corrected_english]
+            )
+            japanese = Self.decodeString(from: container, keys: [.japanese])
+            furigana = Self.decodeString(from: container, keys: [.furigana])
+            reading = Self.decodeString(from: container, keys: [.reading, .howToRead, .how_to_read])
+            vocabulary = (try? container.decode([TranslationVocabularyItem].self, forKey: .vocabulary)) ?? []
+        }
+
+        private static func decodeString(
+            from container: KeyedDecodingContainer<CodingKeys>,
+            keys: [CodingKeys]
+        ) -> String {
+            for key in keys {
+                if let value = try? container.decode(String.self, forKey: key) {
+                    return value.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
+            return ""
+        }
+    }
+
+    struct TranslationVocabularyItem: Decodable, Sendable {
+        let word: String
+        let reading: String
+        let meaning: String
+
+        private enum CodingKeys: String, CodingKey {
+            case word
+            case reading
+            case meaning
+        }
+
+        init(word: String, reading: String, meaning: String) {
+            self.word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.meaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                word: (try? container.decode(String.self, forKey: .word)) ?? "",
+                reading: (try? container.decode(String.self, forKey: .reading)) ?? "",
+                meaning: (try? container.decode(String.self, forKey: .meaning)) ?? ""
+            )
+        }
+    }
+
+    static func parseSections(
+        from text: String,
+        enrichContent: Bool = true
+    ) -> [TranslationSection] {
+        let rawSections = rawSections(from: text)
+
+        if rawSections.isEmpty && !text.isEmpty {
+            return [makeTranslationSection(
+                kind: .plain,
+                content: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                includeFurigana: enrichContent
+            )]
+        }
+
+        let vocabularySection = rawSections.first { $0.kind == .vocabulary }
+        let vocabularyEntries = vocabularyEntries(
+            from: vocabularySection,
+            resolveFavorites: enrichContent
+        )
+        let preferredFuriganaReadings = enrichContent ? furiganaReadingMap(from: vocabularyEntries) : [:]
+
+        return rawSections.map { section in
+            makeTranslationSection(
+                kind: section.kind,
+                content: section.content,
+                vocabularyEntries: section.kind == .vocabulary ? vocabularyEntries : [],
+                preferredFuriganaReadings: preferredFuriganaReadings,
+                includeFurigana: enrichContent
+            )
+        }
+    }
+
+    static func content(_ kind: TranslationSectionKind, from text: String) -> String {
+        rawSections(from: text)
+            .first { $0.kind == kind }?
+            .content
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    static func preview(from text: String) -> String {
+        let japanese = content(.japanese, from: text)
+        if !japanese.isEmpty {
+            return normalizePreview(japanese)
+        }
+
+        return normalizePreview(fallbackPreview(from: text))
+    }
+
+    private static func rawSections(from text: String) -> [RawSection] {
+        if let payload = jsonPayload(from: text) {
+            return rawSections(from: payload)
+        }
+
+        return markerSections(from: text)
+    }
+
+    private static func jsonPayload(from text: String) -> TranslationPayload? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == "{",
+              let data = trimmed.data(using: .utf8) else {
+            return nil
+        }
+
+        return try? JSONDecoder().decode(TranslationPayload.self, from: data)
+    }
+
+    private static func rawSections(from payload: TranslationPayload) -> [RawSection] {
+        [
+            RawSection(kind: .correctedEnglish, content: payload.correctedEnglish, vocabularyItems: []),
+            RawSection(kind: .japanese, content: payload.japanese, vocabularyItems: []),
+            RawSection(kind: .furigana, content: payload.furigana, vocabularyItems: []),
+            RawSection(kind: .reading, content: payload.reading, vocabularyItems: []),
+            RawSection(
+                kind: .vocabulary,
+                content: payload.vocabulary
+                    .map { "\($0.word) (\($0.reading)) — \($0.meaning)" }
+                    .joined(separator: "\n"),
+                vocabularyItems: payload.vocabulary
+            )
+        ].filter { section in
+            !section.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !section.vocabularyItems.isEmpty
+        }
+    }
+
+    private static func markerSections(from text: String) -> [RawSection] {
+        let kinds = TranslationSectionKind.ordered
+        var rawSections: [RawSection] = []
+
+        for (index, kind) in kinds.enumerated() {
+            guard let startRange = text.range(of: kind.marker) else { continue }
+            let contentStart = startRange.upperBound
+            let laterMarkers = kinds.dropFirst(index + 1)
+                .compactMap { nextKind in
+                    text.range(of: nextKind.marker, range: contentStart..<text.endIndex)?.lowerBound
+                }
+            let contentEnd = laterMarkers.min() ?? text.endIndex
+            let content = text[contentStart..<contentEnd]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty {
+                rawSections.append(RawSection(kind: kind, content: content, vocabularyItems: []))
+            }
+        }
+
+        return rawSections
+    }
+
+    private static func makeTranslationSection(
+        kind: TranslationSectionKind,
+        content: String,
+        vocabularyEntries: [VocabularyEntry] = [],
+        preferredFuriganaReadings: [String: String] = [:],
+        includeFurigana: Bool = true
+    ) -> TranslationSection {
+        let furiganaTokens: [ExampleSentence.FuriganaToken]? = {
+            guard kind == .japanese else { return nil }
+            guard includeFurigana else { return [] }
+
+            return SentenceFuriganaTokenizer.tokens(
+                in: content,
+                preferredReadings: preferredFuriganaReadings,
+                compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
+            )
+        }()
+
+        return TranslationSection(
+            kind: kind,
+            content: content,
+            furiganaTokens: furiganaTokens,
+            vocabularyEntries: vocabularyEntries
+        )
+    }
+
+    private static func vocabularyEntries(
+        from section: RawSection?,
+        resolveFavorites: Bool
+    ) -> [VocabularyEntry] {
+        guard let section else { return [] }
+
+        if !section.vocabularyItems.isEmpty {
+            return section.vocabularyItems.enumerated().map { index, item in
+                makeVocabularyEntry(
+                    index: index,
+                    word: item.word,
+                    reading: item.reading,
+                    meaning: item.meaning,
+                    resolveFavorites: resolveFavorites
+                )
+            }
+        }
+
+        return parseVocabularyEntries(from: section.content, resolveFavorites: resolveFavorites)
+    }
+
+    private static func parseVocabularyEntries(
+        from content: String,
+        resolveFavorites: Bool = true
+    ) -> [VocabularyEntry] {
+        content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .enumerated()
+            .map { index, entry in
+                let parsed = parseVocabEntry(entry)
+                return makeVocabularyEntry(
+                    index: index,
+                    word: parsed.word,
+                    reading: parsed.reading,
+                    meaning: parsed.meaning,
+                    resolveFavorites: resolveFavorites
+                )
+            }
+    }
+
+    private static func makeVocabularyEntry(
+        index: Int,
+        word: String,
+        reading: String,
+        meaning: String,
+        resolveFavorites: Bool
+    ) -> VocabularyEntry {
+        let favoriteWord = resolveFavorites
+            ? favoriteWordFields(word: word, reading: reading, meaning: meaning)
+            : (word: word, reading: reading, meaning: meaning)
+
+        return VocabularyEntry(
+            index: index,
+            word: word,
+            reading: reading,
+            meaning: meaning,
+            favoriteWord: favoriteWord.word,
+            favoriteReading: favoriteWord.reading,
+            favoriteMeaning: favoriteWord.meaning
+        )
+    }
+
+    private static func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
+        var cleaned = entry
+        if let first = cleaned.first, "•-–—*·".contains(first) {
+            cleaned = String(cleaned.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+
+        var word = cleaned
+        var reading = ""
+        var meaning = ""
+
+        for separator in [" — ", " – ", " - "] {
+            if let range = cleaned.range(of: separator) {
+                word = String(cleaned[cleaned.startIndex..<range.lowerBound])
+                meaning = String(cleaned[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
+
+        if let parenStart = word.range(of: "("),
+           let parenEnd = word.range(of: ")", range: parenStart.upperBound..<word.endIndex) {
+            reading = String(word[parenStart.upperBound..<parenEnd.lowerBound])
+            word = String(word[word.startIndex..<parenStart.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+
+        return (word, reading, meaning)
+    }
+
+    private static func favoriteWordFields(
+        word: String,
+        reading: String,
+        meaning: String
+    ) -> (word: String, reading: String, meaning: String) {
+        guard let resolvedWord = DictionaryDatabase.shared.resolveVocabulary(
+            word: word,
+            reading: reading,
+            meaning: meaning
+        ) else {
+            return (word, reading, meaning)
+        }
+
+        let resolvedMeaning = resolvedWord.senses.first?.definitions.first ?? meaning
+        return (resolvedWord.word, resolvedWord.reading, resolvedMeaning)
+    }
+
+    private static func furiganaReadingMap(from entries: [VocabularyEntry]) -> [String: String] {
+        entries.reduce(into: [:]) { readings, entry in
+            addFuriganaReading(word: entry.word, reading: entry.reading, to: &readings)
+            addFuriganaReading(word: entry.favoriteWord, reading: entry.favoriteReading, to: &readings)
+        }
+    }
+
+    private static func addFuriganaReading(
+        word: String,
+        reading: String,
+        to readings: inout [String: String]
+    ) {
+        let trimmedWord = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedWord.isEmpty,
+              !trimmedReading.isEmpty,
+              trimmedWord != trimmedReading else {
+            return
+        }
+
+        readings[trimmedWord] = trimmedReading
+    }
+
+    private static func fallbackPreview(from text: String) -> String {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { line in
+                !line.isEmpty &&
+                    !TranslationSectionKind.ordered.contains { line.contains($0.marker) }
+            } ?? text
+    }
+
+    private static func normalizePreview(_ text: String) -> String {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+}
