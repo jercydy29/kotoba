@@ -83,6 +83,101 @@ final class FreeTranslationQuotaTests: XCTestCase {
     }
 }
 
+final class FeatureAccessGateTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+    private var calendar: Calendar!
+
+    override func setUp() {
+        super.setUp()
+
+        suiteName = "FeatureAccessGateTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
+
+        calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        calendar = nil
+
+        super.tearDown()
+    }
+
+    func testFreeUserTranslationGateConsumesUntilQuotaThenShowsPaywall() {
+        let quota = makeQuota(limit: 2)
+        let gate = FeatureAccessGate(isSubscribed: false)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        XCTAssertEqual(gate.consumeTranslationIfNeeded(consumeUsage: true, quota: quota, on: today), .allowed)
+        XCTAssertEqual(quota.count(on: today), 1)
+
+        XCTAssertEqual(gate.consumeTranslationIfNeeded(consumeUsage: true, quota: quota, on: today), .allowed)
+        XCTAssertEqual(quota.count(on: today), 2)
+
+        XCTAssertEqual(gate.consumeTranslationIfNeeded(consumeUsage: true, quota: quota, on: today), .paywall)
+        XCTAssertEqual(quota.count(on: today), 2)
+    }
+
+    func testSubscribedTranslationGateBypassesQuota() {
+        let quota = makeQuota(limit: 0)
+        let gate = FeatureAccessGate(isSubscribed: true)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        XCTAssertEqual(gate.consumeTranslationIfNeeded(consumeUsage: true, quota: quota, on: today), .allowed)
+        XCTAssertEqual(quota.count(on: today), 0)
+    }
+
+    func testNonConsumingTranslationGateDoesNotUseFreeQuota() {
+        let quota = makeQuota(limit: 1)
+        let gate = FeatureAccessGate(isSubscribed: false)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        XCTAssertEqual(gate.consumeTranslationIfNeeded(consumeUsage: false, quota: quota, on: today), .allowed)
+        XCTAssertEqual(quota.count(on: today), 0)
+    }
+
+    func testProFeaturesRequireSubscription() {
+        XCTAssertEqual(FeatureAccessGate(isSubscribed: false).proFeatureDecision(), .paywall)
+        XCTAssertEqual(FeatureAccessGate(isSubscribed: true).proFeatureDecision(), .allowed)
+    }
+
+    func testCustomContextAllowsEmptyFreeInputButGatesNonEmptyInput() {
+        let freeGate = FeatureAccessGate(isSubscribed: false)
+        let subscribedGate = FeatureAccessGate(isSubscribed: true)
+
+        XCTAssertEqual(freeGate.customContextDecision(for: ""), .allowed)
+        XCTAssertEqual(freeGate.customContextDecision(for: "   \n"), .allowed)
+        XCTAssertEqual(freeGate.customContextDecision(for: "translate like a coworker"), .paywall)
+        XCTAssertEqual(subscribedGate.customContextDecision(for: "translate like a coworker"), .allowed)
+    }
+
+    private func makeQuota(limit: Int) -> FreeTranslationQuota {
+        FreeTranslationQuota(
+            limit: limit,
+            defaults: defaults,
+            calendar: calendar,
+            countKey: "testGateTranslationCount",
+            dayKey: "testGateTranslationCountDay"
+        )
+    }
+
+    private func makeDate(year: Int, month: Int, day: Int, hour: Int) -> Date {
+        var components = DateComponents()
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        return calendar.date(from: components)!
+    }
+}
+
 final class TranslationIdentityStoreTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!

@@ -75,3 +75,31 @@ struct FreeTranslationQuota {
         return "\(era)-\(year)-\(month)-\(day)"
     }
 }
+
+struct FeatureAccessGate {
+    enum Decision: Equatable {
+        case allowed
+        case paywall
+    }
+
+    let isSubscribed: Bool
+
+    func proFeatureDecision() -> Decision {
+        isSubscribed ? .allowed : .paywall
+    }
+
+    func customContextDecision(for context: String) -> Decision {
+        let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isSubscribed || trimmedContext.isEmpty ? .allowed : .paywall
+    }
+
+    @discardableResult
+    func consumeTranslationIfNeeded(
+        consumeUsage: Bool,
+        quota: FreeTranslationQuota,
+        on date: Date = Date()
+    ) -> Decision {
+        guard consumeUsage, !isSubscribed else { return .allowed }
+        return quota.consume(on: date) ? .allowed : .paywall
+    }
+}

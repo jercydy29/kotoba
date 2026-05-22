@@ -124,6 +124,10 @@ struct ContentView: View {
         max(freeTranslationLimit - freeTranslationUsageCount, 0)
     }
 
+    private var featureGate: FeatureAccessGate {
+        FeatureAccessGate(isSubscribed: isSubscribed)
+    }
+
     private var isCurrentTranslationSaved: Bool {
         favorites.isTranslationSaved(
             sourceText: speechRecognizer.transcribedText,
@@ -769,7 +773,7 @@ struct ContentView: View {
 
                 Button {
                     guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                    guard isSubscribed else {
+                    guard featureGate.proFeatureDecision() == .allowed else {
                         showPaywall = true
                         return
                     }
@@ -997,7 +1001,7 @@ struct ContentView: View {
 
                     Button {
                         guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        guard isSubscribed else {
+                        guard featureGate.proFeatureDecision() == .allowed else {
                             showPaywall = true
                             return
                         }
@@ -1132,7 +1136,7 @@ struct ContentView: View {
     private func suggestReplyButton(japanese: String) -> some View {
         Button {
             guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            guard isSubscribed else {
+            guard featureGate.proFeatureDecision() == .allowed else {
                 showPaywall = true
                 return
             }
@@ -1154,7 +1158,7 @@ struct ContentView: View {
 
         return Button {
             guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            guard isSubscribed else {
+            guard featureGate.proFeatureDecision() == .allowed else {
                 showPaywall = true
                 return
             }
@@ -1589,7 +1593,7 @@ struct ContentView: View {
 
                 Button {
                     guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                    guard isSubscribed else {
+                    guard featureGate.proFeatureDecision() == .allowed else {
                         showPaywall = true
                         return
                     }
@@ -1815,8 +1819,8 @@ struct ContentView: View {
             return
         }
 
-        if consumeUsage && !isSubscribed {
-            guard freeTranslationQuota.consume() else {
+        if consumeUsage {
+            guard featureGate.consumeTranslationIfNeeded(consumeUsage: true, quota: freeTranslationQuota) == .allowed else {
                 refreshFreeTranslationQuota()
                 showPaywall = true
                 return
@@ -1981,7 +1985,7 @@ struct ContentView: View {
 
     private func applyCustomContext() {
         let trimmed = translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.isEmpty || isSubscribed else {
+        guard featureGate.customContextDecision(for: trimmed) == .allowed else {
             showPaywall = true
             return
         }
@@ -2274,7 +2278,7 @@ struct ContentView: View {
 
                 HStack(spacing: 12) {
                     floatingBottomButton(icon: "heart.fill", iconSize: 20) {
-                        if isSubscribed {
+                        if featureGate.proFeatureDecision() == .allowed {
                             showFavorites = true
                         } else {
                             showPaywall = true

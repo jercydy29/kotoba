@@ -31,6 +31,10 @@ struct WordDetailView: View {
     @State private var isScrollLocked = false
     @Environment(\.colorScheme) private var colorScheme
 
+    private var featureGate: FeatureAccessGate {
+        FeatureAccessGate(isSubscribed: isSubscribed)
+    }
+
     enum ViewState {
         case loading
         case loaded
@@ -530,7 +534,7 @@ struct WordDetailView: View {
                 )
 
                 Button {
-                    guard isSubscribed else {
+                    guard featureGate.proFeatureDecision() == .allowed else {
                         showPaywall = true
                         return
                     }
