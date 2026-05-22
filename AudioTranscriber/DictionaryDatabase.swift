@@ -603,45 +603,80 @@ enum SentenceFuriganaTokenizer {
         in token: ExampleSentence.FuriganaToken
     ) -> [ExampleSentence.FuriganaToken] {
         guard let reading = token.reading,
-              let firstKanjiIndex = token.surface.firstIndex(where: isKanji),
-              let lastKanjiIndex = token.surface.lastIndex(where: isKanji) else {
+              token.surface.contains(where: isKanji) else {
             return [token]
         }
 
-        let coreEnd = token.surface.index(after: lastKanjiIndex)
-        let leadingSurface = String(token.surface[..<firstKanjiIndex])
-        let coreSurface = String(token.surface[firstKanjiIndex..<coreEnd])
-        let trailingSurface = String(token.surface[coreEnd...])
-        let leadingReading = kanaReading(for: leadingSurface)
-        let trailingReading = kanaReading(for: trailingSurface)
-
-        var coreReading = reading
-        guard leadingReading.isEmpty || coreReading.hasPrefix(leadingReading) else {
-            return [token]
-        }
-        if !leadingReading.isEmpty {
-            coreReading.removeFirst(leadingReading.count)
-        }
-
-        guard trailingReading.isEmpty || coreReading.hasSuffix(trailingReading) else {
-            return [token]
-        }
-        if !trailingReading.isEmpty {
-            coreReading.removeLast(trailingReading.count)
-        }
-
-        guard !coreReading.isEmpty else { return [token] }
-
+        let runs = surfaceRuns(in: token.surface)
         var splitTokens: [ExampleSentence.FuriganaToken] = []
-        if !leadingSurface.isEmpty {
-            splitTokens.append(ExampleSentence.FuriganaToken(surface: leadingSurface, reading: nil))
-        }
-        splitTokens.append(ExampleSentence.FuriganaToken(surface: coreSurface, reading: coreReading))
-        if !trailingSurface.isEmpty {
-            splitTokens.append(ExampleSentence.FuriganaToken(surface: trailingSurface, reading: nil))
+        var cursor = Substring(reading)
+
+        for (index, run) in runs.enumerated() {
+            if run.isKanji {
+                let nextKanaRun = runs[(index + 1)...].first(where: { !$0.isKanji })
+                let kanjiReading: String
+                if let nextKanaRun {
+                    let nextKanaReading = kanaReading(for: nextKanaRun.text)
+                    guard !nextKanaReading.isEmpty,
+                          let range = cursor.range(of: nextKanaReading) else {
+                        return [token]
+                    }
+                    kanjiReading = String(cursor[..<range.lowerBound])
+                    cursor = cursor[range.lowerBound...]
+                } else {
+                    kanjiReading = String(cursor)
+                    cursor = Substring()
+                }
+
+                guard !kanjiReading.isEmpty else { return [token] }
+                splitTokens.append(
+                    ExampleSentence.FuriganaToken(surface: run.text, reading: kanjiReading)
+                )
+            } else {
+                let runReading = kanaReading(for: run.text)
+                guard !runReading.isEmpty, cursor.hasPrefix(runReading) else {
+                    return [token]
+                }
+                splitTokens.append(
+                    ExampleSentence.FuriganaToken(surface: run.text, reading: nil)
+                )
+                cursor = cursor.dropFirst(runReading.count)
+            }
         }
 
+        guard cursor.isEmpty else { return [token] }
         return splitTokens
+    }
+
+    private struct SurfaceRun {
+        let text: String
+        let isKanji: Bool
+    }
+
+    private static func surfaceRuns(in text: String) -> [SurfaceRun] {
+        var runs: [SurfaceRun] = []
+        var currentText = ""
+        var currentIsKanji: Bool?
+
+        for character in text {
+            let charIsKanji = isKanji(character)
+            if currentIsKanji == nil || currentIsKanji == charIsKanji {
+                currentText.append(character)
+                currentIsKanji = charIsKanji
+            } else {
+                if let isKanji = currentIsKanji {
+                    runs.append(SurfaceRun(text: currentText, isKanji: isKanji))
+                }
+                currentText = String(character)
+                currentIsKanji = charIsKanji
+            }
+        }
+
+        if let isKanji = currentIsKanji, !currentText.isEmpty {
+            runs.append(SurfaceRun(text: currentText, isKanji: isKanji))
+        }
+
+        return runs
     }
 
     private static func kanaReading(for text: String) -> String {
