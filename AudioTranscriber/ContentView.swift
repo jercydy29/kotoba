@@ -113,8 +113,8 @@ struct ContentView: View {
     private let rootCoordinateSpace = "content-view-root"
     private let contextScrollID = "context-card"
     private let transcriptionScrollID = "transcription-card"
-    private let dictionarySwipeDismissRatio: CGFloat = 0.38
-    private let dictionarySwipeFlickRatio: CGFloat = 0.5
+    private let dictionarySwipeDismissRatio: CGFloat = 0.26
+    private let dictionarySwipeFlickRatio: CGFloat = 0.34
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -416,7 +416,7 @@ struct ContentView: View {
     }
 
     private func openDictionaryGesture(containerSize: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
                 handleOpenDictionarySwipeChanged(value, containerSize: containerSize)
             }
@@ -476,7 +476,7 @@ struct ContentView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 
         showDictionary = true
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
             dictionaryOpenOffset = 0
         }
     }
@@ -484,27 +484,27 @@ struct ContentView: View {
     private func showInteractiveDictionaryOpen() {
         showDictionary = true
 
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
             dictionaryOpenOffset = 0
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
             isDictionaryOpenSwipeActive = false
             dictionaryOpenOffset = 0
         }
-        endDictionarySwipeHomeActionSuppression(after: 0.36)
+        endDictionarySwipeHomeActionSuppression(after: 0.32)
     }
 
     private func cancelInteractiveDictionaryOpen(to containerWidth: CGFloat) {
-        withAnimation(.easeOut(duration: 0.18)) {
+        withAnimation(.easeOut(duration: 0.14)) {
             dictionaryOpenOffset = containerWidth
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             isDictionaryOpenSwipeActive = false
             dictionaryOpenOffset = 0
         }
-        endDictionarySwipeHomeActionSuppression(after: 0.28)
+        endDictionarySwipeHomeActionSuppression(after: 0.24)
     }
 
     private func beginDictionarySwipeHomeActionSuppression() {
@@ -3026,7 +3026,7 @@ private struct ReplyCoachSheetView: View {
     }
 
     private func openDictionaryGesture(containerSize: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
                 handleOpenDictionarySwipeChanged(value, containerSize: containerSize)
             }
@@ -3068,22 +3068,22 @@ private struct ReplyCoachSheetView: View {
         if shouldOpen {
             showDictionary = true
 
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
                 dictionaryOpenOffset = 0
             }
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                 isDictionaryOpenSwipeActive = false
                 dictionaryOpenOffset = 0
             }
             return
         }
 
-        withAnimation(.easeOut(duration: 0.18)) {
+        withAnimation(.easeOut(duration: 0.14)) {
             dictionaryOpenOffset = containerWidth
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             isDictionaryOpenSwipeActive = false
             dictionaryOpenOffset = 0
         }
