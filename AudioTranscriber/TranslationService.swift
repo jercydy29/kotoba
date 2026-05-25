@@ -27,6 +27,7 @@ class TranslationService: ObservableObject {
         context: String = "",
         showVocabulary: Bool = false,
         sourceLanguage: String = "en-US",
+        model: String? = nil,
         resetOutput: Bool = true
     ) async {
         guard !text.isEmpty else { return }
@@ -65,6 +66,9 @@ class TranslationService: ObservableObject {
             body["showVocabulary"] = true
         }
         body["sourceLanguage"] = sourceLanguage
+        if let model, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            body["model"] = model
+        }
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
