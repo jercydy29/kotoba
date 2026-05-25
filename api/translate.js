@@ -32,7 +32,7 @@ const VOCABULARY_PROMPT = `
 [List the key content words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-5.5-mini";
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
 
 function openAIErrorPayload(err) {
   return {

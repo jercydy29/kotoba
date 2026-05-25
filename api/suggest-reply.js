@@ -35,7 +35,7 @@ Output format (STRICT):
 Return ONLY a compact JSON object with exactly these two keys and nothing else (no markdown, no code fences, no commentary):
 {"reply":"<Japanese reply>","translation":"<English translation>"}`;
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-5.5-mini";
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
 
 function openAIErrorPayload(err) {
   return {
