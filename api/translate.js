@@ -33,12 +33,13 @@ const VOCABULARY_PROMPT = `
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
 const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
+const ALLOWED_MODELS = new Set(["gpt-5.4-mini", "gpt-5.5"]);
 
-function openAIErrorPayload(err) {
+function openAIErrorPayload(err, model = MODEL) {
   return {
     error: "Translation failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
-    model: MODEL,
+    model,
   };
 }
 
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { text, context, showVocabulary } = req.body || {};
+  const { text, context, showVocabulary, model } = req.body || {};
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
@@ -63,6 +64,11 @@ export default async function handler(req, res) {
   if (text.length > 500) {
     return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
+  const requestedModel = typeof model === "string" ? model.trim() : "";
+  if (requestedModel && !ALLOWED_MODELS.has(requestedModel)) {
+    return res.status(400).json({ error: "Unsupported translation model" });
+  }
+  const selectedModel = requestedModel || MODEL;
 
   if (!process.env.OPENAI_API_KEY) {
     console.error("OpenAI error: OPENAI_API_KEY is not configured");
@@ -89,7 +95,7 @@ export default async function handler(req, res) {
 
   try {
     const completion = await openai.chat.completions.create({
-      model: MODEL,
+      model: selectedModel,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
@@ -108,8 +114,8 @@ export default async function handler(req, res) {
       status: err?.status,
       code: err?.code,
       type: err?.type,
-      model: MODEL,
+      model: selectedModel,
     });
-    return res.status(500).json(openAIErrorPayload(err));
+    return res.status(500).json(openAIErrorPayload(err, selectedModel));
   }
 }
