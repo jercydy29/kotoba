@@ -35,8 +35,15 @@ Output format (STRICT):
 Return ONLY a compact JSON object with exactly these two keys and nothing else (no markdown, no code fences, no commentary):
 {"reply":"<Japanese reply>","translation":"<English translation>"}`;
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const MODEL = process.env.OPENAI_MODEL || "gpt-5.4";
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
+
+function openAIErrorPayload(err) {
+  return {
+    error: "Suggestion failed. Please try again.",
+    detail: err?.code || err?.type || err?.status || "openai_error",
+    model: MODEL,
+  };
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -68,6 +75,15 @@ export default async function handler(req, res) {
   if (!hasThread && japanese.length > 500) {
     return res.status(400).json({ error: "Japanese text exceeds 500 character limit" });
   }
+
+  if (!process.env.OPENAI_API_KEY) {
+    console.error("OpenAI error: OPENAI_API_KEY is not configured");
+    return res.status(500).json({
+      error: "Suggestion service is not configured. Please try again later.",
+      detail: "missing_openai_api_key",
+    });
+  }
+  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   const trimmedContext = (typeof context === "string" ? context : "").trim();
   if (trimmedContext.length > 500) {
@@ -129,7 +145,13 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ reply, translation });
   } catch (err) {
-    console.error("OpenAI error:", err.message);
-    return res.status(500).json({ error: "Suggestion failed. Please try again." });
+    console.error("OpenAI error:", {
+      message: err?.message,
+      status: err?.status,
+      code: err?.code,
+      type: err?.type,
+      model: MODEL,
+    });
+    return res.status(500).json(openAIErrorPayload(err));
   }
 }
