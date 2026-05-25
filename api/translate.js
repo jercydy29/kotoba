@@ -32,40 +32,14 @@ const VOCABULARY_PROMPT = `
 [List the key content words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
-const PRIMARY_MODEL = process.env.OPENAI_MODEL || "gpt-5.5";
-const FALLBACK_MODEL = process.env.OPENAI_FALLBACK_MODEL || "gpt-5.5-mini";
-const MODELS = [...new Set([PRIMARY_MODEL, FALLBACK_MODEL].filter(Boolean))];
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.5-mini";
 
 function openAIErrorPayload(err) {
   return {
     error: "Translation failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
-    model: PRIMARY_MODEL,
-    fallbackModel: FALLBACK_MODEL,
+    model: MODEL,
   };
-}
-
-async function createChatCompletionWithFallback(openai, messages) {
-  let lastError;
-  for (const model of MODELS) {
-    try {
-      return await openai.chat.completions.create({ model, messages });
-    } catch (err) {
-      lastError = err;
-      if (model === MODELS[MODELS.length - 1]) {
-        break;
-      }
-      console.warn("OpenAI primary model failed, trying fallback:", {
-        message: err?.message,
-        status: err?.status,
-        code: err?.code,
-        type: err?.type,
-        primaryModel: model,
-        fallbackModel: FALLBACK_MODEL,
-      });
-    }
-  }
-  throw lastError;
 }
 
 export default async function handler(req, res) {
@@ -114,13 +88,13 @@ export default async function handler(req, res) {
     : text;
 
   try {
-    const completion = await createChatCompletionWithFallback(
-      openai,
-      [
+    const completion = await openai.chat.completions.create({
+      model: MODEL,
+      messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
-      ]
-    );
+      ],
+    });
 
     const translation = completion.choices[0]?.message?.content;
     if (!translation) {
@@ -134,8 +108,7 @@ export default async function handler(req, res) {
       status: err?.status,
       code: err?.code,
       type: err?.type,
-      model: PRIMARY_MODEL,
-      fallbackModel: FALLBACK_MODEL,
+      model: MODEL,
     });
     return res.status(500).json(openAIErrorPayload(err));
   }

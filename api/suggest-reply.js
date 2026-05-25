@@ -35,40 +35,14 @@ Output format (STRICT):
 Return ONLY a compact JSON object with exactly these two keys and nothing else (no markdown, no code fences, no commentary):
 {"reply":"<Japanese reply>","translation":"<English translation>"}`;
 
-const PRIMARY_MODEL = process.env.OPENAI_MODEL || "gpt-5.5";
-const FALLBACK_MODEL = process.env.OPENAI_FALLBACK_MODEL || "gpt-5.5-mini";
-const MODELS = [...new Set([PRIMARY_MODEL, FALLBACK_MODEL].filter(Boolean))];
+const MODEL = process.env.OPENAI_MODEL || "gpt-5.5-mini";
 
 function openAIErrorPayload(err) {
   return {
     error: "Suggestion failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
-    model: PRIMARY_MODEL,
-    fallbackModel: FALLBACK_MODEL,
+    model: MODEL,
   };
-}
-
-async function createChatCompletionWithFallback(openai, messages) {
-  let lastError;
-  for (const model of MODELS) {
-    try {
-      return await openai.chat.completions.create({ model, messages });
-    } catch (err) {
-      lastError = err;
-      if (model === MODELS[MODELS.length - 1]) {
-        break;
-      }
-      console.warn("OpenAI primary model failed, trying fallback:", {
-        message: err?.message,
-        status: err?.status,
-        code: err?.code,
-        type: err?.type,
-        primaryModel: model,
-        fallbackModel: FALLBACK_MODEL,
-      });
-    }
-  }
-  throw lastError;
 }
 
 export default async function handler(req, res) {
@@ -138,13 +112,13 @@ export default async function handler(req, res) {
     : `${threadBlock}${previousReplyBlock}`;
 
   try {
-    const completion = await createChatCompletionWithFallback(
-      openai,
-      [
+    const completion = await openai.chat.completions.create({
+      model: MODEL,
+      messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userMessage },
-      ]
-    );
+      ],
+    });
 
     const raw = completion.choices[0]?.message?.content?.trim();
     if (!raw) {
@@ -176,8 +150,7 @@ export default async function handler(req, res) {
       status: err?.status,
       code: err?.code,
       type: err?.type,
-      model: PRIMARY_MODEL,
-      fallbackModel: FALLBACK_MODEL,
+      model: MODEL,
     });
     return res.status(500).json(openAIErrorPayload(err));
   }
