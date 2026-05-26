@@ -1131,13 +1131,13 @@ struct DictionaryView: View {
     @ViewBuilder
     private func primaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(displayWord)
+            Text(highlightedText(displayWord))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
-                Text("【\(displayReading)】")
+                Text(highlightedReading(displayReading))
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
@@ -1148,13 +1148,13 @@ struct DictionaryView: View {
     @ViewBuilder
     private func secondaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(displayWord)
+            Text(highlightedText(displayWord))
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
-                Text("【\(displayReading)】")
+                Text(highlightedReading(displayReading))
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(secondaryIconColor)
                     .lineLimit(1)
@@ -1165,13 +1165,13 @@ struct DictionaryView: View {
     @ViewBuilder
     private func primaryKanaJapaneseLine(primaryText: String, variantForms: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(primaryText)
+            Text(highlightedText(primaryText))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !variantForms.isEmpty {
-                Text("【\(variantForms.joined(separator: ", "))】")
+                Text(highlightedReading(variantForms.joined(separator: ", ")))
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
@@ -1182,7 +1182,10 @@ struct DictionaryView: View {
     @ViewBuilder
     private func primaryGlossLine(firstDefinition: String, otherDefinitions: String) -> some View {
         if !firstDefinition.isEmpty {
-            Text([firstDefinition, otherDefinitions].filter { !$0.isEmpty }.joined(separator: "; "))
+            let glossText = [firstDefinition, otherDefinitions]
+                .filter { !$0.isEmpty }
+                .joined(separator: "; ")
+            Text(highlightedText(glossText))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -1196,11 +1199,42 @@ struct DictionaryView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: ", ")
 
-            Text(glossText)
+            Text(highlightedText(glossText))
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(secondaryIconColor)
                 .lineLimit(1)
         }
+    }
+
+    private var matchHighlightColor: Color {
+        AppTheme.highlight.opacity(colorScheme == .dark ? 0.34 : 0.45)
+    }
+
+    private func highlightedText(_ text: String) -> AttributedString {
+        var attr = AttributedString(text)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !text.isEmpty else { return attr }
+
+        var cursor = text.startIndex
+        while cursor < text.endIndex,
+              let range = text.range(
+                of: trimmed,
+                options: [.caseInsensitive, .diacriticInsensitive],
+                range: cursor..<text.endIndex
+              ) {
+            if let attrRange = Range(range, in: attr) {
+                attr[attrRange].backgroundColor = matchHighlightColor
+            }
+            cursor = range.upperBound
+        }
+        return attr
+    }
+
+    private func highlightedReading(_ reading: String) -> AttributedString {
+        var attr = AttributedString("【")
+        attr.append(highlightedText(reading))
+        attr.append(AttributedString("】"))
+        return attr
     }
 
     private func prioritizedDefinitions(for word: JishoWord, query: String) -> [String] {
