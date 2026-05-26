@@ -55,7 +55,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { text, context, showVocabulary, model } = req.body || {};
+  const { text, context, showVocabulary, model, includeDebug } = req.body || {};
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
@@ -107,7 +107,11 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "No response from AI" });
     }
 
-    return res.status(200).json({ translation });
+    const payload = { translation };
+    if (includeDebug === true) {
+      payload.debug = { model: selectedModel };
+    }
+    return res.status(200).json(payload);
   } catch (err) {
     console.error("OpenAI error:", {
       message: err?.message,
