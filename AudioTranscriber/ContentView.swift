@@ -1962,13 +1962,10 @@ struct ContentView: View {
     }
 
     private var recentSwipeSuppressionGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in
-                let horizontalMovement = abs(value.translation.width)
-                let verticalMovement = abs(value.translation.height)
-
-                guard horizontalMovement > verticalMovement else { return }
-
+        // Any drag past the threshold — horizontal, vertical, or diagonal —
+        // counts as a swipe/scroll, so a chip tap is never triggered mid-gesture.
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { _ in
                 isRecentSwipeSuppressingSelection = true
             }
             .onEnded { _ in
@@ -1983,14 +1980,10 @@ struct ContentView: View {
     }
 
     private var contextChipSwipeSuppressionGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in
-                let horizontalMovement = value.translation.width
-                let verticalMovement = abs(value.translation.height)
-
-                guard horizontalMovement < 0 else { return }
-                guard abs(horizontalMovement) > verticalMovement else { return }
-
+        // Any drag past the threshold — horizontal, vertical, or diagonal —
+        // counts as a swipe/scroll, so a chip tap is never triggered mid-gesture.
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { _ in
                 isContextChipSwipeSuppressingSelection = true
             }
             .onEnded { _ in
