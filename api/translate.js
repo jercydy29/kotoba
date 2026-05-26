@@ -33,7 +33,7 @@ const VOCABULARY_PROMPT = `
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
 const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
-const ALLOWED_MODELS = new Set(["gpt-5.4-mini", "gpt-5.5"]);
+const ALLOWED_MODELS = new Set(["gpt-5.4-mini", "gpt-5.4", "gpt-5.5"]);
 
 function openAIErrorPayload(err, model = MODEL) {
   return {
