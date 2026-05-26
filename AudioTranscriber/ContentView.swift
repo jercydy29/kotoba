@@ -1047,6 +1047,16 @@ struct ContentView: View {
             }
             .padding(.horizontal, 4)
 
+            #if DEBUG
+            if let debugModelUsed = translationService.debugModelUsed,
+               !debugModelUsed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Model: \(debugModelUsed)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+            }
+            #endif
+
             if translationService.translatedText.isEmpty && translationService.isTranslating {
                 VStack(spacing: 12) {
                     ProgressView()
