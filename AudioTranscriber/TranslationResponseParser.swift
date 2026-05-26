@@ -259,19 +259,43 @@ enum TranslationResponseParser {
         meaning: String,
         resolveFavorites: Bool
     ) -> VocabularyEntry {
+        // The server sometimes returns the reading as romaji; show it as hiragana
+        // for consistency. Words written entirely in kana need no reading at all.
+        let normalizedReading = hiraganaReading(from: reading)
+        let displayReading = containsKanji(word) ? normalizedReading : ""
+
         let favoriteWord = resolveFavorites
-            ? favoriteWordFields(word: word, reading: reading, meaning: meaning)
-            : (word: word, reading: reading, meaning: meaning)
+            ? favoriteWordFields(word: word, reading: normalizedReading, meaning: meaning)
+            : (word: word, reading: normalizedReading, meaning: meaning)
 
         return VocabularyEntry(
             index: index,
             word: word,
-            reading: reading,
+            reading: displayReading,
             meaning: meaning,
             favoriteWord: favoriteWord.word,
             favoriteReading: favoriteWord.reading,
             favoriteMeaning: favoriteWord.meaning
         )
+    }
+
+    /// Converts a romaji reading to hiragana. Readings already written in kana or
+    /// kanji are left untouched (`RomajiNormalizer` only maps Latin romaji and
+    /// returns an empty result for non-Latin input).
+    private static func hiraganaReading(from reading: String) -> String {
+        let trimmed = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return RomajiNormalizer.kanaForms(for: trimmed).first ?? trimmed
+    }
+
+    private static func containsKanji(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let value = scalar.value
+            return (0x3400...0x9FFF).contains(value)   // CJK Unified (+ Ext A)
+                || (0xF900...0xFAFF).contains(value)   // CJK Compatibility
+                || (0x20000...0x2FA1F).contains(value) // CJK Ext B–F
+                || value == 0x3005                     // 々 iteration mark
+        }
     }
 
     private static func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {
