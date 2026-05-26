@@ -32,8 +32,7 @@ const VOCABULARY_PROMPT = `
 [List the key content words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
-const ALLOWED_MODELS = new Set(["gpt-5.4-mini", "gpt-5.4", "gpt-5.5"]);
+const MODEL = "gpt-5.4";
 
 function openAIErrorPayload(err, model = MODEL) {
   return {
@@ -55,7 +54,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { text, context, showVocabulary, model, includeDebug } = req.body || {};
+  const { text, context, showVocabulary, includeDebug } = req.body || {};
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
@@ -64,11 +63,7 @@ export default async function handler(req, res) {
   if (text.length > 500) {
     return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
-  const requestedModel = typeof model === "string" ? model.trim() : "";
-  if (requestedModel && !ALLOWED_MODELS.has(requestedModel)) {
-    return res.status(400).json({ error: "Unsupported translation model" });
-  }
-  const selectedModel = requestedModel || MODEL;
+  const selectedModel = MODEL;
 
   if (!process.env.OPENAI_API_KEY) {
     console.error("OpenAI error: OPENAI_API_KEY is not configured");
