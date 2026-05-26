@@ -25,6 +25,7 @@ enum FlashcardReadingLocation: String, CaseIterable, Identifiable {
 #if DEBUG
 enum TranslationModelOption: String, CaseIterable, Identifiable {
     case gpt54Mini = "gpt-5.4-mini"
+    case gpt54 = "gpt-5.4"
     case gpt55 = "gpt-5.5"
 
     var id: String { rawValue }
@@ -33,6 +34,8 @@ enum TranslationModelOption: String, CaseIterable, Identifiable {
         switch self {
         case .gpt54Mini:
             return "GPT-5.4 mini"
+        case .gpt54:
+            return "GPT-5.4"
         case .gpt55:
             return "GPT-5.5"
         }
