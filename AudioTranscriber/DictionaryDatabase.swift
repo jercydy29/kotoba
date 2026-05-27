@@ -944,8 +944,11 @@ final class DictionaryDatabase: Sendable {
                 let hintedWord = try dbQueue.read { db -> JishoWord? in
                     var orderedIDs: [Int64] = []
                     var seen = Set<Int64>()
+                    var queriesSeen = Set<String>()
 
-                    for query in [trimmedWord, trimmedReading] where !query.isEmpty {
+                    let queryVariants = vocabularyKanaVariants(for: trimmedWord)
+                        + vocabularyKanaVariants(for: trimmedReading)
+                    for query in queryVariants where !query.isEmpty && queriesSeen.insert(query).inserted {
                         appendUniqueIDs(try fetchExactWordIDs(db: db, query: query, limit: 20), to: &orderedIDs, seen: &seen)
                         appendUniqueIDs(try fetchExactOtherFormWordIDs(db: db, query: query, limit: 20), to: &orderedIDs, seen: &seen)
                     }
@@ -968,21 +971,28 @@ final class DictionaryDatabase: Sendable {
     private func fetchVocabularyReadingCandidates(db: Database, word: String, reading: String) throws -> [JishoWord] {
         guard !word.isEmpty, !reading.isEmpty else { return [] }
 
+        let wordVariants = vocabularyKanaVariants(for: word)
         let readingVariants = vocabularyReadingVariants(for: reading)
-        guard !readingVariants.isEmpty else { return [] }
+        guard !wordVariants.isEmpty, !readingVariants.isEmpty else { return [] }
 
         var orderedIDs: [Int64] = []
         var seen = Set<Int64>()
 
-        for variant in readingVariants {
-            appendUniqueIDs(try fetchExactWordReadingIDs(db: db, word: word, reading: variant, limit: 20), to: &orderedIDs, seen: &seen)
-            appendUniqueIDs(try fetchExactOtherFormWordReadingIDs(db: db, word: word, reading: variant, limit: 20), to: &orderedIDs, seen: &seen)
+        for wordVariant in wordVariants {
+            for readingVariant in readingVariants {
+                appendUniqueIDs(try fetchExactWordReadingIDs(db: db, word: wordVariant, reading: readingVariant, limit: 20), to: &orderedIDs, seen: &seen)
+                appendUniqueIDs(try fetchExactOtherFormWordReadingIDs(db: db, word: wordVariant, reading: readingVariant, limit: 20), to: &orderedIDs, seen: &seen)
+            }
         }
 
         return try fetchWords(db: db, wordIDs: orderedIDs)
     }
 
     private func vocabularyReadingVariants(for reading: String) -> [String] {
+        vocabularyKanaVariants(for: reading)
+    }
+
+    private func vocabularyKanaVariants(for text: String) -> [String] {
         var variants: [String] = []
         var seen = Set<String>()
 
@@ -992,8 +1002,9 @@ final class DictionaryDatabase: Sendable {
             variants.append(normalized)
         }
 
-        append(reading)
-        RomajiNormalizer.kanaForms(for: reading).forEach(append)
+        append(text)
+        RomajiNormalizer.kanaForms(for: text).forEach(append)
+        kanaOrthographyVariants(for: text).forEach(append)
 
         return variants
     }
@@ -2907,6 +2918,8 @@ final class DictionaryDatabase: Sendable {
                     collected.append(contentsOf: fallbackRows)
                 }
 
+                collected = collected.filter { isExampleRowValidForStrictMatch($0, word: word) }
+
                 let rankedRows = rankExampleSentenceRows(collected, for: word, preferredForm: preferredForm)
                 let trimmedPreferredForm = preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let trimmedPreferredForm, !trimmedPreferredForm.isEmpty {
@@ -3010,6 +3023,30 @@ final class DictionaryDatabase: Sendable {
     private enum ExampleSentenceSource {
         case exactLink
         case fallbackText
+    }
+
+    private func isExampleRowValidForStrictMatch(_ row: ExampleSentenceRow, word: JishoWord) -> Bool {
+        let term = row.matchedTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term == "がち" || term == "ガチ" else { return true }
+
+        let partsOfSpeech = word.senses.flatMap(\.partsOfSpeech).map { $0.lowercased() }.joined(separator: " ")
+        let isSuffixSense = partsOfSpeech.contains("suffix")
+        if !isSuffixSense {
+            return false
+        }
+
+        let sentence = row.japanese
+        guard let range = sentence.range(of: term) else { return true }
+        guard range.upperBound < sentence.endIndex else { return true }
+
+        let nextChar = sentence[range.upperBound]
+        let invalidFollowers: Set<Character> = [
+            "ょ", "ゃ", "ゅ", "ョ", "ャ", "ュ",
+            "ら", "り", "る", "れ", "ろ",
+            "ラ", "リ", "ル", "レ", "ロ",
+            "ん", "ン", "っ", "ッ"
+        ]
+        return !invalidFollowers.contains(nextChar)
     }
 
     private func exampleSentenceLinkedTerms(for word: JishoWord, preferredForm: String? = nil) -> [String] {
