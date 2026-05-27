@@ -238,6 +238,7 @@ struct DictionaryView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
                 .animation(.easeInOut(duration: 0.18), value: hasSearched)
                 .simultaneousGesture(navigationSwipeGesture(containerWidth: proxy.size.width))
 
