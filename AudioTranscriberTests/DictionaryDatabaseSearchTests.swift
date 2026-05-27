@@ -546,6 +546,24 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         )
     }
 
+    func testSentenceFuriganaTokenizerAppliesVocabularyReadingAcrossKanaPrefix() {
+        // Apple's tokenizer splits この前 into この + 前 and mis-reads 前 as ぜん.
+        // The vocabulary reading (このまえ) must reach the split kanji so 前 shows まえ.
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "この前、それ飲むって言ってたよね。",
+            preferredReadings: ["この前": "このまえ"]
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "前" && $0.reading == "まえ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "前" && $0.reading == "ぜん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
     func testSentenceFuriganaTokenizerNormalizesRomajiPreferredReadings() throws {
         let database = try makeDatabase()
         let tokens = SentenceFuriganaTokenizer.tokens(

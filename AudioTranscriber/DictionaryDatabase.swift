@@ -459,26 +459,71 @@ enum SentenceFuriganaTokenizer {
         return reading.isEmpty ? nil : reading
     }
 
+    /// Upper bound on how many adjacent tokens a single vocabulary word may span.
+    /// Vocabulary keys are short words, so a small window keeps the scan cheap.
+    private static let maxPreferredReadingSpan = 8
+
     private static func applyPreferredReadings(
         _ preferredReadings: [String: String],
         to tokens: [ExampleSentence.FuriganaToken]
     ) -> [ExampleSentence.FuriganaToken] {
         guard !preferredReadings.isEmpty else { return tokens }
 
-        return tokens.map { token in
-            let surface = token.surface.trimmingCharacters(in: .whitespacesAndNewlines)
+        var result: [ExampleSentence.FuriganaToken] = []
+        var index = 0
+
+        while index < tokens.count {
+            if let match = preferredReadingMatch(
+                in: tokens,
+                startingAt: index,
+                preferredReadings: preferredReadings
+            ) {
+                let surface = tokens[index..<(index + match.span)]
+                    .map(\.surface)
+                    .joined()
+                result.append(
+                    ExampleSentence.FuriganaToken(surface: surface, reading: match.reading)
+                )
+                index += match.span
+                continue
+            }
+
+            result.append(tokens[index])
+            index += 1
+        }
+
+        return result
+    }
+
+    /// Finds the longest run of consecutive tokens (starting at `start`) whose combined
+    /// surface matches a preferred-reading key, returning the span length and normalized
+    /// reading. Apple's tokenizer splits compounds such as この前 into separate kana and
+    /// kanji tokens and mis-reads the isolated kanji (前 → ぜん); matching across tokens
+    /// lets the vocabulary reading (このまえ) win. The merged token is split back onto its
+    /// kanji by `splitKanaAffixes` later in the pipeline.
+    private static func preferredReadingMatch(
+        in tokens: [ExampleSentence.FuriganaToken],
+        startingAt start: Int,
+        preferredReadings: [String: String]
+    ) -> (span: Int, reading: String)? {
+        var combined = ""
+        var bestMatch: (span: Int, reading: String)?
+
+        let maxSpan = min(tokens.count - start, maxPreferredReadingSpan)
+        for offset in 0..<maxSpan {
+            combined += tokens[start + offset].surface
+            let surface = combined.trimmingCharacters(in: .whitespacesAndNewlines)
             guard containsKanji(surface),
                   let rawPreferredReading = preferredReadings[surface],
                   let preferredReading = normalizedPreferredReading(rawPreferredReading),
                   !preferredReading.isEmpty else {
-                return token
+                continue
             }
 
-            return ExampleSentence.FuriganaToken(
-                surface: token.surface,
-                reading: preferredReading
-            )
+            bestMatch = (span: offset + 1, reading: preferredReading)
         }
+
+        return bestMatch
     }
 
     private static func normalizedPreferredReading(_ reading: String) -> String? {
