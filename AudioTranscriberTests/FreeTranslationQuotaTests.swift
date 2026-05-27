@@ -211,15 +211,82 @@ final class TranslationIdentityStoreTests: XCTestCase {
             contextTag: "Easy Japanese"
         )
 
-        XCTAssertEqual(store.phrases.count, 3)
-        XCTAssertEqual(Set(store.phrases.map(\.translatedText)), ["plain English", "plain German", "easy English"])
+        XCTAssertEqual(store.phrases.count, 2)
+
+        let englishPhrase = store.phrases.first { $0.sourceLanguage == SupportedLanguage.english.rawValue }
+        XCTAssertNotNil(englishPhrase)
+        XCTAssertEqual(englishPhrase?.variants.count, 2)
+        XCTAssertEqual(
+            Set(englishPhrase?.variants.map(\.translatedText) ?? []),
+            ["plain English", "easy English"]
+        )
+        XCTAssertEqual(englishPhrase?.currentContextTag, "Easy Japanese")
+        XCTAssertEqual(englishPhrase?.translatedText, "easy English")
+
+        let germanPhrase = store.phrases.first { $0.sourceLanguage == SupportedLanguage.german.rawValue }
+        XCTAssertEqual(germanPhrase?.variants.count, 1)
+        XCTAssertEqual(germanPhrase?.translatedText, "plain German")
 
         store.add(" gift ", translatedText: "updated English", sourceLanguage: SupportedLanguage.english.rawValue)
 
-        XCTAssertEqual(store.phrases.count, 3)
-        XCTAssertEqual(store.phrases.first?.translatedText, "updated English")
-        XCTAssertTrue(store.phrases.contains { $0.translatedText == "plain German" })
-        XCTAssertTrue(store.phrases.contains { $0.translatedText == "easy English" })
+        XCTAssertEqual(store.phrases.count, 2)
+        let updatedEnglish = store.phrases.first
+        XCTAssertEqual(updatedEnglish?.sourceLanguage, SupportedLanguage.english.rawValue)
+        XCTAssertEqual(updatedEnglish?.currentContextTag, "")
+        XCTAssertEqual(updatedEnglish?.translatedText, "updated English")
+        XCTAssertEqual(updatedEnglish?.variants.count, 2)
+        XCTAssertTrue(updatedEnglish?.variants.contains { $0.translatedText == "easy English" } ?? false)
+    }
+
+    @MainActor
+    func testRecentPhraseUpdateVariantIfExistsDoesNotCreateNewEntry() {
+        let store = RecentPhraseStore(defaults: defaults)
+
+        store.updateVariantIfExists(
+            "ghost",
+            translatedText: "phantom",
+            sourceLanguage: SupportedLanguage.english.rawValue
+        )
+        XCTAssertTrue(store.phrases.isEmpty)
+
+        store.add("ghost", translatedText: "phantom", sourceLanguage: SupportedLanguage.english.rawValue)
+        XCTAssertEqual(store.phrases.count, 1)
+
+        store.updateVariantIfExists(
+            "ghost",
+            translatedText: "spirit",
+            sourceLanguage: SupportedLanguage.english.rawValue,
+            contextTag: "Casual"
+        )
+
+        XCTAssertEqual(store.phrases.count, 1)
+        let phrase = store.phrases.first
+        XCTAssertEqual(phrase?.variants.count, 2)
+        XCTAssertEqual(phrase?.currentContextTag, "Casual")
+        XCTAssertEqual(phrase?.translatedText, "spirit")
+    }
+
+    @MainActor
+    func testRecentPhraseUpdateVariantIfExistsDoesNotReorderList() {
+        let store = RecentPhraseStore(defaults: defaults)
+
+        store.add("first", translatedText: "uno", sourceLanguage: SupportedLanguage.english.rawValue)
+        store.add("second", translatedText: "dos", sourceLanguage: SupportedLanguage.english.rawValue)
+        store.add("third", translatedText: "tres", sourceLanguage: SupportedLanguage.english.rawValue)
+
+        XCTAssertEqual(store.phrases.map(\.sourceText), ["third", "second", "first"])
+
+        store.updateVariantIfExists(
+            "first",
+            translatedText: "ein",
+            sourceLanguage: SupportedLanguage.english.rawValue,
+            contextTag: "Formal"
+        )
+
+        XCTAssertEqual(store.phrases.map(\.sourceText), ["third", "second", "first"])
+        let firstPhrase = store.phrases.last
+        XCTAssertEqual(firstPhrase?.currentContextTag, "Formal")
+        XCTAssertEqual(firstPhrase?.translatedText, "ein")
     }
 
     @MainActor

@@ -1783,7 +1783,7 @@ struct ContentView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func requestTranslation(for text: String, consumeUsage: Bool, resetOutput: Bool) {
+    private func requestTranslation(for text: String, consumeUsage: Bool, resetOutput: Bool, recordRecent: Bool = true) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
 
@@ -1809,13 +1809,23 @@ struct ContentView: View {
             translationService.cancelTranslation(clearOutput: false)
             translationService.translatedText = cachedTranslation
             translationService.errorMessage = nil
-            recentPhrases.add(
-                trimmedText,
-                translatedText: cachedTranslation,
-                sourceLanguage: sourceLanguage,
-                contextTag: contextTag,
-                customContext: customContext
-            )
+            if recordRecent {
+                recentPhrases.add(
+                    trimmedText,
+                    translatedText: cachedTranslation,
+                    sourceLanguage: sourceLanguage,
+                    contextTag: contextTag,
+                    customContext: customContext
+                )
+            } else {
+                recentPhrases.updateVariantIfExists(
+                    trimmedText,
+                    translatedText: cachedTranslation,
+                    sourceLanguage: sourceLanguage,
+                    contextTag: contextTag,
+                    customContext: customContext
+                )
+            }
             return
         }
 
@@ -1847,13 +1857,23 @@ struct ContentView: View {
 
             translationCache[cacheKey] = translationService.translatedText
 
-            recentPhrases.add(
-                trimmedText,
-                translatedText: translationService.translatedText,
-                sourceLanguage: sourceLanguage,
-                contextTag: contextTag,
-                customContext: customContext
-            )
+            if recordRecent {
+                recentPhrases.add(
+                    trimmedText,
+                    translatedText: translationService.translatedText,
+                    sourceLanguage: sourceLanguage,
+                    contextTag: contextTag,
+                    customContext: customContext
+                )
+            } else {
+                recentPhrases.updateVariantIfExists(
+                    trimmedText,
+                    translatedText: translationService.translatedText,
+                    sourceLanguage: sourceLanguage,
+                    contextTag: contextTag,
+                    customContext: customContext
+                )
+            }
         }
     }
 
@@ -1885,13 +1905,7 @@ struct ContentView: View {
             translationContext = restoredCustomContext
             appliedCustomContext = restoredCustomContext
         }
-        cacheCurrentTranslation(
-            text: phrase.sourceText,
-            translatedText: phrase.translatedText,
-            sourceLanguage: phrase.sourceLanguage,
-            contextTag: restoredCustomContext.isEmpty ? (phrase.contextTag ?? "") : "",
-            customContext: restoredCustomContext
-        )
+        primeCacheForVariants(of: phrase)
         DispatchQueue.main.async {
             isRestoringRecentPhrase = false
         }
@@ -2005,7 +2019,7 @@ struct ContentView: View {
         contextRetranslationTask?.cancel()
 
         if immediate {
-            requestTranslation(for: currentText, consumeUsage: false, resetOutput: false)
+            requestTranslation(for: currentText, consumeUsage: false, resetOutput: false, recordRecent: false)
             return
         }
 
@@ -2013,7 +2027,7 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                requestTranslation(for: currentText, consumeUsage: false, resetOutput: false)
+                requestTranslation(for: currentText, consumeUsage: false, resetOutput: false, recordRecent: false)
             }
         }
     }
@@ -2093,6 +2107,18 @@ struct ContentView: View {
         )
 
         translationCache[cacheKey] = trimmedTranslation
+    }
+
+    private func primeCacheForVariants(of phrase: RecentPhrase) {
+        for variant in phrase.variants {
+            cacheCurrentTranslation(
+                text: phrase.sourceText,
+                translatedText: variant.translatedText,
+                sourceLanguage: phrase.sourceLanguage,
+                contextTag: variant.contextTag,
+                customContext: variant.customContext
+            )
+        }
     }
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
