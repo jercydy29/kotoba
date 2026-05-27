@@ -27,6 +27,7 @@
 		A1000011 /* SuggestReplyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000015 /* SuggestReplyService.swift */; };
 		A1000012 /* SpeechPlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000016 /* SpeechPlaybackService.swift */; };
 		A1000013 /* FreeTranslationQuota.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000017 /* FreeTranslationQuota.swift */; };
+		A1000014 /* StoreKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000018 /* StoreKitManager.swift */; };
 		D1000002 /* DictionaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000001 /* DictionaryView.swift */; };
 		D1000006 /* ConjugationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000005 /* ConjugationEngine.swift */; };
 		E1000003 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = E1000002 /* GRDB */; };
@@ -72,6 +73,8 @@
 		A2000015 /* SuggestReplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestReplyService.swift; sourceTree = "<group>"; };
 		A2000016 /* SpeechPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlaybackService.swift; sourceTree = "<group>"; };
 		A2000017 /* FreeTranslationQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuota.swift; sourceTree = "<group>"; };
+		A2000018 /* StoreKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitManager.swift; sourceTree = "<group>"; };
+		A2000019 /* Kotoba.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json.storekit; path = Kotoba.storekit; sourceTree = "<group>"; };
 		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
 		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
@@ -143,6 +146,8 @@
 				A2000006 /* TranslationService.swift */,
 				F2000001 /* TranslationResponseParser.swift */,
 				A2000017 /* FreeTranslationQuota.swift */,
+				A2000018 /* StoreKitManager.swift */,
+				A2000019 /* Kotoba.storekit */,
 				A2000015 /* SuggestReplyService.swift */,
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
@@ -349,6 +354,7 @@
 				A1000005 /* TranslationService.swift in Sources */,
 				F1000001 /* TranslationResponseParser.swift in Sources */,
 				A1000013 /* FreeTranslationQuota.swift in Sources */,
+				A1000014 /* StoreKitManager.swift in Sources */,
 				A1000011 /* SuggestReplyService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,
 				A1000009 /* RecentPhraseStore.swift in Sources */,

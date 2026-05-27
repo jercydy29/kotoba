@@ -22,27 +22,6 @@ enum FlashcardReadingLocation: String, CaseIterable, Identifiable {
     }
 }
 
-#if DEBUG
-enum TranslationModelOption: String, CaseIterable, Identifiable {
-    case gpt54Mini = "gpt-5.4-mini"
-    case gpt54 = "gpt-5.4"
-    case gpt55 = "gpt-5.5"
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .gpt54Mini:
-            return "GPT-5.4 mini"
-        case .gpt54:
-            return "GPT-5.4"
-        case .gpt55:
-            return "GPT-5.5"
-        }
-    }
-}
-#endif
-
 struct SubmitButtonPreview: View {
     let style: String
     let colorScheme: ColorScheme
@@ -157,9 +136,7 @@ struct SettingsView: View {
     @AppStorage("flashcardShowPartOfSpeech") private var flashcardShowPartOfSpeech = true
     @AppStorage("flashcardShowExample") private var flashcardShowExample = true
     @AppStorage("flashcardShowExampleTranslation") private var flashcardShowExampleTranslation = true
-    #if DEBUG
-    @AppStorage("debugTranslationModel") private var debugTranslationModel = TranslationModelOption.gpt54Mini.rawValue
-    #endif
+    @EnvironmentObject private var storeKit: StoreKitManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var showRateAlert = false
@@ -388,16 +365,11 @@ struct SettingsView: View {
                     #if DEBUG
                     // MARK: - Developer
                     Section {
-                        Toggle("Pro Testing Override", isOn: $isSubscribed)
+                        Toggle("Pro Testing Override",
+                               isOn: Binding(
+                                get: { storeKit.debugOverride },
+                                set: { storeKit.debugOverride = $0 }))
                             .listRowBackground(rowBackground)
-
-                        Picker("Translation Model", selection: $debugTranslationModel) {
-                            ForEach(TranslationModelOption.allCases) { model in
-                                Text(model.label).tag(model.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .listRowBackground(rowBackground)
                     } header: {
                         sectionHeader("Developer", systemImage: "hammer.fill")
                     } footer: {

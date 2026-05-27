@@ -5,9 +5,6 @@ class TranslationService: ObservableObject {
     @Published var translatedText = ""
     @Published var isTranslating = false
     @Published var errorMessage: String?
-    #if DEBUG
-    @Published var debugModelUsed: String?
-    #endif
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private let appSecret = "transcriber-app-2026"
@@ -20,9 +17,6 @@ class TranslationService: ObservableObject {
         currentTask = nil
         isTranslating = false
         errorMessage = nil
-        #if DEBUG
-        debugModelUsed = nil
-        #endif
         if clearOutput {
             translatedText = ""
         }
@@ -33,7 +27,6 @@ class TranslationService: ObservableObject {
         context: String = "",
         showVocabulary: Bool = false,
         sourceLanguage: String = "en-US",
-        model: String? = nil,
         resetOutput: Bool = true
     ) async {
         guard !text.isEmpty else { return }
@@ -72,12 +65,6 @@ class TranslationService: ObservableObject {
             body["showVocabulary"] = true
         }
         body["sourceLanguage"] = sourceLanguage
-        if let model, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            body["model"] = model
-        }
-        #if DEBUG
-        body["includeDebug"] = true
-        #endif
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -105,9 +92,6 @@ class TranslationService: ObservableObject {
             if httpResponse.statusCode == 200, let translation = json?["translation"] as? String {
                 if activeRequestID == requestID {
                     translatedText = translation
-                    #if DEBUG
-                    debugModelUsed = (json?["debug"] as? [String: Any])?["model"] as? String
-                    #endif
                 }
             } else if httpResponse.statusCode == 200,
                       let translationPayload = json?["translation"] as? [String: Any],
@@ -116,9 +100,6 @@ class TranslationService: ObservableObject {
                       let payloadText = String(data: payloadData, encoding: .utf8) {
                 if activeRequestID == requestID {
                     translatedText = payloadText
-                    #if DEBUG
-                    debugModelUsed = (json?["debug"] as? [String: Any])?["model"] as? String
-                    #endif
                 }
             } else if let errorMsg = json?["error"] as? String {
                 if activeRequestID == requestID {

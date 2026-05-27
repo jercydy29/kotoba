@@ -1,17 +1,28 @@
 import SwiftUI
+import StoreKit
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @State private var selectedPlan: String = "yearly"
-    @State private var showPurchaseUnavailableAlert = false
+    @EnvironmentObject private var storeKit: StoreKitManager
+    @State private var selectedPlan: Plan = .yearly
+    @State private var showRestoreEmptyAlert = false
+    @State private var purchaseErrorMessage: String?
 
-    private var cardMaterial: AnyShapeStyle {
-        AppTheme.cardFill(for: colorScheme)
+    private enum Plan { case monthly, yearly }
+
+    private var cardMaterial: AnyShapeStyle { AppTheme.cardFill(for: colorScheme) }
+    private var surfaceBorder: Color { AppTheme.surfaceBorder(for: colorScheme) }
+
+    private var selectedProduct: Product? {
+        switch selectedPlan {
+        case .monthly: return storeKit.monthlyProduct
+        case .yearly:  return storeKit.yearlyProduct
+        }
     }
 
-    private var surfaceBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
+    private var canPurchase: Bool {
+        selectedProduct != nil && !storeKit.purchaseInFlight
     }
 
     var body: some View {
@@ -22,7 +33,6 @@ struct PaywallView: View {
                 VStack(spacing: 20) {
                     Spacer().frame(height: 32)
 
-                    // App icon and headline
                     VStack(spacing: 12) {
                         Image(systemName: "waveform.circle.fill")
                             .font(.system(size: 56))
@@ -37,7 +47,6 @@ struct PaywallView: View {
                     }
                     .padding(.bottom, 8)
 
-                    // Features card
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(features, id: \.title) { feature in
                             if feature.title != features.first?.title {
@@ -48,59 +57,72 @@ struct PaywallView: View {
                     }
                     .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
 
-                    // Pricing card
-                    VStack(spacing: 16) {
-                        // Yearly option
-                        pricingOption(
-                            label: "Yearly",
-                            price: "$19.99",
-                            period: "/year",
-                            detail: "Just $1.67/month",
-                            recommended: true
-                        )
+                    if storeKit.isLoadingProducts && storeKit.monthlyProduct == nil && storeKit.yearlyProduct == nil {
+                        ProgressView()
+                            .padding(.vertical, 12)
+                    } else {
+                        VStack(spacing: 16) {
+                            pricingOption(plan: .yearly,
+                                          product: storeKit.yearlyProduct,
+                                          fallbackPrice: "$39.99",
+                                          fallbackPeriod: "/year",
+                                          detail: yearlyDetail,
+                                          recommended: true)
 
-                        // Monthly option
-                        pricingOption(
-                            label: "Monthly",
-                            price: "$2.99",
-                            period: "/month",
-                            detail: nil,
-                            recommended: false
-                        )
+                            pricingOption(plan: .monthly,
+                                          product: storeKit.monthlyProduct,
+                                          fallbackPrice: "$6.99",
+                                          fallbackPeriod: "/month",
+                                          detail: nil,
+                                          recommended: false)
+                        }
                     }
 
-                    // CTA button
                     Button {
-                        showPurchaseUnavailableAlert = true
+                        Task { await runPurchase() }
                     } label: {
-                        Text("Continue")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
-                            .background(
-                                AppTheme.heroFill(for: colorScheme),
-                                in: RoundedRectangle(cornerRadius: 14)
-                            )
+                        HStack(spacing: 8) {
+                            if storeKit.purchaseInFlight {
+                                ProgressView()
+                                    .progressViewStyle(.circular)
+                                    .tint(.white)
+                            }
+                            Text(continueLabel)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(
+                            AppTheme.heroFill(for: colorScheme),
+                            in: RoundedRectangle(cornerRadius: 14)
+                        )
+                        .opacity(canPurchase ? 1 : 0.6)
                     }
+                    .disabled(!canPurchase)
                     .padding(.top, 4)
 
-                    // Restore purchases
+                    Text("Subscription auto-renews until cancelled. Manage in Settings › Apple ID.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+
                     Button {
-                        showPurchaseUnavailableAlert = true
+                        Task { await runRestore() }
                     } label: {
                         Text("Restore Purchases")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.secondary.opacity(0.6))
+                            .foregroundColor(.secondary.opacity(0.7))
                             .minimumTapTarget()
                     }
+                    .disabled(storeKit.purchaseInFlight)
 
                     Spacer().frame(height: 20)
                 }
                 .padding(.horizontal, 20)
             }
 
-            // Dismiss button
             Button {
                 dismiss()
             } label: {
@@ -119,11 +141,71 @@ struct PaywallView: View {
             .padding(.trailing, 20)
             .padding(.top, 16)
         }
-        .alert("Purchases unavailable", isPresented: $showPurchaseUnavailableAlert) {
+        .onChange(of: storeKit.isEntitled) { entitled in
+            if entitled { dismiss() }
+        }
+        .task {
+            if storeKit.monthlyProduct == nil || storeKit.yearlyProduct == nil {
+                await storeKit.loadProducts()
+            }
+        }
+        .alert("No purchase found", isPresented: $showRestoreEmptyAlert) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text("Purchases are not connected in this build yet. Pro unlock will be available after StoreKit is configured.")
+            Text("We couldn't find an active subscription on this Apple ID.")
         }
+        .alert("Purchase issue",
+               isPresented: Binding(
+                get: { purchaseErrorMessage != nil },
+                set: { if !$0 { purchaseErrorMessage = nil } })) {
+            Button("OK", role: .cancel) { purchaseErrorMessage = nil }
+        } message: {
+            Text(purchaseErrorMessage ?? "")
+        }
+    }
+
+    // MARK: - Actions
+
+    private func runPurchase() async {
+        guard let product = selectedProduct else { return }
+        let ok = await storeKit.purchase(product)
+        if !ok, let msg = storeKit.lastErrorMessage {
+            purchaseErrorMessage = msg
+        }
+    }
+
+    private func runRestore() async {
+        let ok = await storeKit.restore()
+        if !ok {
+            if let msg = storeKit.lastErrorMessage {
+                purchaseErrorMessage = msg
+            } else {
+                showRestoreEmptyAlert = true
+            }
+        }
+    }
+
+    private var continueLabel: String {
+        if storeKit.purchaseInFlight { return "Working…" }
+        if selectedPlan == .yearly, let yearly = storeKit.yearlyProduct,
+           yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
+            return "Start free trial"
+        }
+        return "Continue"
+    }
+
+    private var yearlyDetail: String? {
+        if let yearly = storeKit.yearlyProduct {
+            let perMonth = yearly.price / 12
+            let formatted = yearly.priceFormatStyle.format(perMonth)
+            if let trial = yearly.subscription?.introductoryOffer,
+               trial.paymentMode == .freeTrial {
+                let days = trial.period.value * trial.period.unit.dayMultiplier
+                return "\(days)-day free trial · then \(formatted)/month"
+            }
+            return "Just \(formatted)/month"
+        }
+        return "Just $3.33/month"
     }
 
     // MARK: - Feature Data
@@ -142,7 +224,7 @@ struct PaywallView: View {
         Feature(icon: "bubble.left.and.bubble.right", title: "Reply coach", subtitle: "Practice natural follow-up replies"),
     ]
 
-    // MARK: - Feature Row
+    // MARK: - Rows
 
     private func featureRow(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 14) {
@@ -167,19 +249,28 @@ struct PaywallView: View {
         .padding(.vertical, 12)
     }
 
-    // MARK: - Pricing Option
-
-    private func pricingOption(label: String, price: String, period: String, detail: String?, recommended: Bool) -> some View {
-        let planId = label.lowercased()
-        let isSelected = selectedPlan == planId
+    private func pricingOption(plan: Plan,
+                               product: Product?,
+                               fallbackPrice: String,
+                               fallbackPeriod: String,
+                               detail: String?,
+                               recommended: Bool) -> some View {
+        let isSelected = selectedPlan == plan
+        let priceText = product?.displayPrice ?? fallbackPrice
+        let periodText = product.map { periodLabel(for: $0) } ?? fallbackPeriod
+        let labelText: String = {
+            switch plan {
+            case .monthly: return "Monthly"
+            case .yearly:  return "Yearly"
+            }
+        }()
 
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) {
-                selectedPlan = planId
+                selectedPlan = plan
             }
         } label: {
             HStack(spacing: 12) {
-                // Radio indicator
                 Circle()
                     .strokeBorder(isSelected ? .brandPrimary : surfaceBorder, lineWidth: 2)
                     .frame(width: 22, height: 22)
@@ -192,7 +283,7 @@ struct PaywallView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(label)
+                        Text(labelText)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.primary)
 
@@ -216,10 +307,10 @@ struct PaywallView: View {
                 Spacer()
 
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(price)
+                    Text(priceText)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.primary)
-                    Text(period)
+                    Text(periodText)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                 }
@@ -232,9 +323,33 @@ struct PaywallView: View {
             )
         }
     }
+
+    private func periodLabel(for product: Product) -> String {
+        guard let unit = product.subscription?.subscriptionPeriod.unit else { return "" }
+        switch unit {
+        case .day:   return "/day"
+        case .week:  return "/week"
+        case .month: return "/month"
+        case .year:  return "/year"
+        @unknown default: return ""
+        }
+    }
+}
+
+private extension Product.SubscriptionPeriod.Unit {
+    var dayMultiplier: Int {
+        switch self {
+        case .day:   return 1
+        case .week:  return 7
+        case .month: return 30
+        case .year:  return 365
+        @unknown default: return 1
+        }
+    }
 }
 
 #Preview {
     PaywallView()
+        .environmentObject(StoreKitManager())
         .preferredColorScheme(.dark)
 }

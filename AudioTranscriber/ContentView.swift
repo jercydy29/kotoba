@@ -35,7 +35,6 @@ struct ContentView: View {
         let context: String
         let sourceLanguage: String
         let showVocabulary: Bool
-        let model: String?
     }
 
     private struct SuggestedReplySnapshot {
@@ -90,9 +89,6 @@ struct ContentView: View {
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
-    #if DEBUG
-    @AppStorage("debugTranslationModel") private var debugTranslationModel = TranslationModelOption.gpt54Mini.rawValue
-    #endif
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
     @State private var selectedVocabWord: String?
@@ -1047,16 +1043,6 @@ struct ContentView: View {
             }
             .padding(.horizontal, 4)
 
-            #if DEBUG
-            if let debugModelUsed = translationService.debugModelUsed,
-               !debugModelUsed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("Model: \(debugModelUsed)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-            }
-            #endif
-
             if translationService.translatedText.isEmpty && translationService.isTranslating {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -1811,17 +1797,11 @@ struct ContentView: View {
         let context = composedTranslationContext(contextTag: contextTag, customContext: customContext)
         let showVocabulary = true
         let sourceLanguage = selectedLanguageRaw
-        #if DEBUG
-        let translationModel: String? = debugTranslationModel
-        #else
-        let translationModel: String? = nil
-        #endif
         let cacheKey = TranslationCacheKey(
             text: trimmedText,
             context: context,
             sourceLanguage: sourceLanguage,
-            showVocabulary: showVocabulary,
-            model: translationModel
+            showVocabulary: showVocabulary
         )
 
         if let cachedTranslation = translationCache[cacheKey] {
@@ -1858,7 +1838,6 @@ struct ContentView: View {
                 context: context,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
-                model: translationModel,
                 resetOutput: resetOutput
             )
 
@@ -2106,17 +2085,11 @@ struct ContentView: View {
         let trimmedContextTag = contextTag.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedCustomContext = customContext.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = composedTranslationContext(contextTag: trimmedContextTag, customContext: trimmedCustomContext)
-        #if DEBUG
-        let translationModel: String? = debugTranslationModel
-        #else
-        let translationModel: String? = nil
-        #endif
         let cacheKey = TranslationCacheKey(
             text: trimmedText,
             context: context,
             sourceLanguage: sourceLanguage,
-            showVocabulary: true,
-            model: translationModel
+            showVocabulary: true
         )
 
         translationCache[cacheKey] = trimmedTranslation
