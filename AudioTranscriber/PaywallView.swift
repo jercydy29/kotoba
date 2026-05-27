@@ -30,22 +30,22 @@ struct PaywallView: View {
             AppThemeBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
-                    Spacer().frame(height: 32)
+                VStack(spacing: 14) {
+                    Spacer().frame(height: 12)
 
-                    VStack(spacing: 12) {
+                    VStack(spacing: 8) {
                         Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 56))
+                            .font(.system(size: 44))
                             .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
                         Text("Kotoba Pro")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
 
                         Text("Unlock the full experience")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundColor(.secondary)
                     }
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 2)
 
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(features, id: \.title) { feature in
@@ -61,7 +61,7 @@ struct PaywallView: View {
                         ProgressView()
                             .padding(.vertical, 12)
                     } else {
-                        VStack(spacing: 16) {
+                        VStack(spacing: 10) {
                             pricingOption(plan: .yearly,
                                           product: storeKit.yearlyProduct,
                                           fallbackPrice: "$39.99",
@@ -92,7 +92,7 @@ struct PaywallView: View {
                                 .foregroundColor(.white)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
+                        .padding(.vertical, 13)
                         .background(
                             AppTheme.heroFill(for: colorScheme),
                             in: RoundedRectangle(cornerRadius: 14)
@@ -100,7 +100,7 @@ struct PaywallView: View {
                         .opacity(canPurchase ? 1 : 0.6)
                     }
                     .disabled(!canPurchase)
-                    .padding(.top, 4)
+                    .padding(.top, 2)
 
                     Text("Subscription auto-renews until cancelled. Manage in Settings › Apple ID.")
                         .font(.system(size: 11))
@@ -118,7 +118,7 @@ struct PaywallView: View {
                     }
                     .disabled(storeKit.purchaseInFlight)
 
-                    Spacer().frame(height: 20)
+                    Spacer().frame(height: 8)
                 }
                 .padding(.horizontal, 20)
             }
@@ -230,7 +230,7 @@ struct PaywallView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.vermillion)
+                .foregroundColor(colorScheme == .dark ? AppTheme.highlight : .vermillion)
                 .frame(width: 32, height: 32)
                 .background(AppTheme.subtleAccentFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
 
@@ -246,7 +246,7 @@ struct PaywallView: View {
             Spacer()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 9)
     }
 
     private func pricingOption(plan: Plan,

@@ -548,7 +548,7 @@ struct ContentView: View {
                     HStack(spacing: 4) {
                         Text("\(freeUsesRemaining)")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(freeUsesRemaining <= 1 ? .red : .brandPrimary)
+                            .foregroundColor(freeUsesRemaining <= 1 ? .red : (colorScheme == .dark ? AppTheme.highlight : .brandPrimary))
                         Text("free")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.secondary)
