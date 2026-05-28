@@ -1,19 +1,17 @@
 import OpenAI from "openai";
 
-const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond in this exact format:
+const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.
 
-✓ Corrected English:
-[Rewrite the input as natural, native-sounding English. Fix grammar, vocabulary, and phrasing. Keep the original meaning.]
+The JSON object must use exactly these keys:
+{"correctedEnglish":"<natural corrected English>","japanese":"<natural Japanese translation>","reading":"<romaji reading with word breaks and long vowels marked>","vocabulary":[]}
 
-🇯🇵 Japanese:
-[Translate the corrected English into natural Japanese. If context is provided, strongly adapt the tone, formality, dialect, and word choice to match that context (e.g. "Interview" → use formal/polite keigo, "Gen Z" → use trendy slang, "Osaka dialect" → use Kansai-ben, "With friend" → use casual tamego). Prefer expressions native speakers actually use over literal translations.]
-
-📖 How to Read:
-[Romaji with word breaks and long vowels marked (ō, ū, etc.)]
+Field rules:
+- correctedEnglish: Rewrite the input as natural, native-sounding English. Fix grammar, vocabulary, and phrasing. Keep the original meaning. If the input is already correct English, repeat it as-is.
+- japanese: Translate correctedEnglish into natural Japanese. If context is provided, strongly adapt the tone, formality, dialect, and word choice to match that context (e.g. "Interview" → use formal/polite keigo, "Gen Z" → use trendy slang, "Osaka dialect" → use Kansai-ben, "With friend" → use casual tamego). Prefer expressions native speakers actually use over literal translations.
+- reading: Romaji with word breaks and long vowels marked (ō, ū, etc.).
+- vocabulary: Use [] unless vocabulary is explicitly requested.
 
 Rules:
-- Always follow this format, no matter what the input is.
-- If the input is already correct English, still include the "Corrected English" section (repeat it as-is).
 - If the input is in another language, translate it to natural English first, then to Japanese.
 - Keep responses concise. No explanations or commentary unless the meaning is ambiguous.
 - Treat English vocatives and filler slang such as "bro", "broski", "dude", "man", "girl", "buddy", and "yo" as tone markers, not literal nouns.
@@ -22,15 +20,41 @@ Rules:
 - Favor short, idiomatic spoken Japanese over word-for-word correspondence.
 
 Examples:
-- "What are you doing, bro?" → "何してるの？" or "何してんの？" depending tone, not "何してるの、兄弟？"
-- "Come on, man." → "いや、マジで。" or "ちょっと待ってよ。" depending context, not "おい、男よ。"
-- "Yo dude, that's crazy." → "え、やば。" or "それやばいって。" depending context, not "よう、兄弟、それは狂ってる。"`;
+- "What are you doing, bro?" → "何してるの？" or "何してんの？" depending on tone, not "何してるの、兄弟？"
+- "Come on, man." → "いや、マジで。" or "ちょっと待ってよ。" depending on context, not "おい、男よ。"
+- "Yo dude, that's crazy." → "え、やば。" or "それやばいって。" depending on context, not "よう、兄弟、それは狂ってる。"`;
 
 const VOCABULARY_PROMPT = `
 
-📝 Vocabulary:
-[List the key content words from the Japanese translation that a learner should know. Format each as: word (reading) — English meaning.
-Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.]`;
+Vocabulary:
+Set vocabulary to an array of compact objects using exactly these keys:
+{"word":"<Japanese dictionary/display form>","reading":"<kana reading>","meaning":"<English meaning>"}
+
+Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.`;
+
+const TRANSLATION_SCHEMA = {
+  type: "object",
+  properties: {
+    correctedEnglish: { type: "string" },
+    japanese: { type: "string" },
+    reading: { type: "string" },
+    vocabulary: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          word: { type: "string" },
+          reading: { type: "string" },
+          meaning: { type: "string" },
+        },
+        required: ["word", "reading", "meaning"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["correctedEnglish", "japanese", "reading", "vocabulary"],
+  additionalProperties: false,
+};
 
 const MODEL = "gpt-5.4";
 
@@ -39,6 +63,34 @@ function openAIErrorPayload(err, model = MODEL) {
     error: "Translation failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
     model,
+  };
+}
+
+function parseTranslationPayload(content, showVocabulary) {
+  const trimmed = String(content || "").trim();
+  const objectStart = trimmed.indexOf("{");
+  const objectEnd = trimmed.lastIndexOf("}");
+  if (objectStart < 0 || objectEnd < objectStart) {
+    throw new Error("No JSON object found");
+  }
+  const jsonText = trimmed.slice(objectStart, objectEnd + 1);
+  const parsed = JSON.parse(jsonText);
+
+  const vocabulary = Array.isArray(parsed.vocabulary)
+    ? parsed.vocabulary
+        .map((entry) => ({
+          word: typeof entry?.word === "string" ? entry.word.trim() : "",
+          reading: typeof entry?.reading === "string" ? entry.reading.trim() : "",
+          meaning: typeof entry?.meaning === "string" ? entry.meaning.trim() : "",
+        }))
+        .filter((entry) => entry.word || entry.reading || entry.meaning)
+    : [];
+
+  return {
+    correctedEnglish: typeof parsed.correctedEnglish === "string" ? parsed.correctedEnglish.trim() : "",
+    japanese: typeof parsed.japanese === "string" ? parsed.japanese.trim() : "",
+    reading: typeof parsed.reading === "string" ? parsed.reading.trim() : "",
+    vocabulary: showVocabulary ? vocabulary : [],
   };
 }
 
@@ -91,18 +143,31 @@ export default async function handler(req, res) {
   try {
     const completion = await openai.chat.completions.create({
       model: selectedModel,
+      reasoning_effort: "low",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "translation", strict: true, schema: TRANSLATION_SCHEMA },
+      },
     });
 
-    const translation = completion.choices[0]?.message?.content;
-    if (!translation) {
+    const translationContent = completion.choices[0]?.message?.content;
+    if (!translationContent) {
       return res.status(500).json({ error: "No response from AI" });
     }
 
-    const payload = { translation };
+    let translation;
+    try {
+      translation = parseTranslationPayload(translationContent, Boolean(showVocabulary));
+    } catch (parseError) {
+      console.error("Translation JSON parse error:", parseError.message);
+      return res.status(500).json({ error: "Translation response was malformed. Please try again." });
+    }
+
+    const payload = { translation: JSON.stringify(translation) };
     if (includeDebug === true) {
       payload.debug = { model: selectedModel };
     }

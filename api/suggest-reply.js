@@ -31,11 +31,20 @@ Rules for the English translation:
 - Natural, native-sounding English that conveys the same tone and meaning as the Japanese reply.
 - Not a literal word-for-word translation. Match register (casual/polite).
 
-Output format (STRICT):
-Return ONLY a compact JSON object with exactly these two keys and nothing else (no markdown, no code fences, no commentary):
-{"reply":"<Japanese reply>","translation":"<English translation>"}`;
+Output:
+Put the Japanese reply in "reply" and its English translation in "translation".`;
 
 const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
+
+const REPLY_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string" },
+    translation: { type: "string" },
+  },
+  required: ["reply", "translation"],
+  additionalProperties: false,
+};
 
 function openAIErrorPayload(err) {
   return {
@@ -114,10 +123,15 @@ export default async function handler(req, res) {
   try {
     const completion = await openai.chat.completions.create({
       model: MODEL,
+      reasoning_effort: "low",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userMessage },
       ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "reply", strict: true, schema: REPLY_SCHEMA },
+      },
     });
 
     const raw = completion.choices[0]?.message?.content?.trim();
