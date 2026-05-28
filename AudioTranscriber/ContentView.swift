@@ -648,14 +648,11 @@ struct ContentView: View {
                             resetContextChipSwipeSuppression()
                             return
                         }
+                        guard selectedContextTag != tag else { return }
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                            if selectedContextTag == tag {
-                                selectedContextTag = ""
-                            } else {
-                                selectedContextTag = tag
-                                translationContext = ""
-                                appliedCustomContext = ""
-                            }
+                            selectedContextTag = tag
+                            translationContext = ""
+                            appliedCustomContext = ""
                         }
                         triggerContextRetranslation(immediate: true)
                     } label: {
