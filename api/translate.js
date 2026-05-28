@@ -26,8 +26,7 @@ Examples:
 
 const VOCABULARY_PROMPT = `
 
-Vocabulary:
-Set vocabulary to an array of compact objects using exactly these keys:
+Vocabulary IS requested for this response. Do NOT leave the vocabulary array empty. List every key content word a learner should know from the Japanese translation. Each item uses exactly these keys:
 {"word":"<Japanese dictionary/display form>","reading":"<kana reading>","meaning":"<English meaning>"}
 
 Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.`;
