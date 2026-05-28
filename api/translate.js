@@ -1,5 +1,93 @@
 import OpenAI from "openai";
 
+// ---------------------------------------------------------------------------
+// Furigana tokenization (deterministic MeCab/IPADIC via kuromoji)
+// ---------------------------------------------------------------------------
+// Replaces the app's on-device tokenizer for the translation output. Everything
+// kuromoji-related is loaded lazily and fully guarded: if the module or its
+// dictionary can't be loaded in this runtime, furigana is silently skipped and
+// translation still works. Module load must NEVER throw — an earlier version
+// resolved the dict path at import time and crashed the whole function (500).
+
+// Kanji ranges: CJK Unified, Extension A, Compatibility Ideographs.
+const KANJI_RE = /[㐀-䶿一-鿿豈-﫿]/;
+
+let tokenizerPromise = null;
+async function getTokenizer() {
+  if (!tokenizerPromise) {
+    tokenizerPromise = (async () => {
+      const [{ default: kuromoji }, path, fs, { createRequire }] = await Promise.all([
+        import("kuromoji"),
+        import("path"),
+        import("fs"),
+        import("module"),
+      ]);
+      const require = createRequire(import.meta.url);
+
+      // The bundle layout on Vercel differs from local node_modules, so try a
+      // few likely dictionary locations and use the first that actually exists.
+      const candidates = [];
+      try {
+        candidates.push(path.join(path.dirname(require.resolve("kuromoji/package.json")), "dict"));
+      } catch {
+        // require.resolve can fail under bundling; fall through to other candidates.
+      }
+      candidates.push(path.join(process.cwd(), "node_modules/kuromoji/dict"));
+
+      const dicPath = candidates.find((candidate) => {
+        try {
+          return fs.existsSync(candidate);
+        } catch {
+          return false;
+        }
+      });
+      if (!dicPath) {
+        throw new Error("kuromoji dict not found; tried: " + candidates.join(", "));
+      }
+
+      return await new Promise((resolve, reject) => {
+        kuromoji.builder({ dicPath }).build((err, tokenizer) => {
+          if (err) reject(err);
+          else resolve(tokenizer);
+        });
+      });
+    })().catch((err) => {
+      // Cache the failure so we don't rebuild-thrash; furigana stays disabled
+      // on this instance and translation continues normally.
+      console.error("kuromoji init failed:", err?.message);
+      return null;
+    });
+  }
+  return tokenizerPromise;
+}
+
+function katakanaToHiragana(text) {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    // Katakana block 0x30A1..0x30F6 maps to hiragana by subtracting 0x60.
+    out += code >= 0x30a1 && code <= 0x30f6 ? String.fromCodePoint(code - 0x60) : ch;
+  }
+  return out;
+}
+
+// Returns [{s: surface, r: hiragana|null}] — reading only on kanji-bearing tokens.
+// The app peels okurigana off each kanji at render time.
+async function buildFurigana(japanese) {
+  if (!japanese) return [];
+  const tokenizer = await getTokenizer();
+  if (!tokenizer) return [];
+  return tokenizer.tokenize(japanese).map((token) => {
+    const surface = token.surface_form;
+    let reading = null;
+    if (KANJI_RE.test(surface)) {
+      const kana = token.reading;
+      if (kana && kana !== "*") reading = katakanaToHiragana(kana);
+    }
+    return { s: surface, r: reading };
+  });
+}
+
 const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.
 
 The JSON object must use exactly these keys:
@@ -164,6 +252,15 @@ export default async function handler(req, res) {
     } catch (parseError) {
       console.error("Translation JSON parse error:", parseError.message);
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
+    }
+
+    // Attach deterministic furigana for the Japanese output. Never fatal — on
+    // failure the app falls back to its own tokenizer.
+    try {
+      translation.furiganaTokens = await buildFurigana(translation.japanese);
+    } catch (furiganaError) {
+      console.error("Furigana tokenization failed:", furiganaError?.message);
+      translation.furiganaTokens = [];
     }
 
     const payload = { translation: JSON.stringify(translation) };

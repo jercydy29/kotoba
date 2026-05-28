@@ -1,7 +1,9 @@
 {
   "name": "audiotranscriber-api",
   "private": true,
+  "type": "module",
   "dependencies": {
+    "kuromoji": "^0.1.2",
     "openai": "^4"
   }
 }
