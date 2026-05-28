@@ -10,6 +10,7 @@ Outputs: AudioTranscriber/Resources/dictionary.db
 
 import gzip
 import io
+import json
 import os
 import re
 import sqlite3
@@ -136,7 +137,8 @@ CREATE TABLE IF NOT EXISTS kanji_svg (
 CREATE TABLE IF NOT EXISTS sentences (
     id INTEGER PRIMARY KEY,
     japanese TEXT,
-    english TEXT
+    english TEXT,
+    furigana TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sentence_words (
@@ -546,6 +548,77 @@ def parse_tatoeba(conn: sqlite3.Connection) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Furigana annotation (proper morphological analysis, done once at build time)
+# ---------------------------------------------------------------------------
+
+# CJK ideograph ranges (kanji). Used to decide which tokens get a reading.
+_KANJI_RE = re.compile(r"[一-鿿㐀-䶿豈-﫿]")
+
+
+def _katakana_to_hiragana(text: str) -> str:
+    """Convert a katakana reading (as UniDic emits) to hiragana for furigana display."""
+    out = []
+    for ch in text:
+        code = ord(ch)
+        # Katakana block 0x30A1..0x30F6 maps to hiragana by subtracting 0x60.
+        if 0x30A1 <= code <= 0x30F6:
+            out.append(chr(code - 0x60))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def annotate_furigana(conn: sqlite3.Connection) -> int:
+    """Tokenize each sentence with MeCab/UniDic (via fugashi) and store per-token
+    readings in `sentences.furigana` as JSON: [{"s": surface, "r": hiragana|null}].
+    A reading is recorded only for tokens that contain kanji; pure kana/punctuation
+    get a null reading. The app peels okurigana off each kanji at load time."""
+    print("\n--- Annotating furigana (fugashi/UniDic) ---")
+    try:
+        from fugashi import Tagger  # type: ignore
+    except ImportError:
+        print("  fugashi not installed — skipping furigana. Run: pip install fugashi unidic-lite")
+        return 0
+
+    tagger = Tagger()
+    sentences = conn.execute("SELECT id, japanese FROM sentences").fetchall()
+    print(f"  Sentences to annotate: {len(sentences)}")
+
+    batch: list[tuple[str, int]] = []
+    count = 0
+    for sid, jpn in sentences:
+        if not jpn:
+            continue
+
+        tokens = []
+        for morpheme in tagger(jpn):
+            surface = morpheme.surface
+            if not surface:
+                continue
+            reading = None
+            if _KANJI_RE.search(surface):
+                kana = getattr(morpheme.feature, "kana", None)
+                if kana and kana != "*":
+                    reading = _katakana_to_hiragana(kana)
+            tokens.append({"s": surface, "r": reading})
+
+        batch.append((json.dumps(tokens, ensure_ascii=False), sid))
+        count += 1
+
+        if len(batch) >= 20000:
+            conn.executemany("UPDATE sentences SET furigana = ? WHERE id = ?", batch)
+            batch.clear()
+        if count % 50000 == 0:
+            print(f"  Annotated {count}/{len(sentences)} sentences")
+
+    if batch:
+        conn.executemany("UPDATE sentences SET furigana = ? WHERE id = ?", batch)
+    conn.commit()
+    print(f"  Furigana annotated: {count} sentences")
+    return count
+
+
+# ---------------------------------------------------------------------------
 # Sentence-word linking
 # ---------------------------------------------------------------------------
 
@@ -612,6 +685,7 @@ def main() -> None:
     kanji_count = parse_kanjidic2(conn)
     kanjivg_count = parse_kanjivg(conn)
     sentence_count = parse_tatoeba(conn)
+    furigana_count = annotate_furigana(conn)
     link_count = link_sentence_words(conn)
 
     # Create indexes for common queries
@@ -644,6 +718,7 @@ def main() -> None:
     print(f"  Kanji:     {kanji_count:,}")
     print(f"  KanjiVG:   {kanjivg_count:,}")
     print(f"  Sentences: {sentence_count:,}")
+    print(f"  Furigana:  {furigana_count:,}")
     print(f"  Sent-word links: {link_count:,}")
     print(f"  File size: {size_mb:.1f} MB")
     print(f"  Time:      {elapsed:.0f}s")

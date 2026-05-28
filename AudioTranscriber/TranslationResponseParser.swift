@@ -5,12 +5,23 @@ enum TranslationResponseParser {
         let kind: TranslationSectionKind
         let content: String
         let vocabularyItems: [TranslationVocabularyItem]
+        /// Precomputed furigana tokens for this section (currently only the Japanese
+        /// output), supplied by the translation server's morphological analyzer.
+        var furiganaTokens: [ExampleSentence.FuriganaToken]? = nil
+    }
+
+    /// One server-provided furigana token: surface + hiragana reading (`r` is absent
+    /// or empty for pure kana). Mirrors the offline analyzer's `{s, r}` shape.
+    private struct ServerFuriganaToken: Decodable {
+        let s: String
+        let r: String?
     }
 
     private struct TranslationPayload: Decodable {
         let correctedEnglish: String
         let japanese: String
         let furigana: String
+        let furiganaTokens: [ExampleSentence.FuriganaToken]
         let reading: String
         let vocabulary: [TranslationVocabularyItem]
 
@@ -19,6 +30,8 @@ enum TranslationResponseParser {
             case corrected_english
             case japanese
             case furigana
+            case furiganaTokens
+            case furigana_tokens
             case reading
             case howToRead
             case how_to_read
@@ -33,8 +46,33 @@ enum TranslationResponseParser {
             )
             japanese = Self.decodeString(from: container, keys: [.japanese])
             furigana = Self.decodeString(from: container, keys: [.furigana])
+            furiganaTokens = Self.decodeFuriganaTokens(
+                from: container,
+                keys: [.furiganaTokens, .furigana_tokens]
+            )
             reading = Self.decodeString(from: container, keys: [.reading, .howToRead, .how_to_read])
             vocabulary = (try? container.decode([TranslationVocabularyItem].self, forKey: .vocabulary)) ?? []
+        }
+
+        private static func decodeFuriganaTokens(
+            from container: KeyedDecodingContainer<CodingKeys>,
+            keys: [CodingKeys]
+        ) -> [ExampleSentence.FuriganaToken] {
+            for key in keys {
+                guard let raw = try? container.decode([ServerFuriganaToken].self, forKey: key) else {
+                    continue
+                }
+                return raw.compactMap { token in
+                    let surface = token.s.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !surface.isEmpty else { return nil }
+                    let reading = token.r?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return ExampleSentence.FuriganaToken(
+                        surface: surface,
+                        reading: (reading?.isEmpty ?? true) ? nil : reading
+                    )
+                }
+            }
+            return []
         }
 
         private static func decodeString(
@@ -104,6 +142,7 @@ enum TranslationResponseParser {
                 content: section.content,
                 vocabularyEntries: section.kind == .vocabulary ? vocabularyEntries : [],
                 preferredFuriganaReadings: preferredFuriganaReadings,
+                precomputedFurigana: section.furiganaTokens,
                 includeFurigana: enrichContent
             )
         }
@@ -146,7 +185,12 @@ enum TranslationResponseParser {
     private static func rawSections(from payload: TranslationPayload) -> [RawSection] {
         [
             RawSection(kind: .correctedEnglish, content: payload.correctedEnglish, vocabularyItems: []),
-            RawSection(kind: .japanese, content: payload.japanese, vocabularyItems: []),
+            RawSection(
+                kind: .japanese,
+                content: payload.japanese,
+                vocabularyItems: [],
+                furiganaTokens: payload.furiganaTokens.isEmpty ? nil : payload.furiganaTokens
+            ),
             RawSection(kind: .furigana, content: payload.furigana, vocabularyItems: []),
             RawSection(kind: .reading, content: payload.reading, vocabularyItems: []),
             RawSection(
@@ -189,11 +233,19 @@ enum TranslationResponseParser {
         content: String,
         vocabularyEntries: [VocabularyEntry] = [],
         preferredFuriganaReadings: [String: String] = [:],
+        precomputedFurigana: [ExampleSentence.FuriganaToken]? = nil,
         includeFurigana: Bool = true
     ) -> TranslationSection {
         let furiganaTokens: [ExampleSentence.FuriganaToken]? = {
             guard kind == .japanese else { return nil }
             guard includeFurigana else { return [] }
+
+            // Prefer the server's deterministic tokens; fall back to the on-device
+            // tokenizer only when they're absent.
+            if let precomputedFurigana,
+               let split = SentenceFuriganaTokenizer.precomputedTokens(from: precomputedFurigana) {
+                return split
+            }
 
             return SentenceFuriganaTokenizer.tokens(
                 in: content,

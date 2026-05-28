@@ -282,6 +282,37 @@ enum SentenceFuriganaTokenizer {
     }
     #endif
 
+    /// Decodes precomputed furigana tokens (built offline by a morphological analyzer)
+    /// stored as a JSON array of `{"s": surface, "r": reading?}` objects, where `r` is the
+    /// hiragana reading of a surface that contains kanji and absent/null for pure kana.
+    /// The tested `splitKanaAffixes` step then peels okurigana off each kanji so ruby sits
+    /// only over the kanji (e.g. {来てる, きてる} → 来=き + てる). Returns `nil` if the JSON
+    /// is missing or malformed so the caller can fall back to the heuristic tokenizer.
+    static func precomputedTokens(fromJSON json: String) -> [ExampleSentence.FuriganaToken]? {
+        guard let data = json.data(using: .utf8),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return nil
+        }
+
+        let tokens: [ExampleSentence.FuriganaToken] = raw.compactMap { entry in
+            guard let surface = entry["s"] as? String, !surface.isEmpty else { return nil }
+            let reading = (entry["r"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return ExampleSentence.FuriganaToken(surface: surface, reading: reading)
+        }
+
+        return precomputedTokens(from: tokens)
+    }
+
+    /// Finalizes precomputed per-morpheme tokens (from the offline analyzer or the
+    /// translation server) by peeling okurigana off each kanji via `splitKanaAffixes`.
+    /// Returns `nil` for an empty input so callers can fall back to the heuristic tokenizer.
+    static func precomputedTokens(
+        from tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken]? {
+        guard !tokens.isEmpty else { return nil }
+        return splitKanaAffixes(in: tokens)
+    }
+
     static func tokens(
         in text: String,
         preferredReadings: [String: String] = [:],
@@ -363,6 +394,14 @@ enum SentenceFuriganaTokenizer {
         currentReading: String?,
         readingProvider: (String) -> String?
     ) -> String? {
+        if let irregularReading = irregularVerbStemReading(
+            for: surface,
+            before: nextSurface,
+            readingProvider: readingProvider
+        ) {
+            return irregularReading
+        }
+
         if let stemReading = verbStemReading(
             for: surface,
             before: nextSurface,
@@ -403,6 +442,66 @@ enum SentenceFuriganaTokenizer {
         }
 
         return "なに"
+    }
+
+    /// A verb whose written kanji stem keeps one surface but changes *reading* across
+    /// conjugation — e.g. 来る reads く (来る), き (来て/来ます), or こ (来ない/来られる).
+    /// Regular verbs keep a constant kanji reading and are handled by `verbStemReading`;
+    /// only these irregulars need a per-form map keyed off the trailing okurigana.
+    private struct IrregularKanjiVerb {
+        /// Plain-form okurigana, used with the kanji to confirm the verb via the dictionary.
+        let dictionaryEnding: String
+        /// Expected dictionary reading of `kanji + dictionaryEnding` (guards against
+        /// homographs like 来年=らい where 来 is not the verb).
+        let dictionaryReading: String
+        /// Okurigana-prefix → kanji reading, evaluated in order. List more specific
+        /// prefixes first so 来なさい/来ながら (き) win over the generic な-negatives (こ).
+        let readingsByOkurigana: [(prefix: String, reading: String)]
+    }
+
+    private static let irregularKanjiVerbs: [String: IrregularKanjiVerb] = [
+        "来": IrregularKanjiVerb(
+            dictionaryEnding: "る",
+            dictionaryReading: "くる",
+            readingsByOkurigana: [
+                ("なさい", "き"),  // polite imperative 来なさい
+                ("ながら", "き"),  // 来ながら
+                ("な", "こ"),      // negatives: 来ない / 来なかった / 来なく(て)
+                ("ま", "き"),      // 来ます / 来ました / 来ません
+                ("て", "き"),      // 来て / 来てる / 来ても
+                ("た", "き"),      // 来た / 来たら / 来たい
+                ("ち", "き"),      // 来ちゃう
+                ("ら", "こ"),      // 来られる
+                ("さ", "こ"),      // 来させる
+                ("よ", "こ"),      // 来よう
+                ("い", "こ"),      // 来い
+                ("れ", "く"),      // 来れば
+                ("る", "く"),      // 来る
+            ]
+        ),
+    ]
+
+    private static func irregularVerbStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard let verb = irregularKanjiVerbs[surface],
+              let okurigana = nextSurface,
+              okurigana.first.map(isKana) == true else {
+            return nil
+        }
+
+        // Confirm this is the verb (not a homograph) when the dictionary knows its plain
+        // form; if the dictionary has no entry, fall through and trust the okurigana.
+        if let plainReading = readingProvider(surface + verb.dictionaryEnding)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !plainReading.isEmpty,
+           plainReading != verb.dictionaryReading {
+            return nil
+        }
+
+        return verb.readingsByOkurigana.first { okurigana.hasPrefix($0.prefix) }?.reading
     }
 
     private static func inflectableStemReading(
@@ -2936,10 +3035,7 @@ final class DictionaryDatabase: Sendable {
                 ExampleSentence(
                     japanese: row.japanese,
                     english: row.english,
-                    furiganaTokens: SentenceFuriganaTokenizer.tokens(
-                        in: row.japanese,
-                        compoundReadingProvider: self.furiganaReading
-                    )
+                    furiganaTokens: self.furiganaTokens(for: row.japanese, precomputed: row.furigana)
                 )
             }
             exampleSentenceCache.insert(sentences, for: cacheKey)
@@ -2956,6 +3052,23 @@ final class DictionaryDatabase: Sendable {
 
     func prepareExampleSentences(for word: JishoWord, preferredForm: String? = nil, limit: Int = 5) {
         _ = exampleSentences(for: word, preferredForm: preferredForm, limit: limit)
+    }
+
+    /// Furigana tokens for an example sentence. Prefers the precomputed tokens baked
+    /// into the database by the offline morphological analyzer; falls back to the
+    /// on-device heuristic tokenizer only for databases built before the column existed.
+    private func furiganaTokens(
+        for japanese: String,
+        precomputed: String?
+    ) -> [ExampleSentence.FuriganaToken] {
+        if let precomputed,
+           let tokens = SentenceFuriganaTokenizer.precomputedTokens(fromJSON: precomputed) {
+            return tokens
+        }
+        return SentenceFuriganaTokenizer.tokens(
+            in: japanese,
+            compoundReadingProvider: furiganaReading
+        )
     }
 
     private func exampleSentenceCacheKey(
@@ -2982,7 +3095,7 @@ final class DictionaryDatabase: Sendable {
         do {
             let rows = try dbQueue.read { db in
                 let rows = try Row.fetchAll(db, sql: """
-                    SELECT s.japanese, s.english
+                    SELECT s.japanese, s.english, s.furigana
                     FROM sentences s
                     JOIN sentence_words sw ON sw.sentence_id = s.id
                     WHERE sw.word = ?
@@ -2992,7 +3105,8 @@ final class DictionaryDatabase: Sendable {
                 return rows.map { row in
                     (
                         japanese: row["japanese"] as String,
-                        english: row["english"] as String
+                        english: row["english"] as String,
+                        furigana: row["furigana"] as String?
                     )
                 }
             }
@@ -3001,10 +3115,7 @@ final class DictionaryDatabase: Sendable {
                 ExampleSentence(
                     japanese: row.japanese,
                     english: row.english,
-                    furiganaTokens: SentenceFuriganaTokenizer.tokens(
-                        in: row.japanese,
-                        compoundReadingProvider: self.furiganaReading
-                    )
+                    furiganaTokens: self.furiganaTokens(for: row.japanese, precomputed: row.furigana)
                 )
             }
         } catch {
@@ -3018,6 +3129,10 @@ final class DictionaryDatabase: Sendable {
         let english: String
         let matchedTerm: String
         let source: ExampleSentenceSource
+        /// Precomputed furigana token JSON from the `sentences.furigana` column
+        /// (built offline by a proper morphological analyzer). `nil` for rows from
+        /// a database built before that column existed.
+        let furigana: String?
     }
 
     private enum ExampleSentenceSource {
@@ -3133,7 +3248,7 @@ final class DictionaryDatabase: Sendable {
         args += [limit]
 
         let rows = try Row.fetchAll(db, sql: """
-            SELECT s.id, s.japanese, s.english, sw.word AS matched_word
+            SELECT s.id, s.japanese, s.english, s.furigana, sw.word AS matched_word
             FROM sentences s
             JOIN sentence_words sw ON sw.sentence_id = s.id
             WHERE sw.word IN (\(placeholders))
@@ -3153,7 +3268,8 @@ final class DictionaryDatabase: Sendable {
                 japanese: japanese,
                 english: english,
                 matchedTerm: matchedWord,
-                source: .exactLink
+                source: .exactLink,
+                furigana: row["furigana"]
             )
         }
     }
@@ -3174,7 +3290,7 @@ final class DictionaryDatabase: Sendable {
         args += [limit]
 
         let rows = try Row.fetchAll(db, sql: """
-            SELECT id, japanese, english
+            SELECT id, japanese, english, furigana
             FROM sentences
             WHERE \(conditions)
             LIMIT ?
@@ -3196,7 +3312,8 @@ final class DictionaryDatabase: Sendable {
                     japanese: japanese,
                     english: english,
                     matchedTerm: matchedTerm,
-                    source: .fallbackText
+                    source: .fallbackText,
+                    furigana: row["furigana"]
                 )
             )
         }

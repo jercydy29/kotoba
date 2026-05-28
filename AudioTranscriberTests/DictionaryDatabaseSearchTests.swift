@@ -755,4 +755,50 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
             )
         }
     }
+
+    func testSentenceFuriganaReadsKuruWithFormDependentReading() throws {
+        let database = try makeDatabase()
+
+        func reading(of kanji: String, in sentence: String) -> String? {
+            SentenceFuriganaTokenizer
+                .tokens(in: sentence, compoundReadingProvider: database.furiganaReading)
+                .first { $0.surface == kanji }?
+                .reading
+        }
+
+        // き forms: て/た/ます/なさい/ながら use the masu-stem.
+        for sentence in ["気ある感じで来てる。", "昨日来た。", "明日来ます。", "早く来なさい。", "歌い来ながら歩く。"] {
+            XCTAssertEqual(reading(of: "来", in: sentence), "き", sentence)
+        }
+
+        // こ forms: negatives and られる/させる use the こ stem.
+        for sentence in ["まだ来ない。", "来られると困る。"] {
+            XCTAssertEqual(reading(of: "来", in: sentence), "こ", sentence)
+        }
+
+        // 来年 is らいねん, not the verb — the resolver must not fire on it.
+        XCTAssertNotEqual(
+            reading(of: "来", in: "来年来る。"), "き",
+            "来 in 来年 should not be read as the verb stem"
+        )
+    }
+
+    func testPrecomputedFuriganaDecodesAndPeelsOkurigana() throws {
+        // Shape stored in sentences.furigana by the offline analyzer: per-morpheme
+        // surface + hiragana reading (null for pure kana). Okurigana must be peeled
+        // so ruby sits only on the kanji.
+        let json = #"[{"s":"来","r":"き"},{"s":"てる","r":null},{"s":"食べ","r":"たべ"},{"s":"た","r":null}]"#
+        let tokens = try XCTUnwrap(SentenceFuriganaTokenizer.precomputedTokens(fromJSON: json))
+
+        XCTAssertEqual(tokens, [
+            .init(surface: "来", reading: "き"),
+            .init(surface: "てる", reading: nil),
+            .init(surface: "食", reading: "た"),
+            .init(surface: "べ", reading: nil),
+            .init(surface: "た", reading: nil),
+        ], "Tokens: \(tokens)")
+
+        XCTAssertNil(SentenceFuriganaTokenizer.precomputedTokens(fromJSON: "not json"))
+        XCTAssertNil(SentenceFuriganaTokenizer.precomputedTokens(fromJSON: "[]"))
+    }
 }
