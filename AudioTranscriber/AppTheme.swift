@@ -325,10 +325,9 @@ struct FuriganaSentenceText: View {
     }
 
     private var resolvedTokens: [ExampleSentence.FuriganaToken] {
-        tokens ?? SentenceFuriganaTokenizer.tokens(
-            in: text,
-            compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
-        )
+        // Furigana is always supplied by the caller (precomputed in the database or
+        // returned by the translation server). With no tokens, render plain text.
+        tokens ?? []
     }
 
     var body: some View {

@@ -134,14 +134,11 @@ enum TranslationResponseParser {
             from: vocabularySection,
             resolveFavorites: enrichContent
         )
-        let preferredFuriganaReadings = enrichContent ? furiganaReadingMap(from: vocabularyEntries) : [:]
-
         return rawSections.map { section in
             makeTranslationSection(
                 kind: section.kind,
                 content: section.content,
                 vocabularyEntries: section.kind == .vocabulary ? vocabularyEntries : [],
-                preferredFuriganaReadings: preferredFuriganaReadings,
                 precomputedFurigana: section.furiganaTokens,
                 includeFurigana: enrichContent
             )
@@ -232,26 +229,14 @@ enum TranslationResponseParser {
         kind: TranslationSectionKind,
         content: String,
         vocabularyEntries: [VocabularyEntry] = [],
-        preferredFuriganaReadings: [String: String] = [:],
         precomputedFurigana: [ExampleSentence.FuriganaToken]? = nil,
         includeFurigana: Bool = true
     ) -> TranslationSection {
         let furiganaTokens: [ExampleSentence.FuriganaToken]? = {
             guard kind == .japanese else { return nil }
-            guard includeFurigana else { return [] }
-
-            // Prefer the server's deterministic tokens; fall back to the on-device
-            // tokenizer only when they're absent.
-            if let precomputedFurigana,
-               let split = SentenceFuriganaTokenizer.precomputedTokens(from: precomputedFurigana) {
-                return split
-            }
-
-            return SentenceFuriganaTokenizer.tokens(
-                in: content,
-                preferredReadings: preferredFuriganaReadings,
-                compoundReadingProvider: DictionaryDatabase.shared.furiganaReading
-            )
+            guard includeFurigana, let precomputedFurigana else { return [] }
+            // Furigana comes from the translation server's morphological analyzer.
+            return SentenceFuriganaTokenizer.precomputedTokens(from: precomputedFurigana) ?? []
         }()
 
         return TranslationSection(
@@ -392,29 +377,6 @@ enum TranslationResponseParser {
 
         let resolvedMeaning = resolvedWord.senses.first?.definitions.first ?? meaning
         return (resolvedWord.word, resolvedWord.reading, resolvedMeaning)
-    }
-
-    private static func furiganaReadingMap(from entries: [VocabularyEntry]) -> [String: String] {
-        entries.reduce(into: [:]) { readings, entry in
-            addFuriganaReading(word: entry.word, reading: entry.reading, to: &readings)
-            addFuriganaReading(word: entry.favoriteWord, reading: entry.favoriteReading, to: &readings)
-        }
-    }
-
-    private static func addFuriganaReading(
-        word: String,
-        reading: String,
-        to readings: inout [String: String]
-    ) {
-        let trimmedWord = word.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedReading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedWord.isEmpty,
-              !trimmedReading.isEmpty,
-              trimmedWord != trimmedReading else {
-            return
-        }
-
-        readings[trimmedWord] = trimmedReading
     }
 
     private static func fallbackPreview(from text: String) -> String {
