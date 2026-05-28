@@ -398,7 +398,7 @@ enum SentenceFuriganaTokenizer {
         before nextSurface: String?
     ) -> String? {
         guard surface == "何",
-              ["が", "を", "も"].contains(nextSurface) else {
+              ["が", "を", "も", "か", "に", "より", "や", "やら"].contains(nextSurface) else {
             return nil
         }
 

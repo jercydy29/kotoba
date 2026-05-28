@@ -719,4 +719,40 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
             "Tokens: \(tokens)"
         )
     }
+
+    func testSentenceFuriganaReadsNanikaAsNani() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "また何かあったら言ってね。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "何" && $0.reading == "なん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaReadsNaniBeforeSafeParticles() throws {
+        let database = try makeDatabase()
+
+        for sentence in ["何に使うの？", "何より大事だ。"] {
+            let tokens = SentenceFuriganaTokenizer.tokens(
+                in: sentence,
+                compoundReadingProvider: database.furiganaReading
+            )
+            XCTAssertTrue(
+                tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+                "\(sentence) → \(tokens)"
+            )
+            XCTAssertFalse(
+                tokens.contains { $0.surface == "何" && $0.reading == "なん" },
+                "\(sentence) → \(tokens)"
+            )
+        }
+    }
 }
