@@ -1,7 +1,0 @@
-{
-  "functions": {
-    "api/translate.js": {
-      "includeFiles": "node_modules/kuromoji/dict/**"
-    }
-  }
-}

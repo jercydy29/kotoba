@@ -1,61 +1,4 @@
 import OpenAI from "openai";
-import kuromoji from "kuromoji";
-import path from "path";
-import { createRequire } from "module";
-
-// ---------------------------------------------------------------------------
-// Furigana tokenization (deterministic MeCab/IPADIC via kuromoji)
-// ---------------------------------------------------------------------------
-// Replaces the app's on-device Apple-tokenizer guesser for the translation
-// output. The tokenizer is heavy to build, so it is constructed once and reused
-// across warm invocations.
-const require = createRequire(import.meta.url);
-const KUROMOJI_DIC_PATH = path.join(
-  path.dirname(require.resolve("kuromoji/package.json")),
-  "dict"
-);
-
-// Kanji ranges: CJK Unified, Extension A, Compatibility Ideographs.
-const KANJI_RE = /[㐀-䶿一-鿿豈-﫿]/;
-
-let tokenizerPromise = null;
-function getTokenizer() {
-  if (!tokenizerPromise) {
-    tokenizerPromise = new Promise((resolve, reject) => {
-      kuromoji.builder({ dicPath: KUROMOJI_DIC_PATH }).build((err, tokenizer) => {
-        if (err) reject(err);
-        else resolve(tokenizer);
-      });
-    });
-  }
-  return tokenizerPromise;
-}
-
-function katakanaToHiragana(text) {
-  let out = "";
-  for (const ch of text) {
-    const code = ch.codePointAt(0);
-    // Katakana block 0x30A1..0x30F6 maps to hiragana by subtracting 0x60.
-    out += code >= 0x30a1 && code <= 0x30f6 ? String.fromCodePoint(code - 0x60) : ch;
-  }
-  return out;
-}
-
-// Returns [{s: surface, r: hiragana|null}] — reading only on kanji-bearing tokens.
-// The app peels okurigana off each kanji at render time.
-async function buildFurigana(japanese) {
-  if (!japanese) return [];
-  const tokenizer = await getTokenizer();
-  return tokenizer.tokenize(japanese).map((token) => {
-    const surface = token.surface_form;
-    let reading = null;
-    if (KANJI_RE.test(surface)) {
-      const kana = token.reading;
-      if (kana && kana !== "*") reading = katakanaToHiragana(kana);
-    }
-    return { s: surface, r: reading };
-  });
-}
 
 const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.
 
@@ -221,15 +164,6 @@ export default async function handler(req, res) {
     } catch (parseError) {
       console.error("Translation JSON parse error:", parseError.message);
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
-    }
-
-    // Attach deterministic furigana for the Japanese output. Never fatal — on
-    // failure the app falls back to its own tokenizer.
-    try {
-      translation.furiganaTokens = await buildFurigana(translation.japanese);
-    } catch (furiganaError) {
-      console.error("Furigana tokenization failed:", furiganaError?.message);
-      translation.furiganaTokens = [];
     }
 
     const payload = { translation: JSON.stringify(translation) };
