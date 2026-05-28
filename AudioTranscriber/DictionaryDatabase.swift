@@ -273,6 +273,14 @@ private final class ExampleSentenceMemoryCache: @unchecked Sendable {
 }
 
 enum SentenceFuriganaTokenizer {
+    #if DEBUG
+    static func mergeCompoundReadingsForTesting(
+        in tokens: [ExampleSentence.FuriganaToken],
+        compoundReadingProvider: ((String) -> String?)? = nil
+    ) -> [ExampleSentence.FuriganaToken] {
+        mergeCompoundReadings(in: tokens, compoundReadingProvider: compoundReadingProvider)
+    }
+    #endif
 
     /// Decodes precomputed furigana tokens (built offline by a morphological analyzer)
     /// stored as a JSON array of `{"s": surface, "r": reading?}` objects, where `r` is the
@@ -305,6 +313,429 @@ enum SentenceFuriganaTokenizer {
         return splitKanaAffixes(in: tokens)
     }
 
+    static func tokens(
+        in text: String,
+        preferredReadings: [String: String] = [:],
+        compoundReadingProvider: ((String) -> String?)? = nil
+    ) -> [ExampleSentence.FuriganaToken] {
+        let sentence = text as NSString
+        guard sentence.length > 0 else { return [] }
+
+        let locale = Locale(identifier: "ja") as NSLocale
+        let tokenizer = CFStringTokenizerCreate(
+            kCFAllocatorDefault,
+            sentence,
+            CFRange(location: 0, length: sentence.length),
+            kCFStringTokenizerUnitWordBoundary,
+            locale
+        )
+        guard let tokenizer else {
+            return [ExampleSentence.FuriganaToken(surface: text, reading: nil)]
+        }
+
+        var furiganaTokens: [ExampleSentence.FuriganaToken] = []
+        var tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+
+        while tokenType.rawValue != 0 {
+            let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let token = sentence.substring(with: NSRange(location: range.location, length: range.length))
+            furiganaTokens.append(
+                ExampleSentence.FuriganaToken(
+                    surface: token,
+                    reading: reading(for: token, tokenizer: tokenizer)
+                )
+            )
+            tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+        }
+
+        if furiganaTokens.isEmpty {
+            return [ExampleSentence.FuriganaToken(surface: text, reading: nil)]
+        }
+
+        return splitKanaAffixes(
+            in: applyPreferredReadings(
+                preferredReadings,
+                to: applyDictionaryReadings(
+                    to: mergeCompoundReadings(
+                        in: furiganaTokens,
+                        compoundReadingProvider: compoundReadingProvider
+                    ),
+                    readingProvider: compoundReadingProvider
+                )
+            )
+        )
+    }
+
+    private static func applyDictionaryReadings(
+        to tokens: [ExampleSentence.FuriganaToken],
+        readingProvider: ((String) -> String?)?
+    ) -> [ExampleSentence.FuriganaToken] {
+        guard let readingProvider else { return tokens }
+
+        return tokens.enumerated().map { index, token in
+            guard containsKanji(token.surface),
+                  let reading = dictionaryReading(
+                    for: token.surface,
+                    before: tokens[safe: index + 1]?.surface,
+                    currentReading: token.reading,
+                    readingProvider: readingProvider
+                  ),
+                  !reading.isEmpty else {
+                return token
+            }
+
+            return ExampleSentence.FuriganaToken(surface: token.surface, reading: reading)
+        }
+    }
+
+    private static func dictionaryReading(
+        for surface: String,
+        before nextSurface: String?,
+        currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        if let irregularReading = irregularVerbStemReading(
+            for: surface,
+            before: nextSurface,
+            readingProvider: readingProvider
+        ) {
+            return irregularReading
+        }
+
+        if let stemReading = verbStemReading(
+            for: surface,
+            before: nextSurface,
+            matching: currentReading,
+            readingProvider: readingProvider
+        ) {
+            return stemReading
+        }
+
+        if let adjectiveStemReading = iAdjectiveStemReading(
+            for: surface,
+            before: nextSurface,
+            readingProvider: readingProvider
+        ) {
+            return adjectiveStemReading
+        }
+
+        if let contextualReading = contextualSingleKanjiReading(for: surface, before: nextSurface) {
+            return contextualReading
+        }
+
+        if isSingleKanji(surface),
+           let currentReading = currentReading?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !currentReading.isEmpty {
+            return currentReading
+        }
+
+        return readingProvider(surface)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func contextualSingleKanjiReading(
+        for surface: String,
+        before nextSurface: String?
+    ) -> String? {
+        guard surface == "何",
+              ["が", "を", "も", "か", "に", "より", "や", "やら"].contains(nextSurface) else {
+            return nil
+        }
+
+        return "なに"
+    }
+
+    /// A verb whose written kanji stem keeps one surface but changes *reading* across
+    /// conjugation — e.g. 来る reads く (来る), き (来て/来ます), or こ (来ない/来られる).
+    /// Regular verbs keep a constant kanji reading and are handled by `verbStemReading`;
+    /// only these irregulars need a per-form map keyed off the trailing okurigana.
+    private struct IrregularKanjiVerb {
+        /// Plain-form okurigana, used with the kanji to confirm the verb via the dictionary.
+        let dictionaryEnding: String
+        /// Expected dictionary reading of `kanji + dictionaryEnding` (guards against
+        /// homographs like 来年=らい where 来 is not the verb).
+        let dictionaryReading: String
+        /// Okurigana-prefix → kanji reading, evaluated in order. List more specific
+        /// prefixes first so 来なさい/来ながら (き) win over the generic な-negatives (こ).
+        let readingsByOkurigana: [(prefix: String, reading: String)]
+    }
+
+    private static let irregularKanjiVerbs: [String: IrregularKanjiVerb] = [
+        "来": IrregularKanjiVerb(
+            dictionaryEnding: "る",
+            dictionaryReading: "くる",
+            readingsByOkurigana: [
+                ("なさい", "き"),  // polite imperative 来なさい
+                ("ながら", "き"),  // 来ながら
+                ("な", "こ"),      // negatives: 来ない / 来なかった / 来なく(て)
+                ("ま", "き"),      // 来ます / 来ました / 来ません
+                ("て", "き"),      // 来て / 来てる / 来ても
+                ("た", "き"),      // 来た / 来たら / 来たい
+                ("ち", "き"),      // 来ちゃう
+                ("ら", "こ"),      // 来られる
+                ("さ", "こ"),      // 来させる
+                ("よ", "こ"),      // 来よう
+                ("い", "こ"),      // 来い
+                ("れ", "く"),      // 来れば
+                ("る", "く"),      // 来る
+            ]
+        ),
+    ]
+
+    private static func irregularVerbStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard let verb = irregularKanjiVerbs[surface],
+              let okurigana = nextSurface,
+              okurigana.first.map(isKana) == true else {
+            return nil
+        }
+
+        // Confirm this is the verb (not a homograph) when the dictionary knows its plain
+        // form; if the dictionary has no entry, fall through and trust the okurigana.
+        if let plainReading = readingProvider(surface + verb.dictionaryEnding)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !plainReading.isEmpty,
+           plainReading != verb.dictionaryReading {
+            return nil
+        }
+
+        return verb.readingsByOkurigana.first { okurigana.hasPrefix($0.prefix) }?.reading
+    }
+
+    private static func inflectableStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        matching currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        verbStemReading(for: surface, before: nextSurface, matching: currentReading, readingProvider: readingProvider)
+            ?? iAdjectiveStemReading(for: surface, before: nextSurface, readingProvider: readingProvider)
+    }
+
+    private static func verbStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        matching currentReading: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard isAllKanji(surface),
+              nextSurface?.allSatisfy(isKana) == true,
+              let currentReading = currentReading?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !currentReading.isEmpty else {
+            return nil
+        }
+
+        for ending in ["る", "う", "く", "ぐ", "す", "つ", "ぬ", "ぶ", "む"] {
+            guard var reading = readingProvider(surface + ending)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  reading.hasSuffix(ending) else {
+                continue
+            }
+
+            reading.removeLast()
+            if reading == currentReading {
+                return reading
+            }
+        }
+
+        return nil
+    }
+
+    private static func iAdjectiveStemReading(
+        for surface: String,
+        before nextSurface: String?,
+        readingProvider: (String) -> String?
+    ) -> String? {
+        guard isAllKanji(surface),
+              nextSurface?.allSatisfy(isKana) == true,
+              var reading = readingProvider(surface + "い")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              reading.hasSuffix("い") else {
+            return nil
+        }
+
+        reading.removeLast()
+        return reading.isEmpty ? nil : reading
+    }
+
+    /// Upper bound on how many adjacent tokens a single vocabulary word may span.
+    /// Vocabulary keys are short words, so a small window keeps the scan cheap.
+    private static let maxPreferredReadingSpan = 8
+
+    private static func applyPreferredReadings(
+        _ preferredReadings: [String: String],
+        to tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        guard !preferredReadings.isEmpty else { return tokens }
+
+        var result: [ExampleSentence.FuriganaToken] = []
+        var index = 0
+
+        while index < tokens.count {
+            if let match = preferredReadingMatch(
+                in: tokens,
+                startingAt: index,
+                preferredReadings: preferredReadings
+            ) {
+                let surface = tokens[index..<(index + match.span)]
+                    .map(\.surface)
+                    .joined()
+                result.append(
+                    ExampleSentence.FuriganaToken(surface: surface, reading: match.reading)
+                )
+                index += match.span
+                continue
+            }
+
+            result.append(tokens[index])
+            index += 1
+        }
+
+        return result
+    }
+
+    /// Finds the longest run of consecutive tokens (starting at `start`) whose combined
+    /// surface matches a preferred-reading key, returning the span length and normalized
+    /// reading. Apple's tokenizer splits compounds such as この前 into separate kana and
+    /// kanji tokens and mis-reads the isolated kanji (前 → ぜん); matching across tokens
+    /// lets the vocabulary reading (このまえ) win. The merged token is split back onto its
+    /// kanji by `splitKanaAffixes` later in the pipeline.
+    private static func preferredReadingMatch(
+        in tokens: [ExampleSentence.FuriganaToken],
+        startingAt start: Int,
+        preferredReadings: [String: String]
+    ) -> (span: Int, reading: String)? {
+        var combined = ""
+        var bestMatch: (span: Int, reading: String)?
+
+        let maxSpan = min(tokens.count - start, maxPreferredReadingSpan)
+        for offset in 0..<maxSpan {
+            combined += tokens[start + offset].surface
+            let surface = combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard containsKanji(surface),
+                  let rawPreferredReading = preferredReadings[surface],
+                  let preferredReading = normalizedPreferredReading(rawPreferredReading),
+                  !preferredReading.isEmpty else {
+                continue
+            }
+
+            bestMatch = (span: offset + 1, reading: preferredReading)
+        }
+
+        return bestMatch
+    }
+
+    private static func normalizedPreferredReading(_ reading: String) -> String? {
+        let trimmed = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if containsLatinLetter(trimmed),
+           let hiragana = RomajiNormalizer.kanaForms(for: trimmed).first {
+            return normalizedKanaReading(hiragana)
+        }
+
+        return normalizedKanaReading(trimmed)
+    }
+
+    private static func normalizedKanaReading(_ reading: String) -> String? {
+        let compact = String(reading.filter { !isReadingSeparator($0) })
+        guard !compact.isEmpty,
+              compact.allSatisfy(isKana) else {
+            return nil
+        }
+
+        let converted = NSMutableString(string: compact)
+        CFStringTransform(converted, nil, kCFStringTransformHiraganaKatakana, true)
+
+        let normalized = converted as String
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func containsLatinLetter(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x0041...0x005A).contains(scalar.value) ||
+                (0x0061...0x007A).contains(scalar.value) ||
+                (0x00C0...0x024F).contains(scalar.value)
+        }
+    }
+
+    private static func isReadingSeparator(_ character: Character) -> Bool {
+        if character.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.contains($0) }) {
+            return true
+        }
+
+        return ["'", "’", "-", "‐", "‑", "‒", "–", "—", "・", "･"].contains(character)
+    }
+
+    private static func mergeCompoundReadings(
+        in tokens: [ExampleSentence.FuriganaToken],
+        compoundReadingProvider: ((String) -> String?)?
+    ) -> [ExampleSentence.FuriganaToken] {
+        var merged: [ExampleSentence.FuriganaToken] = []
+        var index = 0
+
+        while index < tokens.count {
+            if index + 1 < tokens.count,
+               !shouldKeepRightKanjiSeparate(
+                tokens[index + 1],
+                before: tokens[safe: index + 2]?.surface,
+                compoundReadingProvider: compoundReadingProvider
+               ),
+               let compound = mergedKanjiCompound(
+                tokens[index],
+                tokens[index + 1],
+                compoundReadingProvider: compoundReadingProvider
+               ) {
+                merged.append(compound)
+                index += 2
+                continue
+            }
+
+            merged.append(tokens[index])
+            index += 1
+        }
+
+        return merged
+    }
+
+    private static func shouldKeepRightKanjiSeparate(
+        _ right: ExampleSentence.FuriganaToken,
+        before nextSurface: String?,
+        compoundReadingProvider: ((String) -> String?)?
+    ) -> Bool {
+        guard let compoundReadingProvider,
+              let currentReading = right.reading?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !currentReading.isEmpty,
+              let stemReading = inflectableStemReading(
+                for: right.surface,
+                before: nextSurface,
+                matching: currentReading,
+                readingProvider: compoundReadingProvider
+              ) else {
+            return false
+        }
+
+        return currentReading == stemReading
+    }
+
+    private static func mergedKanjiCompound(
+        _ left: ExampleSentence.FuriganaToken,
+        _ right: ExampleSentence.FuriganaToken,
+        compoundReadingProvider: ((String) -> String?)?
+    ) -> ExampleSentence.FuriganaToken? {
+        guard isAllKanji(left.surface),
+              isAllKanji(right.surface),
+              let leftReading = left.reading,
+              let rightReading = right.reading,
+              !leftReading.isEmpty,
+              !rightReading.isEmpty else {
+            return nil
+        }
+
+        let surface = left.surface + right.surface
+        let reading = compoundReadingProvider?(surface) ?? leftReading + rightReading
+        return ExampleSentence.FuriganaToken(surface: surface, reading: reading)
+    }
 
     private static func splitKanaAffixes(
         in tokens: [ExampleSentence.FuriganaToken]
@@ -401,6 +832,48 @@ enum SentenceFuriganaTokenizer {
         return converted as String
     }
 
+    private static func reading(
+        for token: String,
+        tokenizer: CFStringTokenizer
+    ) -> String? {
+        guard containsKanji(token) else { return nil }
+        guard let latinReading = CFStringTokenizerCopyCurrentTokenAttribute(
+            tokenizer,
+            kCFStringTokenizerAttributeLatinTranscription
+        ) as? String else {
+            return nil
+        }
+
+        return latinToHiragana(latinReading)
+    }
+
+    private static func latinToHiragana(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let converted = NSMutableString(string: trimmed.lowercased())
+        CFStringTransform(converted, nil, kCFStringTransformLatinHiragana, false)
+
+        let normalized = (converted as String)
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "-", with: "")
+
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func containsKanji(_ text: String) -> Bool {
+        text.contains(where: isKanji)
+    }
+
+    private static func isAllKanji(_ text: String) -> Bool {
+        !text.isEmpty && text.allSatisfy(isKanji)
+    }
+
+    private static func isSingleKanji(_ text: String) -> Bool {
+        text.count == 1 && text.allSatisfy(isKanji)
+    }
 
     private static func isKanji(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first else { return false }
@@ -633,6 +1106,46 @@ final class DictionaryDatabase: Sendable {
         kanaOrthographyVariants(for: text).forEach(append)
 
         return variants
+    }
+
+    func furiganaReading(for surface: String) -> String? {
+        let trimmed = normalizedLookupInput(surface)
+        guard !trimmed.isEmpty else { return nil }
+
+        do {
+            return try dbQueue.read { db in
+                try furiganaReading(for: trimmed, db: db)
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private func furiganaReading(for surface: String, db: Database) throws -> String? {
+        if let reading: String = try Row.fetchOne(db, sql: """
+            WITH candidates AS (
+                SELECT id, reading, is_common
+                FROM words
+                WHERE word = ? AND reading != ''
+
+                UNION ALL
+
+                SELECT w.id, forms.reading, w.is_common
+                FROM other_forms forms
+                JOIN words w ON w.id = forms.word_id
+                WHERE forms.word = ? AND forms.reading != ''
+            )
+            SELECT reading
+            FROM candidates
+            LEFT JOIN senses ON senses.word_id = candidates.id
+            GROUP BY reading
+            ORDER BY max(is_common) DESC, count(senses.id) DESC, length(reading) ASC
+            LIMIT 1
+        """, arguments: [surface, surface])?["reading"] {
+            return reading
+        }
+
+        return nil
     }
 
     private func lookupStrict(_ query: String, db: Database) throws -> JishoWord? {
@@ -2541,18 +3054,21 @@ final class DictionaryDatabase: Sendable {
         _ = exampleSentences(for: word, preferredForm: preferredForm, limit: limit)
     }
 
-    /// Furigana tokens for an example sentence, decoded from the precomputed readings
-    /// baked into the database by the offline morphological analyzer. Returns an empty
-    /// list (sentence renders without furigana) if the column is missing or malformed.
+    /// Furigana tokens for an example sentence. Prefers the precomputed tokens baked
+    /// into the database by the offline morphological analyzer; falls back to the
+    /// on-device heuristic tokenizer only for databases built before the column existed.
     private func furiganaTokens(
         for japanese: String,
         precomputed: String?
     ) -> [ExampleSentence.FuriganaToken] {
-        guard let precomputed,
-              let tokens = SentenceFuriganaTokenizer.precomputedTokens(fromJSON: precomputed) else {
-            return []
+        if let precomputed,
+           let tokens = SentenceFuriganaTokenizer.precomputedTokens(fromJSON: precomputed) {
+            return tokens
         }
-        return tokens
+        return SentenceFuriganaTokenizer.tokens(
+            in: japanese,
+            compoundReadingProvider: furiganaReading
+        )
     }
 
     private func exampleSentenceCacheKey(

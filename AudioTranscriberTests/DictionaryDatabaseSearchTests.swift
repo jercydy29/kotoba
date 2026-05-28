@@ -338,6 +338,80 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertTrue(second.meanings.contains("viscera"))
     }
 
+    func testSentenceFuriganaKeepsIchidoAsSingleReading() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "一度手を止めて",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "一度" && $0.reading == "いちど" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "手" && $0.reading == "て" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "一" && $0.reading == "ひと" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaMergesAdjacentKanjiCompounds() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "一次面接を受けた会社は何社ありますか。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "一次" && $0.reading == "いちじ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "面接" && $0.reading == "めんせつ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何社" && $0.reading == "なんしゃ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "一" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaCorrectsDeviceKunReadingBeforeCompoundMerge() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.mergeCompoundReadingsForTesting(in: [
+            ExampleSentence.FuriganaToken(surface: "一", reading: "ひと"),
+            ExampleSentence.FuriganaToken(surface: "次", reading: "じ")
+        ], compoundReadingProvider: database.furiganaReading)
+
+        XCTAssertEqual(tokens.first?.surface, "一次")
+        XCTAssertEqual(tokens.first?.reading, "いちじ")
+    }
+
+    func testSentenceFuriganaSplitsVisibleOkuriganaFromReading() {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "どこまで話したっけ？")
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "話" && $0.reading == "はな" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "し" && $0.reading == nil },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "話し" && $0.reading == "はなし" },
+            "Tokens: \(tokens)"
+        )
+    }
+
     func testFuriganaRendererKeepsTrailingPunctuationWithPreviousToken() {
         let groups = FuriganaSentenceText.nonBreakingTokenGroups(from: [
             ExampleSentence.FuriganaToken(surface: "考", reading: "かんが"),
@@ -356,6 +430,27 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         ])
 
         XCTAssertEqual(groups.map { $0.map(\.surface).joined() }, ["次", "考"])
+    }
+
+    func testSentenceFuriganaTokenizerKeepsYarikataAndKangaeSeparate() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "だよね、たぶん最初から別のやり方考えた",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "方" && $0.reading?.isEmpty == false },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "考" && $0.reading == "かんが" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "方考" },
+            "Tokens: \(tokens)"
+        )
     }
 
     func testSearchHistoryReaddingQueryMovesItToTopCaseInsensitive() {
@@ -429,6 +524,263 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         let persisted = try JSONDecoder().decode([SearchHistoryEntry].self, from: data)
 
         XCTAssertEqual(persisted.map(\.query), ["beta"])
+    }
+
+    func testSentenceFuriganaTokenizerAddsReadingsForKanjiTokens() {
+        let tokens = SentenceFuriganaTokenizer.tokens(in: "私は眠らなければなりません。")
+
+        XCTAssertFalse(tokens.isEmpty)
+        XCTAssertTrue(tokens.contains { $0.surface == "私" && ($0.reading?.isEmpty == false) })
+        XCTAssertTrue(tokens.contains { $0.surface.contains("眠") && ($0.reading?.isEmpty == false) })
+    }
+
+    func testSentenceFuriganaTokenizerPrefersVocabularyReadings() {
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "何？",
+            preferredReadings: ["何": "なに"]
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerAppliesVocabularyReadingAcrossKanaPrefix() {
+        // Apple's tokenizer splits この前 into この + 前 and mis-reads 前 as ぜん.
+        // The vocabulary reading (このまえ) must reach the split kanji so 前 shows まえ.
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "この前、それ飲むって言ってたよね。",
+            preferredReadings: ["この前": "このまえ"]
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "前" && $0.reading == "まえ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "前" && $0.reading == "ぜん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerNormalizesRomajiPreferredReadings() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "あいつら、めっちゃ差別主義だよ。",
+            preferredReadings: ["差別主義": "sabetsu shugi"],
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "差別主義" && $0.reading == "さべつしゅぎ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.reading?.localizedCaseInsensitiveContains("sabetsu") == true },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerReadsNaniBeforeObjectParticle() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "一体何を信じるのだ？",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerUsesDictionaryReadingForAmbiguousKanji() throws {
+        let database = try makeDatabase()
+
+        XCTAssertEqual(database.furiganaReading(for: "他"), "ほか")
+
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "他も見てから決めたほうがいいよ。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "他" && $0.reading == "ほか" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "も" && $0.reading == nil },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "他" && $0.reading == "た" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerKeepsIAdjectiveStemReadingBeforeKanaSuffix() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "ほんとそれ、今日マジで暑すぎる。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "今日" && $0.reading == "きょう" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "暑" && $0.reading == "あつ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "暑" && $0.reading == "しょ" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerDoesNotMergeVerbStemWithPreviousKanji() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "だよね、外出た瞬間もうムワッとしてやばかった。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "外" && $0.reading == "そと" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "出" && $0.reading == "で" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "外出" && $0.reading == "がいしゅつ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "瞬間" && $0.reading == "しゅんかん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerKeepsRealCompoundBeforeSuru() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "だよね、外出した瞬間もうムワッとしてやばかった。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "外出" && $0.reading == "がいしゅつ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "瞬間" && $0.reading == "しゅんかん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerKeepsContextualSingleKanjiReading() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "外は暑すぎる。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "外" && $0.reading == "そと" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "外" && $0.reading == "ほか" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaTokenizerKeepsNenNoTameReadingInConversationReply() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "たぶんそのままで大丈夫だと思うけど、念のためパッケージ見てみて。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "思" && $0.reading == "おも" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "念" && $0.reading == "ねん" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "念" && $0.reading == "おも" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaReadsNanikaAsNani() throws {
+        let database = try makeDatabase()
+        let tokens = SentenceFuriganaTokenizer.tokens(
+            in: "また何かあったら言ってね。",
+            compoundReadingProvider: database.furiganaReading
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "何" && $0.reading == "なん" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testSentenceFuriganaReadsNaniBeforeSafeParticles() throws {
+        let database = try makeDatabase()
+
+        for sentence in ["何に使うの？", "何より大事だ。"] {
+            let tokens = SentenceFuriganaTokenizer.tokens(
+                in: sentence,
+                compoundReadingProvider: database.furiganaReading
+            )
+            XCTAssertTrue(
+                tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+                "\(sentence) → \(tokens)"
+            )
+            XCTAssertFalse(
+                tokens.contains { $0.surface == "何" && $0.reading == "なん" },
+                "\(sentence) → \(tokens)"
+            )
+        }
+    }
+
+    func testSentenceFuriganaReadsKuruWithFormDependentReading() throws {
+        let database = try makeDatabase()
+
+        func reading(of kanji: String, in sentence: String) -> String? {
+            SentenceFuriganaTokenizer
+                .tokens(in: sentence, compoundReadingProvider: database.furiganaReading)
+                .first { $0.surface == kanji }?
+                .reading
+        }
+
+        // き forms: て/た/ます/なさい/ながら use the masu-stem.
+        for sentence in ["気ある感じで来てる。", "昨日来た。", "明日来ます。", "早く来なさい。", "歌い来ながら歩く。"] {
+            XCTAssertEqual(reading(of: "来", in: sentence), "き", sentence)
+        }
+
+        // こ forms: negatives and られる/させる use the こ stem.
+        for sentence in ["まだ来ない。", "来られると困る。"] {
+            XCTAssertEqual(reading(of: "来", in: sentence), "こ", sentence)
+        }
+
+        // 来年 is らいねん, not the verb — the resolver must not fire on it.
+        XCTAssertNotEqual(
+            reading(of: "来", in: "来年来る。"), "き",
+            "来 in 来年 should not be read as the verb stem"
+        )
     }
 
     func testPrecomputedFuriganaDecodesAndPeelsOkurigana() throws {
