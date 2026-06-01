@@ -131,15 +131,20 @@ struct DictionarySearchResults: Sendable {
     let primaryMatches: [DictionarySearchMatch]
     let partialMatches: [DictionarySearchMatch]
     let kanjiMatch: KanjiDetail?
+    /// When true, the matches are the content words of a multi-word phrase rather
+    /// than results for a single headword, so the UI labels the section accordingly.
+    let isPhraseBreakdown: Bool
 
     init(
         primaryMatches: [DictionarySearchMatch],
         partialMatches: [DictionarySearchMatch],
-        kanjiMatch: KanjiDetail? = nil
+        kanjiMatch: KanjiDetail? = nil,
+        isPhraseBreakdown: Bool = false
     ) {
         self.primaryMatches = primaryMatches
         self.partialMatches = partialMatches
         self.kanjiMatch = kanjiMatch
+        self.isPhraseBreakdown = isPhraseBreakdown
     }
 
     static let empty = DictionarySearchResults(primaryMatches: [], partialMatches: [], kanjiMatch: nil)
@@ -156,7 +161,8 @@ struct DictionarySearchResults: Sendable {
         DictionarySearchResults(
             primaryMatches: primaryMatches,
             partialMatches: partialMatches,
-            kanjiMatch: kanjiMatch
+            kanjiMatch: kanjiMatch,
+            isPhraseBreakdown: isPhraseBreakdown
         )
     }
 }
@@ -1364,6 +1370,15 @@ final class DictionaryDatabase: Sendable {
         db: Database
     ) throws -> DictionarySearchResults {
         let fastMode = mode == .fast
+
+        // A pasted phrase/sentence has no exact match of its own. Break it into its
+        // component content words — verbs deinflected to dictionary form, grammar-only
+        // particles/auxiliaries dropped — instead of running the single-word pipeline.
+        let phraseMatches = try phraseWordMatches(query, fastMode: fastMode, db: db)
+        if phraseMatches.count > 1 {
+            return phraseBreakdownResults(phraseMatches, query: query, fastMode: fastMode, db: db)
+        }
+
         let variants = Array(lookupVariants(forJapaneseQuery: query).prefix(fastMode ? 6 : 18))
         let directVariants = Array(directJapaneseVariants(forJapaneseQuery: query).prefix(fastMode ? 4 : 8))
         var orderedIDs: [Int64] = []
@@ -1426,6 +1441,143 @@ final class DictionaryDatabase: Sendable {
             preferredPrimaryLimit: fastMode ? 24 : 36,
             preferredPartialLimit: fastMode ? 8 : 18
         )
+    }
+
+    // MARK: - Phrase Breakdown
+
+    /// One content word extracted from a phrase: its dictionary-form surface (used
+    /// for ranking/tiering) and the matching word-table IDs.
+    private struct PhraseWordMatch {
+        let term: String
+        let ids: [Int64]
+    }
+
+    /// Greedy longest-match segmentation of a query into dictionary words. Walks each
+    /// run of word characters left to right; at each position it takes the longest
+    /// span whose surface — or a deinflected/orthographic variant of it — is a real
+    /// dictionary entry, so 入力してください resolves to 入力する + くださる rather than a pile
+    /// of fragments. Returns the ordered matches; a single match (or none) means the
+    /// query is just one word, so the caller falls back to normal single-word search.
+    private func phraseWordMatches(_ query: String, fastMode: Bool, db: Database) throws -> [PhraseWordMatch] {
+        let maxSpan = 8
+        let perTermLimit = fastMode ? 4 : 8
+        var matches: [PhraseWordMatch] = []
+
+        for run in wordCharacterRuns(in: query) {
+            let characters = Array(run)
+            var index = 0
+
+            while index < characters.count {
+                var matchedLength = 0
+                var matchedTerm: String?
+                var matchedIDs: [Int64] = []
+
+                let maxLength = min(maxSpan, characters.count - index)
+                spanSearch: for length in stride(from: maxLength, through: 1, by: -1) {
+                    let span = String(characters[index..<(index + length)])
+                    for variant in lookupVariants(forJapaneseQuery: span).prefix(12) {
+                        let ids = try fetchExactWordIDs(db: db, query: variant, limit: perTermLimit)
+                            + fetchExactOtherFormWordIDs(db: db, query: variant, limit: perTermLimit)
+                        if !ids.isEmpty {
+                            matchedLength = length
+                            matchedTerm = variant
+                            matchedIDs = ids
+                            break spanSearch
+                        }
+                    }
+                }
+
+                if matchedLength > 0, let matchedTerm {
+                    matches.append(PhraseWordMatch(term: matchedTerm, ids: matchedIDs))
+                    index += matchedLength
+                } else {
+                    index += 1
+                }
+            }
+        }
+
+        return matches
+    }
+
+    private func phraseBreakdownResults(
+        _ phraseMatches: [PhraseWordMatch],
+        query: String,
+        fastMode: Bool,
+        db: Database
+    ) -> DictionarySearchResults {
+        var orderedIDs: [Int64] = []
+        var seen = Set<Int64>()
+        for match in phraseMatches {
+            appendUniqueIDs(match.ids, to: &orderedIDs, seen: &seen)
+        }
+
+        guard !orderedIDs.isEmpty,
+              let words = try? fetchWords(db: db, wordIDs: Array(orderedIDs.prefix(80))) else {
+            return .empty
+        }
+
+        // Tier each component word as an exact match via its own dictionary-form term.
+        let context = JapaneseSearchContext(
+            query: query,
+            directVariants: [],
+            variants: phraseMatches.map(\.term)
+        )
+        // Keep the words in reading order (the order they appear in the phrase) rather
+        // than re-ranking by frequency, so the breakdown reads left to right.
+        let breakdownWords = words
+            .map { rankJapanese(word: $0, context: context, sourceOrder: 0) }
+            .filter { !isGrammarOnlyWord($0.match.word) }
+            .map(\.match)
+
+        // Everything is a component of the phrase, so present it as a single breakdown
+        // list rather than a primary/partial split.
+        return splitSearchResults(
+            primaryMatches: [],
+            partialMatches: breakdownWords,
+            preferredPrimaryLimit: 0,
+            preferredPartialLimit: 50,
+            isPhraseBreakdown: true
+        )
+    }
+
+    /// Splits a query into maximal runs of word characters (kanji/kana/latin/digits),
+    /// breaking at punctuation, symbols, and whitespace so a breakdown never spans a
+    /// 、 or 。 boundary.
+    private func wordCharacterRuns(in query: String) -> [String] {
+        var runs: [String] = []
+        var current = String.UnicodeScalarView()
+
+        for scalar in query.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                current.append(scalar)
+            } else if !current.isEmpty {
+                runs.append(String(current))
+                current = String.UnicodeScalarView()
+            }
+        }
+        if !current.isEmpty {
+            runs.append(String(current))
+        }
+
+        return runs
+    }
+
+    /// True when every sense of a kana-only word is a pure function word (particle,
+    /// copula, or auxiliary) — the grammar glue a phrase breakdown drops. Kanji/content
+    /// words are never treated as grammar-only, and a word keeps its place if it has
+    /// any non-grammar sense (e.g. ください carries an "expression" sense), so only the
+    /// unambiguous は/を/が/だ-type entries are removed.
+    private func isGrammarOnlyWord(_ word: JishoWord) -> Bool {
+        guard isKanaOnly(word.word.isEmpty ? word.reading : word.word) else { return false }
+
+        let partsOfSpeech = word.senses.flatMap(\.partsOfSpeech)
+        guard !partsOfSpeech.isEmpty else { return false }
+
+        let grammarTags = ["particle", "copula", "auxiliary"]
+        return partsOfSpeech.allSatisfy { pos in
+            let lowercased = pos.lowercased()
+            return grammarTags.contains { lowercased.contains($0) }
+        }
     }
 
     private func searchLatin(
@@ -2203,7 +2355,8 @@ final class DictionaryDatabase: Sendable {
         primaryMatches: [DictionarySearchMatch],
         partialMatches: [DictionarySearchMatch],
         preferredPrimaryLimit: Int,
-        preferredPartialLimit: Int
+        preferredPartialLimit: Int,
+        isPhraseBreakdown: Bool = false
     ) -> DictionarySearchResults {
         guard !primaryMatches.isEmpty || !partialMatches.isEmpty else { return .empty }
 
@@ -2220,7 +2373,8 @@ final class DictionaryDatabase: Sendable {
 
         return DictionarySearchResults(
             primaryMatches: limitedPrimary + overflowPrimary,
-            partialMatches: limitedPartial + overflowPartial
+            partialMatches: limitedPartial + overflowPartial,
+            isPhraseBreakdown: isPhraseBreakdown
         )
     }
 

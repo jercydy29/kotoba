@@ -709,7 +709,7 @@ struct DictionaryView: View {
                     }
 
                     if !searchResults.partialMatches.isEmpty {
-                        searchSectionHeader("Partial matches")
+                        searchSectionHeader(searchResults.isPhraseBreakdown ? "Words in phrase" : "Partial matches")
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
