@@ -75,6 +75,7 @@ struct ContentView: View {
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var appliedCustomContext = ""
+    @State private var contextTagBeforeCustom = ""
     @State private var isRestoringRecentPhrase = false
     @FocusState private var isContextFocused: Bool
     @State private var contextRetranslationTask: Task<Void, Never>?
@@ -741,6 +742,9 @@ struct ContentView: View {
                         Button {
                             translationContext = ""
                             appliedCustomContext = ""
+                            selectedContextTag = contextTagBeforeCustom
+                            contextTagBeforeCustom = ""
+                            triggerContextRetranslation(immediate: true)
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 16))
@@ -1995,6 +1999,7 @@ struct ContentView: View {
         }
         appliedCustomContext = trimmed
         if !trimmed.isEmpty {
+            contextTagBeforeCustom = selectedContextTag
             selectedContextTag = ""
         }
         triggerContextRetranslation(immediate: true)
