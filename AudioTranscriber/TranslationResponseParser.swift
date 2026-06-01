@@ -243,7 +243,10 @@ enum TranslationResponseParser {
             // Prefer the server's deterministic tokens; fall back to the on-device
             // tokenizer only when they're absent.
             if let precomputedFurigana,
-               let split = SentenceFuriganaTokenizer.precomputedTokens(from: precomputedFurigana) {
+               let split = SentenceFuriganaTokenizer.precomputedTokens(
+                   from: precomputedFurigana,
+                   preferredReadings: preferredFuriganaReadings
+               ) {
                 return split
             }
 

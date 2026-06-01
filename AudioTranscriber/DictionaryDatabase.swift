@@ -310,13 +310,25 @@ enum SentenceFuriganaTokenizer {
     }
 
     /// Finalizes precomputed per-morpheme tokens (from the offline analyzer or the
-    /// translation server) by peeling okurigana off each kanji via `splitKanaAffixes`.
+    /// translation server) by reconciling them against the vocabulary-card readings and
+    /// then peeling okurigana off each kanji via `splitKanaAffixes`.
     /// Returns `nil` for an empty input so callers can fall back to the heuristic tokenizer.
+    ///
+    /// A morphological analyzer (kuromoji/IPADIC on the server) picks the statistically
+    /// common reading and so misreads ambiguous kanji in idioms — e.g. 郷 in 郷に入っては…
+    /// comes back さと (village) when the proverb needs ごう. The vocabulary card already
+    /// carries the correct reading (郷=ごう), so `applyPreferredReadings` lets the card win
+    /// and stops the ruby from contradicting its own card. Only surfaces that exactly match
+    /// a card key are touched; conjugated forms (従え) don't match dictionary keys (従う) and
+    /// are left untouched.
     static func precomputedTokens(
-        from tokens: [ExampleSentence.FuriganaToken]
+        from tokens: [ExampleSentence.FuriganaToken],
+        preferredReadings: [String: String] = [:]
     ) -> [ExampleSentence.FuriganaToken]? {
         guard !tokens.isEmpty else { return nil }
-        return splitKanaAffixes(in: tokens)
+        return splitKanaAffixes(
+            in: applyPreferredReadings(preferredReadings, to: tokens)
+        )
     }
 
     static func tokens(
