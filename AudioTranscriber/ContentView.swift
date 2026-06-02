@@ -89,6 +89,7 @@ struct ContentView: View {
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
+    private let rewardedOverflow = RewardedOverflow()
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
@@ -1830,14 +1831,23 @@ struct ContentView: View {
             return
         }
 
+        let tier: String
         if consumeUsage {
-            guard featureGate.consumeTranslationIfNeeded(consumeUsage: true, quota: freeTranslationQuota) == .allowed else {
+            switch featureGate.consumeForTranslation(quota: freeTranslationQuota, overflow: rewardedOverflow) {
+            case .standard:
+                tier = "standard"
+            case .mini:
+                tier = "mini"
+            case .needsReward, .paywall:
+                // TODO(piece D): show the rewarded-ad offer sheet for `.needsReward`
+                // once AdMob is wired; for now both fall back to the paywall.
                 refreshFreeTranslationQuota()
                 showPaywall = true
                 return
             }
             refreshFreeTranslationQuota()
         } else {
+            tier = "standard"
             refreshFreeTranslationQuota()
         }
 
@@ -1849,6 +1859,7 @@ struct ContentView: View {
                 context: context,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
+                tier: tier,
                 resetOutput: resetOutput
             )
 

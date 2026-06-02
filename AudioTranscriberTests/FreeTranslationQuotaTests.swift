@@ -156,6 +156,68 @@ final class FeatureAccessGateTests: XCTestCase {
         XCTAssertEqual(subscribedGate.customContextDecision(for: "translate like a coworker"), .allowed)
     }
 
+    func testFreeUserRoutesToMiniOnOverflowCreditsAfterPremiumSpent() {
+        let quota = makeQuota(limit: 1)
+        let overflow = makeOverflow(creditsPerAd: 2, adCap: 5)
+        let gate = FeatureAccessGate(isSubscribed: false)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        // Premium quota spends first on the standard model.
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .standard)
+        // Premium exhausted, no credits yet -> offer an ad.
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .needsReward)
+
+        // Watching an ad grants credits, which then route to the mini model.
+        XCTAssertEqual(overflow.grantAdReward(on: today), 2)
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .mini)
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .mini)
+        // Credits used up -> ad offer again.
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .needsReward)
+    }
+
+    func testFreeUserHitsPaywallWhenAdCapReachedWithNoCredits() {
+        let quota = makeQuota(limit: 0)
+        let overflow = makeOverflow(creditsPerAd: 1, adCap: 2)
+        let gate = FeatureAccessGate(isSubscribed: false)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        // Burn both allowed ads and their single credits.
+        for _ in 0..<2 {
+            XCTAssertEqual(overflow.grantAdReward(on: today), 1)
+            XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .mini)
+        }
+
+        // Ad cap reached and no credits left -> paywall, and further ads grant nothing.
+        XCTAssertEqual(overflow.grantAdReward(on: today), 0)
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .paywall)
+    }
+
+    func testOverflowResetsOnNextCalendarDay() {
+        let overflow = makeOverflow(creditsPerAd: 3, adCap: 1)
+        let day1 = makeDate(year: 2026, month: 5, day: 18, hour: 23)
+        let day2 = makeDate(year: 2026, month: 5, day: 19, hour: 1)
+
+        XCTAssertEqual(overflow.grantAdReward(on: day1), 3)
+        XCTAssertEqual(overflow.grantAdReward(on: day1), 0) // cap hit
+        XCTAssertEqual(overflow.creditsRemaining(on: day1), 3)
+
+        // New day clears credits and the ad count.
+        XCTAssertEqual(overflow.creditsRemaining(on: day2), 0)
+        XCTAssertTrue(overflow.canWatchAd(on: day2))
+        XCTAssertEqual(overflow.grantAdReward(on: day2), 3)
+    }
+
+    func testSubscribedUserAlwaysRoutesStandardWithoutConsuming() {
+        let quota = makeQuota(limit: 0)
+        let overflow = makeOverflow(creditsPerAd: 3, adCap: 5)
+        let gate = FeatureAccessGate(isSubscribed: true)
+        let today = makeDate(year: 2026, month: 5, day: 18, hour: 9)
+
+        XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .standard)
+        XCTAssertEqual(overflow.creditsRemaining(on: today), 0)
+        XCTAssertTrue(overflow.canWatchAd(on: today)) // no ad spent
+    }
+
     private func makeQuota(limit: Int) -> FreeTranslationQuota {
         FreeTranslationQuota(
             limit: limit,
@@ -163,6 +225,18 @@ final class FeatureAccessGateTests: XCTestCase {
             calendar: calendar,
             countKey: "testGateTranslationCount",
             dayKey: "testGateTranslationCountDay"
+        )
+    }
+
+    private func makeOverflow(creditsPerAd: Int, adCap: Int) -> RewardedOverflow {
+        RewardedOverflow(
+            creditsPerAd: creditsPerAd,
+            adCap: adCap,
+            defaults: defaults,
+            calendar: calendar,
+            creditsKey: "testOverflowCredits",
+            adsWatchedKey: "testOverflowAdsWatched",
+            dayKey: "testOverflowDay"
         )
     }
 
