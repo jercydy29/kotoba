@@ -450,7 +450,7 @@ private struct FlashcardsTab: View {
 
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 64, weight: .semibold))
-                .foregroundStyle(AppTheme.success)
+                .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
             Text("Deck done!")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
@@ -467,7 +467,7 @@ private struct FlashcardsTab: View {
                         .frame(height: 10)
                     GeometryReader { proxy in
                         Capsule()
-                            .fill(AppTheme.success)
+                            .fill(AppTheme.heroFill(for: colorScheme))
                             .frame(width: proxy.size.width * CGFloat(total > 0 ? Double(knewCount) / Double(total) : 0), height: 10)
                     }
                     .frame(height: 10)
@@ -673,7 +673,7 @@ private struct FlashcardsTab: View {
                 Label("Didn't know", systemImage: "xmark")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, tint: AppTheme.gradeMissTint))
+            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, isPrimary: false))
             .accessibilityLabel("Didn't know")
 
             Button {
@@ -682,7 +682,7 @@ private struct FlashcardsTab: View {
                 Label("Knew it", systemImage: "checkmark")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, tint: AppTheme.success))
+            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, isPrimary: true))
             .accessibilityLabel("Knew it")
         }
     }
@@ -923,22 +923,40 @@ private struct FlashcardActionButtonStyle: ButtonStyle {
 
 private struct FlashcardGradeButtonStyle: ButtonStyle {
     let colorScheme: ColorScheme
-    let tint: Color
+    let isPrimary: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
             .padding(.vertical, 14)
-            .background(tint, in: Capsule())
+            .background(background, in: Capsule())
             .overlay {
-                Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+                Capsule().strokeBorder(strokeColor, lineWidth: 0.75)
             }
-            .shadow(color: tint.opacity(0.35), radius: 8, y: 4)
+            .shadow(color: shadowColor, radius: 8, y: 4)
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
+    }
+
+    private var background: AnyShapeStyle {
+        isPrimary
+            ? AppTheme.selectedFill(for: colorScheme)
+            : AppTheme.cardFill(for: colorScheme)
+    }
+
+    private var strokeColor: Color {
+        isPrimary
+            ? AppTheme.chromeStroke(for: colorScheme)
+            : AppTheme.surfaceBorder(for: colorScheme)
+    }
+
+    private var shadowColor: Color {
+        isPrimary
+            ? AppTheme.primary.opacity(colorScheme == .dark ? 0.36 : 0.18)
+            : AppTheme.surfaceShadow(for: colorScheme)
     }
 }
 
