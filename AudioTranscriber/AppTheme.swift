@@ -6,6 +6,7 @@ enum AppTheme {
     static let secondary = Color(hex: 0x7AAACE)
     static let highlight = Color(hex: 0x9CD5FF)
     static let success = Color(hex: 0x60B39A)
+    static let gradeMissTint = Color(hex: 0xCC6B5A)
 
     private static let lightCanvasTop = Color(hex: 0xF7FBFE)
     private static let lightCanvasBottom = Color(hex: 0xDCECF8)

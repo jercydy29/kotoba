@@ -15,6 +15,7 @@ struct FavoritesView: View {
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
     @State private var isFlashcardAnswerVisible = false
+    @State private var flashcardGrades: [UUID: Bool] = [:]
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -72,7 +73,8 @@ struct FavoritesView: View {
                         FlashcardsTab(
                             words: store.words,
                             currentIndex: $currentFlashcardIndex,
-                            isAnswerVisible: $isFlashcardAnswerVisible
+                            isAnswerVisible: $isFlashcardAnswerVisible,
+                            grades: $flashcardGrades
                         )
                     }
                 }
@@ -305,6 +307,7 @@ private struct FlashcardsTab: View {
     let words: [SavedWord]
     @Binding var currentIndex: Int
     @Binding var isAnswerVisible: Bool
+    @Binding var grades: [UUID: Bool]
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("favoritesFlashcardDeckOrderIDs") private var deckOrderStorage = ""
@@ -363,6 +366,14 @@ private struct FlashcardsTab: View {
         return deckWords[currentPosition]
     }
 
+    private var isDeckFinished: Bool {
+        !orderedWords.isEmpty && orderedWords.allSatisfy { grades[$0.id] != nil }
+    }
+
+    private var knewCount: Int {
+        orderedWords.reduce(0) { $0 + ((grades[$1.id] == true) ? 1 : 0) }
+    }
+
     private var progressDotRange: Range<Int> {
         let totalCount = orderedWords.count
         let visibleCount = min(totalCount, 8)
@@ -378,6 +389,8 @@ private struct FlashcardsTab: View {
         Group {
             if words.isEmpty {
                 emptyState
+            } else if isDeckFinished {
+                finishScreen
             } else if let word = currentWord {
                 VStack(spacing: 18) {
                     progressRow
@@ -426,6 +439,68 @@ private struct FlashcardsTab: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var finishScreen: some View {
+        let total = orderedWords.count
+        let percent = total > 0 ? Int((Double(knewCount) / Double(total) * 100).rounded()) : 0
+
+        return VStack(spacing: 22) {
+            Spacer()
+
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 64, weight: .semibold))
+                .foregroundStyle(AppTheme.success)
+
+            Text("Deck done!")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+
+            VStack(spacing: 12) {
+                Text("You knew \(knewCount) / \(total)")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(AppTheme.secondary.opacity(0.22))
+                        .frame(height: 10)
+                    GeometryReader { proxy in
+                        Capsule()
+                            .fill(AppTheme.success)
+                            .frame(width: proxy.size.width * CGFloat(total > 0 ? Double(knewCount) / Double(total) : 0), height: 10)
+                    }
+                    .frame(height: 10)
+                }
+                .frame(height: 10)
+
+                Text("\(percent)%")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
+            }
+            .padding(.horizontal, 30)
+
+            Spacer()
+
+            Button {
+                studyAgain()
+            } label: {
+                Label("Study again", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: true))
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDisappear {
+            // Leaving the finish screen (swipe-down, Done, tab switch) resets
+            // the deck so the next visit starts a fresh shuffled round.
+            // Guarded so tapping Study again (which clears grades first) won't double-reset.
+            if isDeckFinished {
+                resetForNextRound()
+            }
+        }
     }
 
     private var progressRow: some View {
@@ -584,20 +659,31 @@ private struct FlashcardsTab: View {
             Button {
                 moveBackward()
             } label: {
-                Label("Back", systemImage: "chevron.left")
-                    .frame(maxWidth: .infinity)
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 50)
             }
             .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: false))
-            .accessibilityLabel("Backward")
+            .disabled(orderedWords.count < 2)
+            .accessibilityLabel("Back")
 
             Button {
-                moveForward()
+                gradeCurrent(knew: false)
             } label: {
-                Label("Forward", systemImage: "chevron.right")
+                Label("Didn't know", systemImage: "xmark")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: true))
-            .accessibilityLabel("Forward")
+            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, tint: AppTheme.gradeMissTint))
+            .accessibilityLabel("Didn't know")
+
+            Button {
+                gradeCurrent(knew: true)
+            } label: {
+                Label("Knew it", systemImage: "checkmark")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, tint: AppTheme.success))
+            .accessibilityLabel("Knew it")
         }
     }
 
@@ -627,21 +713,60 @@ private struct FlashcardsTab: View {
 
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             isAnswerVisible = false
+            grades[deckWords[nextIndex].id] = nil
             currentIndex = nextIndex
         }
         loadDetails(for: deckWords[nextIndex])
     }
 
-    private func moveForward() {
+    private func gradeCurrent(knew: Bool) {
+        let deckWords = orderedWords
+        guard deckWords.indices.contains(currentPosition) else { return }
+        grades[deckWords[currentPosition].id] = knew
+
+        guard !isDeckFinished else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                isAnswerVisible = false
+            }
+            return
+        }
+        advanceToNextUngraded()
+    }
+
+    private func advanceToNextUngraded() {
         let deckWords = orderedWords
         guard !deckWords.isEmpty else { return }
-        let nextIndex = (currentPosition + 1) % deckWords.count
 
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-            isAnswerVisible = false
-            currentIndex = nextIndex
+        for offset in 1...deckWords.count {
+            let idx = (currentPosition + offset) % deckWords.count
+            if grades[deckWords[idx].id] == nil {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                    isAnswerVisible = false
+                    currentIndex = idx
+                }
+                loadDetails(for: deckWords[idx])
+                return
+            }
         }
-        loadDetails(for: deckWords[nextIndex])
+    }
+
+    private func studyAgain() {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            resetForNextRound()
+        }
+        if let first = orderedWords.first {
+            loadDetails(for: first)
+        }
+    }
+
+    /// Reshuffles the deck, clears grades, and returns to the first card.
+    /// Used by Study again and when leaving a finished deck (see finishScreen.onDisappear).
+    private func resetForNextRound() {
+        let shuffledIDs = words.map(\.id).shuffled()
+        saveDeckOrderIDs(shuffledIDs)
+        grades = [:]
+        currentIndex = 0
+        isAnswerVisible = false
     }
 
     private func shuffleCard() {
@@ -793,6 +918,27 @@ private struct FlashcardActionButtonStyle: ButtonStyle {
             return AppTheme.selectedFill(for: colorScheme)
         }
         return AppTheme.cardFill(for: colorScheme)
+    }
+}
+
+private struct FlashcardGradeButtonStyle: ButtonStyle {
+    let colorScheme: ColorScheme
+    let tint: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .padding(.vertical, 14)
+            .background(tint, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+            }
+            .shadow(color: tint.opacity(0.35), radius: 8, y: 4)
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
