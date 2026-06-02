@@ -148,6 +148,20 @@ const TRANSLATION_SCHEMA = {
 };
 
 const MODEL = "gpt-5.4";
+const MINI_MODEL = "gpt-5.4-mini";
+
+// Allowed model tiers the client may request. Standard is the daily-premium
+// model; mini is the cheaper model used for ad-rewarded overflow translations.
+// Unknown/missing values fall back to standard. Mini is cheaper, so there is no
+// cost incentive for a client to spoof a downgrade.
+const MODEL_BY_TIER = {
+  standard: MODEL,
+  mini: MINI_MODEL,
+};
+
+function resolveModel(tier) {
+  return MODEL_BY_TIER[tier] || MODEL;
+}
 
 function openAIErrorPayload(err, model = MODEL) {
   return {
@@ -197,7 +211,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { text, context, showVocabulary, includeDebug } = req.body || {};
+  const { text, context, showVocabulary, includeDebug, tier } = req.body || {};
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
@@ -206,7 +220,7 @@ export default async function handler(req, res) {
   if (text.length > 500) {
     return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
-  const selectedModel = MODEL;
+  const selectedModel = resolveModel(tier);
 
   if (!process.env.OPENAI_API_KEY) {
     console.error("OpenAI error: OPENAI_API_KEY is not configured");
