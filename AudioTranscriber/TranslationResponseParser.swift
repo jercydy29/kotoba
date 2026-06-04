@@ -130,8 +130,10 @@ enum TranslationResponseParser {
         }
 
         let vocabularySection = rawSections.first { $0.kind == .vocabulary }
+        let japaneseContent = rawSections.first { $0.kind == .japanese }?.content ?? ""
         let vocabularyEntries = vocabularyEntries(
             from: vocabularySection,
+            japaneseContent: japaneseContent,
             resolveFavorites: enrichContent
         )
         let preferredFuriganaReadings = enrichContent ? furiganaReadingMap(from: vocabularyEntries) : [:]
@@ -267,12 +269,16 @@ enum TranslationResponseParser {
 
     private static func vocabularyEntries(
         from section: RawSection?,
+        japaneseContent: String,
         resolveFavorites: Bool
     ) -> [VocabularyEntry] {
         guard let section else { return [] }
 
         if !section.vocabularyItems.isEmpty {
-            return section.vocabularyItems.enumerated().map { index, item in
+            let items = resolveFavorites
+                ? contextualVocabularyItems(section.vocabularyItems, japaneseContent: japaneseContent)
+                : section.vocabularyItems
+            return items.enumerated().map { index, item in
                 makeVocabularyEntry(
                     index: index,
                     word: item.word,
@@ -284,6 +290,102 @@ enum TranslationResponseParser {
         }
 
         return parseVocabularyEntries(from: section.content, resolveFavorites: resolveFavorites)
+    }
+
+    /// Models occasionally split a useful expression into a noun and an ambiguous
+    /// kana verb (for example, 汗 + かく). Merge only when the sentence uses the
+    /// pair, their meanings overlap, and the bundled dictionary confirms the
+    /// complete object-verb expression.
+    private static func contextualVocabularyItems(
+        _ items: [TranslationVocabularyItem],
+        japaneseContent: String
+    ) -> [TranslationVocabularyItem] {
+        guard items.count >= 2, !japaneseContent.isEmpty else { return items }
+
+        var result: [TranslationVocabularyItem] = []
+        var index = 0
+
+        while index < items.count {
+            guard index + 1 < items.count,
+                  let expression = objectVerbExpression(
+                    object: items[index],
+                    verb: items[index + 1],
+                    japaneseContent: japaneseContent
+                  ) else {
+                result.append(items[index])
+                index += 1
+                continue
+            }
+
+            result.append(expression)
+            index += 2
+        }
+
+        return result
+    }
+
+    private static func objectVerbExpression(
+        object: TranslationVocabularyItem,
+        verb: TranslationVocabularyItem,
+        japaneseContent: String
+    ) -> TranslationVocabularyItem? {
+        let objectWord = object.word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let verbWord = verb.word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !objectWord.isEmpty,
+              !verbWord.isEmpty,
+              meaningsOverlap(object.meaning, verb.meaning),
+              sentenceContainsObjectVerb(japaneseContent, object: objectWord, verb: verbWord) else {
+            return nil
+        }
+
+        let expression = "\(objectWord)を\(verbWord)"
+        let expressionReading = [
+            hiraganaReading(from: object.reading),
+            "を",
+            hiraganaReading(from: verb.reading)
+        ].joined()
+        guard let resolved = DictionaryDatabase.shared.resolveVocabulary(
+            word: expression,
+            reading: expressionReading,
+            meaning: verb.meaning
+        ) else {
+            return nil
+        }
+
+        let resolvedForms = [resolved.word] + resolved.otherForms.map(\.word)
+        guard resolvedForms.contains(expression) else { return nil }
+
+        return TranslationVocabularyItem(
+            word: expression,
+            reading: resolved.reading,
+            meaning: verb.meaning
+        )
+    }
+
+    private static func sentenceContainsObjectVerb(
+        _ sentence: String,
+        object: String,
+        verb: String
+    ) -> Bool {
+        let compactSentence = sentence.filter { !$0.isWhitespace }
+        return compactSentence.contains("\(object)\(verb)")
+            || compactSentence.contains("\(object)を\(verb)")
+    }
+
+    private static func meaningsOverlap(_ lhs: String, _ rhs: String) -> Bool {
+        let lhsTerms = meaningTerms(lhs)
+        let rhsTerms = meaningTerms(rhs)
+        return !lhsTerms.isDisjoint(with: rhsTerms)
+    }
+
+    private static func meaningTerms(_ meaning: String) -> Set<String> {
+        let ignored: Set<String> = ["a", "an", "the", "to"]
+        let terms = meaning
+            .lowercased()
+            .split { !$0.isLetter }
+            .map(String.init)
+            .filter { $0.count > 1 && !ignored.contains($0) }
+        return Set(terms)
     }
 
     private static func parseVocabularyEntries(
