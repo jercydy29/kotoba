@@ -366,4 +366,28 @@ final class TranslationResponseParserTests: XCTestCase {
         XCTAssertEqual(sections.first { $0.kind == .vocabulary }?.vocabularyEntries.map(\.meaning), ["what", "to do"])
         XCTAssertEqual(TranslationResponseParser.content(.japanese, from: response), "何してるの？")
     }
+
+    func testCombinesSplitObjectVerbVocabularyIntoDictionaryExpression() {
+        let response = """
+        {"correctedEnglish":"You're sweating a lot.","japanese":"めっちゃ汗かくね。","reading":"meccha ase kaku ne.","vocabulary":[{"word":"めっちゃ","reading":"めっちゃ","meaning":"really; a lot"},{"word":"汗","reading":"あせ","meaning":"sweat"},{"word":"かく","reading":"かく","meaning":"to sweat"}]}
+        """
+
+        let sections = TranslationResponseParser.parseSections(from: response)
+        let vocabulary = sections.first { $0.kind == .vocabulary }?.vocabularyEntries
+
+        XCTAssertEqual(vocabulary?.map(\.word), ["めっちゃ", "汗をかく"])
+        XCTAssertEqual(vocabulary?.map(\.reading), ["", "あせをかく"])
+        XCTAssertEqual(vocabulary?.map(\.meaning), ["really; a lot", "to sweat"])
+    }
+
+    func testDoesNotCombineObjectAndVerbWithoutMatchingMeaning() {
+        let response = """
+        {"correctedEnglish":"Wipe off the sweat.","japanese":"汗を拭く。","reading":"ase o fuku.","vocabulary":[{"word":"汗","reading":"あせ","meaning":"sweat"},{"word":"拭く","reading":"ふく","meaning":"to wipe"}]}
+        """
+
+        let sections = TranslationResponseParser.parseSections(from: response)
+        let vocabulary = sections.first { $0.kind == .vocabulary }?.vocabularyEntries
+
+        XCTAssertEqual(vocabulary?.map(\.word), ["汗", "拭く"])
+    }
 }
