@@ -16,6 +16,7 @@
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
 		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
 		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
+		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
 		A100000B /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D /* FavoritesView.swift */; };
@@ -75,6 +76,7 @@
 		A2000017 /* FreeTranslationQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuota.swift; sourceTree = "<group>"; };
 		A2000018 /* StoreKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitManager.swift; sourceTree = "<group>"; };
 		A2000019 /* Kotoba.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json.storekit; path = Kotoba.storekit; sourceTree = "<group>"; };
+		A200001A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
 		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				A2000013 /* WordDetailView.swift */,
 				D1000001 /* DictionaryView.swift */,
 				D1000005 /* ConjugationEngine.swift */,
+				A200001A /* Assets.xcassets */,
 				A4000004 /* Fonts */,
 				E1000008 /* Resources */,
 				A2000004 /* Info.plist */,
@@ -285,6 +288,7 @@
 			files = (
 				A1000007 /* FiraCode-Regular.ttf in Resources */,
 				A1000008 /* FiraCode-Bold.ttf in Resources */,
+				A100001A /* Assets.xcassets in Resources */,
 				E1000007 /* dictionary.db in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
