@@ -117,7 +117,11 @@ const VOCABULARY_PROMPT = `
 Vocabulary IS requested for this response. Do NOT leave the vocabulary array empty. List every key content word a learner should know from the Japanese translation. Each item uses exactly these keys:
 {"word":"<Japanese dictionary/display form>","reading":"<kana reading>","meaning":"<English meaning>"}
 
-Exclude particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, and adverbs that carry meaning.`;
+Exclude standalone particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, adverbs, and complete expressions that carry meaning.
+
+Each vocabulary item must be independently lookupable with the intended meaning. Keep fixed expressions and semantically dependent noun + verb combinations together, restoring an omitted particle in the dictionary form when needed. Do not also output the component noun or verb separately when the complete expression is the useful vocabulary item.
+
+Example: for 汗かく, output {"word":"汗をかく","reading":"あせをかく","meaning":"to sweat"}, not separate entries for 汗 and かく.`;
 
 const TRANSLATION_SCHEMA = {
   type: "object",
