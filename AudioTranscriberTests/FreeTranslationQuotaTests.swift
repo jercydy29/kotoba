@@ -532,3 +532,56 @@ final class TranslationResponseParserTests: XCTestCase {
         XCTAssertEqual(vocabulary?.map(\.word), ["汗", "拭く"])
     }
 }
+
+final class FlashcardGradeStorageTests: XCTestCase {
+    func testGradesSurviveFavoritesViewRecreation() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let originalGrades = [firstID: true, secondID: false]
+
+        let restoredGrades = FlashcardGradeStorage.decode(
+            FlashcardGradeStorage.encode(originalGrades)
+        )
+
+        XCTAssertEqual(restoredGrades, originalGrades)
+    }
+
+    func testReopeningAtSecondCardThenAddingWordCanFinishDeck() {
+        let originalIDs = (0..<7).map { _ in UUID() }
+        let addedID = UUID()
+        var restoredGrades = FlashcardGradeStorage.decode(
+            FlashcardGradeStorage.encode([originalIDs[0]: true])
+        )
+        let expandedDeckIDs = originalIDs + [addedID]
+
+        XCTAssertFalse(
+            FlashcardGradeStorage.isDeckFinished(
+                wordIDs: expandedDeckIDs,
+                grades: restoredGrades
+            )
+        )
+
+        for id in expandedDeckIDs.dropFirst() {
+            restoredGrades[id] = true
+        }
+
+        XCTAssertTrue(
+            FlashcardGradeStorage.isDeckFinished(
+                wordIDs: expandedDeckIDs,
+                grades: restoredGrades
+            )
+        )
+    }
+
+    func testReconcileDropsGradesForRemovedWords() {
+        let savedID = UUID()
+        let removedID = UUID()
+
+        let reconciled = FlashcardGradeStorage.reconcile(
+            [savedID: true, removedID: false],
+            validIDs: [savedID]
+        )
+
+        XCTAssertEqual(reconciled, [savedID: true])
+    }
+}

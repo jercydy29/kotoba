@@ -14,8 +14,15 @@ struct FavoritesView: View {
     @State private var selectedWordData: JishoWord?
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
+    @AppStorage("favoritesFlashcardGrades") private var flashcardGradesStorage = ""
     @State private var isFlashcardAnswerVisible = false
-    @State private var flashcardGrades: [UUID: Bool] = [:]
+
+    private var flashcardGrades: Binding<[UUID: Bool]> {
+        Binding(
+            get: { FlashcardGradeStorage.decode(flashcardGradesStorage) },
+            set: { flashcardGradesStorage = FlashcardGradeStorage.encode($0) }
+        )
+    }
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -74,7 +81,7 @@ struct FavoritesView: View {
                             words: store.words,
                             currentIndex: $currentFlashcardIndex,
                             isAnswerVisible: $isFlashcardAnswerVisible,
-                            grades: $flashcardGrades
+                            grades: flashcardGrades
                         )
                     }
                 }
@@ -105,6 +112,10 @@ struct FavoritesView: View {
         }
         .onChange(of: store.words) { words in
             clampFlashcardIndex(for: words)
+            reconcileFlashcardGrades(for: words)
+        }
+        .onAppear {
+            reconcileFlashcardGrades(for: store.words)
         }
     }
 
@@ -284,6 +295,16 @@ struct FavoritesView: View {
         }
     }
 
+    private func reconcileFlashcardGrades(for words: [SavedWord]) {
+        let reconciledGrades = FlashcardGradeStorage.reconcile(
+            flashcardGrades.wrappedValue,
+            validIDs: Set(words.map(\.id))
+        )
+        if reconciledGrades != flashcardGrades.wrappedValue {
+            flashcardGrades.wrappedValue = reconciledGrades
+        }
+    }
+
     // MARK: - Empty State
 
     private func emptyState(icon: String, message: String) -> some View {
@@ -367,7 +388,10 @@ private struct FlashcardsTab: View {
     }
 
     private var isDeckFinished: Bool {
-        !orderedWords.isEmpty && orderedWords.allSatisfy { grades[$0.id] != nil }
+        FlashcardGradeStorage.isDeckFinished(
+            wordIDs: orderedWords.map(\.id),
+            grades: grades
+        )
     }
 
     private var knewCount: Int {
@@ -838,6 +862,39 @@ private struct FlashcardsTab: View {
         } else {
             exampleSentence = DictionaryDatabase.shared.exampleSentences(for: savedWord.word, limit: 1).first
         }
+    }
+}
+
+enum FlashcardGradeStorage {
+    private struct GradeRecord: Codable {
+        let id: UUID
+        let knew: Bool
+    }
+
+    static func decode(_ storage: String) -> [UUID: Bool] {
+        guard !storage.isEmpty, let data = storage.data(using: .utf8),
+              let records = try? JSONDecoder().decode([GradeRecord].self, from: data) else {
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.knew) })
+    }
+
+    static func encode(_ grades: [UUID: Bool]) -> String {
+        guard !grades.isEmpty else { return "" }
+
+        let records = grades
+            .map { GradeRecord(id: $0.key, knew: $0.value) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        guard let data = try? JSONEncoder().encode(records) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func reconcile(_ grades: [UUID: Bool], validIDs: Set<UUID>) -> [UUID: Bool] {
+        grades.filter { validIDs.contains($0.key) }
+    }
+
+    static func isDeckFinished(wordIDs: [UUID], grades: [UUID: Bool]) -> Bool {
+        !wordIDs.isEmpty && wordIDs.allSatisfy { grades[$0] != nil }
     }
 }
 
