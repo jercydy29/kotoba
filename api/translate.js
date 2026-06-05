@@ -1,4 +1,6 @@
-import OpenAI from "openai";
+import { createOpenAIClient } from "./_openai.js";
+import { authorizeRequest } from "./_auth.js";
+import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
 // ---------------------------------------------------------------------------
 // Furigana tokenization (deterministic MeCab/IPADIC via kuromoji)
@@ -205,11 +207,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  // Auth check
-  const auth = req.headers.authorization;
-  if (!auth || auth !== `Bearer ${process.env.APP_SECRET}`) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+  const authResponse = await authorizeRequest(req, res);
+  if (authResponse) return authResponse;
 
   const { text, context, showVocabulary, includeDebug, tier } = req.body || {};
 
@@ -229,7 +228,7 @@ export default async function handler(req, res) {
       detail: "missing_openai_api_key",
     });
   }
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = createOpenAIClient();
 
   // Build prompts
   let systemPrompt = DEFAULT_PROMPT;
@@ -240,6 +239,22 @@ export default async function handler(req, res) {
   const trimmedContext = (typeof context === "string" ? context : "").trim();
   if (trimmedContext.length > 500) {
     return res.status(400).json({ error: "Context exceeds 500 character limit" });
+  }
+  const rateLimit = await checkRateLimit(req, `translate:${tier === "mini" ? "mini" : "standard"}`);
+  sendRateLimitHeaders(res, rateLimit);
+  if (rateLimit.unavailable) {
+    return res.status(503).json({
+      error: "Usage limits are temporarily unavailable. Please try again shortly.",
+      detail: "rate_limit_unavailable",
+    });
+  }
+  if (!rateLimit.allowed) {
+    return res.status(429).json({
+      error: "Daily translation limit reached. Please try again tomorrow.",
+      detail: "rate_limited",
+      limit: rateLimit.limit,
+      resetSeconds: rateLimit.resetSeconds,
+    });
   }
   const userMessage = trimmedContext
     ? `Context: ${trimmedContext}\n\nText: ${text}`

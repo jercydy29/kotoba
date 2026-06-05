@@ -1,0 +1,325 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import challengeHandler from "../api/app-attest-challenge.js";
+import registerHandler from "../api/app-attest-register.js";
+import translateHandler from "../api/translate.js";
+import suggestReplyHandler from "../api/suggest-reply.js";
+import { resetAppAttestMemory } from "../api/_app-attest.js";
+import { resetRateLimitMemory } from "../api/_rate-limit.js";
+
+function makeReq({ body = {}, headers = {}, ip = "203.0.113.10" } = {}) {
+  return {
+    method: "POST",
+    body,
+    headers,
+    socket: { remoteAddress: ip },
+  };
+}
+
+function makeRes() {
+  return {
+    statusCode: 200,
+    headers: {},
+    payload: undefined,
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    },
+  };
+}
+
+async function call(handler, req) {
+  const res = makeRes();
+  await handler(req, res);
+  return res;
+}
+
+function setTestEnv() {
+  process.env.APP_SECRET = "test-secret";
+  process.env.OPENAI_API_KEY = "test-openai-key";
+  delete process.env.APP_ATTEST_REQUIRED;
+  delete process.env.APP_ATTEST_ALLOW_DEVELOPMENT;
+  delete process.env.APP_ATTEST_TEAM_ID;
+  delete process.env.APP_ATTEST_BUNDLE_ID;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  delete process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_TOKEN;
+  delete process.env.RATE_LIMIT_TRANSLATE_STANDARD;
+  delete process.env.RATE_LIMIT_TRANSLATE_MINI;
+  delete process.env.RATE_LIMIT_SUGGEST_REPLY;
+  resetRateLimitMemory();
+  resetAppAttestMemory();
+}
+
+function installTranslationMock(calls) {
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async (request) => {
+          calls.push(request);
+          return {
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    correctedEnglish: "Hello",
+                    japanese: "",
+                    reading: "",
+                    vocabulary: [],
+                  }),
+                },
+              },
+            ],
+          };
+        },
+      },
+    },
+  };
+}
+
+function installSuggestionMock(calls) {
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async (request) => {
+          calls.push(request);
+          return {
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    reply: "そうだね。",
+                    translation: "Yeah.",
+                  }),
+                },
+              },
+            ],
+          };
+        },
+      },
+    },
+  };
+}
+
+test.afterEach(() => {
+  delete globalThis.__openAITestClient;
+  delete globalThis.__appAttestTestVerifier;
+  resetRateLimitMemory();
+  resetAppAttestMemory();
+});
+
+test("translate rejects unauthorized requests", async () => {
+  setTestEnv();
+  const res = await call(
+    translateHandler,
+    makeReq({ body: { text: "hello" }, headers: {} })
+  );
+
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.payload.error, "Unauthorized");
+});
+
+test("translate allows a standard request", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", includeDebug: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "gpt-5.4");
+  assert.equal(res.payload.debug.model, "gpt-5.4");
+  assert.equal(res.headers["RateLimit-Limit"], "20");
+});
+
+test("translate allows a mini request", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", tier: "mini", includeDebug: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "gpt-5.4-mini");
+  assert.equal(res.payload.debug.model, "gpt-5.4-mini");
+  assert.equal(res.headers["RateLimit-Limit"], "60");
+});
+
+test("translate rate limits standard requests separately", async () => {
+  setTestEnv();
+  process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
+  const calls = [];
+  installTranslationMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+
+  const first = await call(translateHandler, makeReq({ body: { text: "hello" }, headers }));
+  const second = await call(translateHandler, makeReq({ body: { text: "again" }, headers }));
+
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 429);
+  assert.equal(second.payload.detail, "rate_limited");
+  assert.equal(second.payload.limit, 1);
+  assert.equal(calls.length, 1);
+});
+
+test("translate rate limits mini requests separately", async () => {
+  setTestEnv();
+  process.env.RATE_LIMIT_TRANSLATE_MINI = "1";
+  const calls = [];
+  installTranslationMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+
+  const first = await call(translateHandler, makeReq({ body: { text: "hello", tier: "mini" }, headers }));
+  const second = await call(translateHandler, makeReq({ body: { text: "again", tier: "mini" }, headers }));
+
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 429);
+  assert.equal(second.payload.detail, "rate_limited");
+  assert.equal(second.payload.limit, 1);
+  assert.equal(calls.length, 1);
+});
+
+test("suggest reply rate limits requests", async () => {
+  setTestEnv();
+  process.env.RATE_LIMIT_SUGGEST_REPLY = "1";
+  const calls = [];
+  installSuggestionMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+
+  const first = await call(
+    suggestReplyHandler,
+    makeReq({ body: { japanese: "元気？" }, headers })
+  );
+  const second = await call(
+    suggestReplyHandler,
+    makeReq({ body: { japanese: "今日は？" }, headers })
+  );
+
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 429);
+  assert.equal(second.payload.detail, "rate_limited");
+  assert.equal(calls.length, 1);
+});
+
+test("app attest registers a verified key", async () => {
+  setTestEnv();
+  const verifierCalls = [];
+  globalThis.__appAttestTestVerifier = {
+    verifyAttestation: (request) => {
+      verifierCalls.push(request);
+      return {
+        publicKey: "-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----",
+        environment: "production",
+      };
+    },
+  };
+
+  const challenge = await call(challengeHandler, makeReq());
+  const registration = await call(
+    registerHandler,
+    makeReq({
+      body: {
+        keyId: "test-key",
+        challenge: challenge.payload.challenge,
+        attestation: Buffer.from("attestation").toString("base64"),
+      },
+    })
+  );
+
+  assert.equal(challenge.statusCode, 200);
+  assert.equal(registration.statusCode, 200);
+  assert.equal(registration.payload.keyId, "test-key");
+  assert.equal(registration.payload.environment, "production");
+  assert.equal(verifierCalls.length, 1);
+  assert.equal(verifierCalls[0].keyId, "test-key");
+});
+
+test("app attest required rejects unsigned translate requests", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({ body: { text: "hello" }, headers: { authorization: "Bearer test-secret" } })
+  );
+
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.payload.detail, "invalid_app_attest");
+  assert.equal(calls.length, 0);
+});
+
+test("translate accepts a valid app attest assertion without shared secret", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const verificationCalls = [];
+  globalThis.__appAttestTestVerifier = {
+    verifyAttestation: () => ({
+      publicKey: "-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----",
+      environment: "production",
+    }),
+    verifyAssertion: (request) => {
+      verificationCalls.push(request);
+      return { signCount: 1 };
+    },
+  };
+  const openAICalls = [];
+  installTranslationMock(openAICalls);
+
+  const registrationChallenge = await call(challengeHandler, makeReq());
+  await call(
+    registerHandler,
+    makeReq({
+      body: {
+        keyId: "device-key",
+        challenge: registrationChallenge.payload.challenge,
+        attestation: Buffer.from("attestation").toString("base64"),
+      },
+    })
+  );
+
+  const requestChallenge = await call(challengeHandler, makeReq());
+  const body = { text: "hello", challenge: requestChallenge.payload.challenge, includeDebug: true };
+  const authentication = Buffer.from(
+    JSON.stringify({
+      keyId: "device-key",
+      assertion: Buffer.from("assertion").toString("base64"),
+    })
+  ).toString("base64");
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body,
+      headers: { "x-app-attest": authentication },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(openAICalls.length, 1);
+  assert.equal(verificationCalls.length, 1);
+  assert.equal(verificationCalls[0].signCount, 0);
+  assert.equal(res.headers["RateLimit-Limit"], "20");
+});
