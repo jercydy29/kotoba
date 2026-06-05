@@ -40,7 +40,6 @@ class SuggestReplyService: ObservableObject {
     @Published var errorMessage: String?
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
-    private let appSecret = "transcriber-app-2026"
     private var activeRequestID = UUID()
     private var currentTask: Task<Void, Never>?
 
@@ -84,7 +83,6 @@ class SuggestReplyService: ObservableObject {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(appSecret)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 15
 
@@ -102,10 +100,12 @@ class SuggestReplyService: ObservableObject {
         }
 
         do {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let signedRequest = try await AppAttestClient.shared.signedBody(for: body)
+            request.httpBody = signedRequest.data
+            request.setValue(signedRequest.authentication, forHTTPHeaderField: "X-App-Attest")
         } catch {
             if activeRequestID == requestID {
-                errorMessage = "Failed to encode request."
+                errorMessage = error.localizedDescription
             }
             return nil
         }
@@ -162,7 +162,6 @@ class ReplyCoachService: ObservableObject {
     @Published var errorMessage: String?
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
-    private let appSecret = "transcriber-app-2026"
     private var activeRequestID = UUID()
     private var currentTask: Task<Void, Never>?
 
@@ -223,7 +222,6 @@ class ReplyCoachService: ObservableObject {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(appSecret)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 15
 
@@ -242,10 +240,12 @@ class ReplyCoachService: ObservableObject {
         }
 
         do {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let signedRequest = try await AppAttestClient.shared.signedBody(for: body)
+            request.httpBody = signedRequest.data
+            request.setValue(signedRequest.authentication, forHTTPHeaderField: "X-App-Attest")
         } catch {
             if activeRequestID == requestID {
-                errorMessage = "Failed to encode request."
+                errorMessage = error.localizedDescription
             }
             return nil
         }
