@@ -196,13 +196,13 @@ struct ContentView: View {
                                 sourceCard
                                     .id(transcriptionScrollID)
 
+                                if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
+                                    errorBanner(error)
+                                }
+
                                 if translationService.isTranslating || !translationService.translatedText.isEmpty {
                                     translationCards
                                         .transition(.opacity.combined(with: .move(edge: .bottom)))
-                                }
-
-                                if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
-                                    errorBanner(error)
                                 }
                             }
                             .padding(.horizontal, 20)
@@ -2261,22 +2261,34 @@ struct ContentView: View {
     // MARK: - Error Banner
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 13))
-                .foregroundColor(.red)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let accent = colorScheme == .dark ? AppTheme.highlight : AppTheme.primary
+
+        return HStack(spacing: 12) {
+            Image(systemName: "exclamationmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(accent)
+                .frame(width: 30, height: 30)
+                .background(accent.opacity(colorScheme == .dark ? 0.15 : 0.10), in: Circle())
+                .overlay {
+                    Circle()
+                        .strokeBorder(accent.opacity(colorScheme == .dark ? 0.26 : 0.18), lineWidth: 0.75)
+                }
+
             Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.red.opacity(0.9))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.86 : 0.78))
                 .multilineTextAlignment(.leading)
+                .lineSpacing(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.red.opacity(0.2), lineWidth: 1)
-        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(cardMaterial, in: shape)
+        .overlay {
+            shape.strokeBorder(accent.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: 0.9)
+        }
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 10, y: 5)
     }
 
     // MARK: - Bottom Bar
