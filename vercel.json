@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/translate.js": {
-      "includeFiles": "node_modules/kuromoji/dict/**"
+      "includeFiles": "node_modules/sudachi/sudachi.js"
     }
   }
 }

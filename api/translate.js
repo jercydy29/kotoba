@@ -3,64 +3,33 @@ import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
 // ---------------------------------------------------------------------------
-// Furigana tokenization (deterministic MeCab/IPADIC via kuromoji)
+// Furigana tokenization (Sudachi/SudachiDict via WASM)
 // ---------------------------------------------------------------------------
 // Replaces the app's on-device tokenizer for the translation output. Everything
-// kuromoji-related is loaded lazily and fully guarded: if the module or its
-// dictionary can't be loaded in this runtime, furigana is silently skipped and
-// translation still works. Module load must NEVER throw — an earlier version
-// resolved the dict path at import time and crashed the whole function (500).
+// Sudachi-related is loaded lazily and fully guarded: if the module can't be
+// loaded in this runtime, furigana is silently skipped and translation still
+// works. Module load must NEVER throw — an earlier version resolved analyzer
+// assets at import time and crashed the whole function (500).
 
 // Kanji ranges: CJK Unified, Extension A, Compatibility Ideographs.
 const KANJI_RE = /[㐀-䶿一-鿿豈-﫿]/;
 
-let tokenizerPromise = null;
-async function getTokenizer() {
-  if (!tokenizerPromise) {
-    tokenizerPromise = (async () => {
-      const [{ default: kuromoji }, path, fs, { createRequire }] = await Promise.all([
-        import("kuromoji"),
-        import("path"),
-        import("fs"),
-        import("module"),
-      ]);
-      const require = createRequire(import.meta.url);
-
-      // The bundle layout on Vercel differs from local node_modules, so try a
-      // few likely dictionary locations and use the first that actually exists.
-      const candidates = [];
-      try {
-        candidates.push(path.join(path.dirname(require.resolve("kuromoji/package.json")), "dict"));
-      } catch {
-        // require.resolve can fail under bundling; fall through to other candidates.
-      }
-      candidates.push(path.join(process.cwd(), "node_modules/kuromoji/dict"));
-
-      const dicPath = candidates.find((candidate) => {
-        try {
-          return fs.existsSync(candidate);
-        } catch {
-          return false;
-        }
+let sudachiPromise = null;
+async function getSudachi() {
+  if (!sudachiPromise) {
+    sudachiPromise = import("sudachi")
+      .then((module) => ({
+        tokenize: module.tokenize,
+        mode: module.TokenizeMode?.C,
+      }))
+      .catch((err) => {
+        // Cache the failure so we don't load-thrash; furigana stays disabled
+        // on this instance and translation continues normally.
+        console.error("Sudachi init failed:", err?.message);
+        return null;
       });
-      if (!dicPath) {
-        throw new Error("kuromoji dict not found; tried: " + candidates.join(", "));
-      }
-
-      return await new Promise((resolve, reject) => {
-        kuromoji.builder({ dicPath }).build((err, tokenizer) => {
-          if (err) reject(err);
-          else resolve(tokenizer);
-        });
-      });
-    })().catch((err) => {
-      // Cache the failure so we don't rebuild-thrash; furigana stays disabled
-      // on this instance and translation continues normally.
-      console.error("kuromoji init failed:", err?.message);
-      return null;
-    });
   }
-  return tokenizerPromise;
+  return sudachiPromise;
 }
 
 function katakanaToHiragana(text) {
@@ -73,21 +42,49 @@ function katakanaToHiragana(text) {
   return out;
 }
 
+function contextualSingleKanjiReading(token, nextToken) {
+  if (
+    token?.surface === "何" &&
+    ["が", "を", "も", "か", "に", "より", "や", "やら"].includes(nextToken?.surface)
+  ) {
+    return "なに";
+  }
+
+  return null;
+}
+
+function tokenReading(token, nextToken) {
+  if (!KANJI_RE.test(token.surface)) return null;
+
+  const contextualReading = contextualSingleKanjiReading(token, nextToken);
+  if (contextualReading) return contextualReading;
+
+  // The sudachi WASM JSON names are counterintuitive: dictionary_form carries
+  // the katakana reading for the visible morpheme, while reading_form may be a
+  // kanji/kana base form such as 強い. Prefer dictionary_form for ruby.
+  const kana = token.dictionary_form;
+  if (kana && kana !== "*") return katakanaToHiragana(kana);
+
+  return null;
+}
+
 // Returns [{s: surface, r: hiragana|null}] — reading only on kanji-bearing tokens.
 // The app peels okurigana off each kanji at render time.
 async function buildFurigana(japanese) {
   if (!japanese) return [];
-  const tokenizer = await getTokenizer();
-  if (!tokenizer) return [];
-  return tokenizer.tokenize(japanese).map((token) => {
-    const surface = token.surface_form;
-    let reading = null;
-    if (KANJI_RE.test(surface)) {
-      const kana = token.reading;
-      if (kana && kana !== "*") reading = katakanaToHiragana(kana);
-    }
-    return { s: surface, r: reading };
-  });
+  const sudachi = await getSudachi();
+  if (!sudachi?.tokenize || sudachi.mode == null) return [];
+
+  const tokens = JSON.parse(sudachi.tokenize(japanese, sudachi.mode));
+  if (!Array.isArray(tokens)) return [];
+
+  return tokens
+    .map((token, index) => {
+      const surface = typeof token?.surface === "string" ? token.surface : "";
+      if (!surface) return null;
+      return { s: surface, r: tokenReading({ ...token, surface }, tokens[index + 1]) };
+    })
+    .filter(Boolean);
 }
 
 const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.

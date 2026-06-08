@@ -59,7 +59,7 @@ function setTestEnv() {
   resetAppAttestMemory();
 }
 
-function installTranslationMock(calls) {
+function installTranslationMock(calls, translation = {}) {
   globalThis.__openAITestClient = {
     chat: {
       completions: {
@@ -74,6 +74,7 @@ function installTranslationMock(calls) {
                     japanese: "",
                     reading: "",
                     vocabulary: [],
+                    ...translation,
                   }),
                 },
               },
@@ -186,6 +187,54 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   assert.match(calls[0].messages[0].content, /prefer "マジでごめん。"/);
   assert.match(calls[0].messages[0].content, /use "ガチで" only/);
   assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
+});
+
+test("translate attaches Sudachi furigana for adjective stems", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    japanese: "こだわり強すぎじゃん。",
+    reading: "kodawari tsuyo sugi jan.",
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "You're so picky." },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.furiganaTokens.find((token) => token.s === "強"),
+    { s: "強", r: "つよ" }
+  );
+});
+
+test("translate keeps contextual nani reading with Sudachi", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    japanese: "一体何を信じるのだ？",
+    reading: "ittai nani o shinjiru no da?",
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "What do you believe?" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.furiganaTokens.find((token) => token.s === "何"),
+    { s: "何", r: "なに" }
+  );
 });
 
 test("translate rate limits standard requests separately", async () => {
