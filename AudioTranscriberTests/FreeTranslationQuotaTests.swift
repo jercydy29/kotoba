@@ -521,6 +521,22 @@ final class TranslationResponseParserTests: XCTestCase {
         XCTAssertEqual(vocabulary?.map(\.meaning), ["really; a lot", "to sweat"])
     }
 
+    func testPartialDictionaryPhraseKeepsOriginalFavoriteFields() {
+        let response = """
+        {"correctedEnglish":"You're so picky.","japanese":"こだわり強すぎ。","reading":"kodawari tsuyosugi.","vocabulary":[{"word":"こだわりが強い","reading":"こだわりがつよい","meaning":"to be very particular; to be picky"}]}
+        """
+
+        let sections = TranslationResponseParser.parseSections(from: response)
+        let entry = sections.first { $0.kind == .vocabulary }?.vocabularyEntries.first
+
+        XCTAssertEqual(entry?.word, "こだわりが強い")
+        XCTAssertEqual(entry?.reading, "こだわりがつよい")
+        XCTAssertEqual(entry?.meaning, "to be very particular; to be picky")
+        XCTAssertEqual(entry?.favoriteWord, "こだわりが強い")
+        XCTAssertEqual(entry?.favoriteReading, "こだわりがつよい")
+        XCTAssertEqual(entry?.favoriteMeaning, "to be very particular; to be picky")
+    }
+
     func testDoesNotCombineObjectAndVerbWithoutMatchingMeaning() {
         let response = """
         {"correctedEnglish":"Wipe off the sweat.","japanese":"汗を拭く。","reading":"ase o fuku.","vocabulary":[{"word":"汗","reading":"あせ","meaning":"sweat"},{"word":"拭く","reading":"ふく","meaning":"to wipe"}]}

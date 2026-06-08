@@ -1,10 +1,41 @@
 import SwiftUI
 import WebKit
 
+struct VocabularyDetailContext: Equatable, Sendable {
+    let word: String
+    let reading: String
+    let meaning: String
+
+    init(word: String, reading: String, meaning: String) {
+        self.word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.meaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isPresentable: Bool {
+        !word.isEmpty && (!reading.isEmpty || !meaning.isEmpty)
+    }
+
+    func shouldUseGeneratedDetail(resolvedWord: JishoWord?) -> Bool {
+        guard isPresentable else { return false }
+        guard let resolvedWord else { return true }
+
+        let targetForms = Set([word, reading].filter { !$0.isEmpty })
+        guard !targetForms.isEmpty else { return false }
+
+        let resolvedForms = ([resolvedWord.word, resolvedWord.reading] + resolvedWord.otherForms.flatMap { [$0.word, $0.reading] })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        return resolvedForms.allSatisfy { !targetForms.contains($0) }
+    }
+}
+
 struct WordDetailView: View {
     let initialWord: String
     let initialReading: String
     let initialWordData: JishoWord?
+    let vocabularyContext: VocabularyDetailContext?
     @Binding var isPresented: Bool
     var onDisplayedWordChanged: (String, String) -> Void = { _, _ in }
 
@@ -45,12 +76,14 @@ struct WordDetailView: View {
         initialWord: String,
         initialReading: String,
         initialWordData: JishoWord? = nil,
+        vocabularyContext: VocabularyDetailContext? = nil,
         isPresented: Binding<Bool>,
         onDisplayedWordChanged: @escaping (String, String) -> Void = { _, _ in }
     ) {
         self.initialWord = initialWord
         self.initialReading = initialReading
         self.initialWordData = initialWordData
+        self.vocabularyContext = vocabularyContext
         _isPresented = isPresented
         self.onDisplayedWordChanged = onDisplayedWordChanged
 
@@ -78,11 +111,17 @@ struct WordDetailView: View {
                         case .loading:
                             loadingView
                         case .loaded:
-                            if let word = jishoWord {
+                            if let context = activeGeneratedPhraseContext {
+                                generatedPhraseContent(context, dictionaryMatch: jishoWord)
+                            } else if let word = jishoWord {
                                 detailContent(word)
                             }
                         case .notFound:
-                            notFoundView
+                            if let context = activeGeneratedPhraseContext {
+                                generatedPhraseContent(context, dictionaryMatch: nil)
+                            } else {
+                                notFoundView
+                            }
                         }
                     }
                 }
@@ -140,6 +179,16 @@ struct WordDetailView: View {
 
     private var backgroundColor: Color {
         AppTheme.screenBackground(for: colorScheme)
+    }
+
+    private var activeGeneratedPhraseContext: VocabularyDetailContext? {
+        guard let vocabularyContext,
+              vocabularyContext.word == currentSearchWord.trimmingCharacters(in: .whitespacesAndNewlines),
+              vocabularyContext.shouldUseGeneratedDetail(resolvedWord: jishoWord) else {
+            return nil
+        }
+
+        return vocabularyContext
     }
 
     private var glassTint: Color {
@@ -294,7 +343,11 @@ struct WordDetailView: View {
 
         if let prefetchedWord = matchedInitialWordData(for: targetWord) {
             applyLoadedWord(prefetchedWord)
-            fetchExtras(prefetchedWord)
+            if let context = activeGeneratedPhraseContext {
+                loadGeneratedPhraseExtras(context)
+            } else {
+                fetchExtras(prefetchedWord)
+            }
             return
         }
 
@@ -495,6 +548,146 @@ struct WordDetailView: View {
         if !exampleSentences.isEmpty {
             sectionSeparator
             examplesSection
+        }
+    }
+
+    private func generatedPhraseContent(
+        _ context: VocabularyDetailContext,
+        dictionaryMatch: JishoWord?
+    ) -> some View {
+        ScrollView {
+            ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+                .frame(width: 0, height: 0)
+            VStack(alignment: .leading, spacing: 24) {
+                generatedPhraseHeader(context)
+                sectionSeparator
+                generatedPhraseMeaningSection(context)
+
+                if let dictionaryMatch {
+                    sectionSeparator
+                    generatedPhraseDictionaryMatchSection(dictionaryMatch)
+                }
+
+                if !kanjiDetails.isEmpty {
+                    sectionSeparator
+                    kanjiSection
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
+            .padding(.top, 12)
+        }
+        .scrollDisabled(isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+    }
+
+    private func generatedPhraseHeader(_ context: VocabularyDetailContext) -> some View {
+        let isSaved = favorites.isWordSaved(word: context.word, reading: context.reading)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(context.reading.isEmpty ? context.word : context.reading)
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !context.reading.isEmpty && context.reading != context.word {
+                        Text("【\(context.word)】")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Color.brandSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .layoutPriority(1)
+
+                Spacer()
+
+                Button {
+                    speechPlayback.toggleJapaneseSpeech(for: context.word)
+                } label: {
+                    speechPlaybackButton(isActive: speechPlayback.isSpeaking && speechPlayback.activeText == context.word)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    speechPlayback.isSpeaking && speechPlayback.activeText == context.word
+                        ? "Stop reading phrase"
+                        : "Read phrase aloud"
+                )
+
+                Button {
+                    guard featureGate.proFeatureDecision() == .allowed else {
+                        showPaywall = true
+                        return
+                    }
+                    favorites.toggleWord(word: context.word, reading: context.reading, meaning: context.meaning)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    favoriteButton(isSaved: isSaved)
+                }
+                .buttonStyle(.plain)
+            }
+
+            tagBadge("Phrase", color: .secondary)
+        }
+    }
+
+    private func generatedPhraseMeaningSection(_ context: VocabularyDetailContext) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader("Meaning")
+
+            Text(context.meaning.isEmpty ? "No generated meaning available." : context.meaning)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("Generated from the key vocabulary card because the dictionary did not have an exact entry for the full phrase.")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(supportingNoteColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func generatedPhraseDictionaryMatchSection(_ word: JishoWord) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader("Dictionary Match")
+
+            Button {
+                currentSearchWord = word.word
+                applyLoadedWord(word)
+                fetchExtras(word)
+            } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(word.reading.isEmpty ? word.word : word.reading)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.primary)
+
+                        if !word.reading.isEmpty && word.reading != word.word {
+                            Text("【\(word.word)】")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Color.brandSecondary)
+                        }
+
+                        if let definition = word.senses.first?.definitions.first, !definition.isEmpty {
+                            Text(definition)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(secondaryIconColor)
+                                .lineLimit(2)
+                        }
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(secondaryIconColor)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(AppTheme.controlFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -1013,12 +1206,29 @@ struct WordDetailView: View {
                 guard currentSearchWord == searchWord else { return }
                 if let word {
                     applyLoadedWord(word)
-                    fetchExtras(word)
+                    if let context = activeGeneratedPhraseContext {
+                        loadGeneratedPhraseExtras(context)
+                    } else {
+                        fetchExtras(word)
+                    }
                 } else {
+                    if let context = activeGeneratedPhraseContext {
+                        loadGeneratedPhraseExtras(context)
+                    }
                     viewState = .notFound
                 }
             }
         }
+    }
+
+    private func loadGeneratedPhraseExtras(_ context: VocabularyDetailContext) {
+        speechPlayback.stop()
+        conjugationTable = nil
+        exampleSentences = []
+        isLoadingExampleSentences = false
+        examplesRequestID = UUID()
+        loadedExtrasKey = "phrase|\(context.word)|\(context.reading)"
+        kanjiDetails = DictionaryDatabase.shared.kanjiDetails(for: context.word)
     }
 
     private func fetchExtras(_ word: JishoWord) {

@@ -23,6 +23,29 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         results.prefix(limit).map { "\($0.word)【\($0.reading)】(\($0.senses.first?.definitions.first ?? "-"))" }.joined(separator: ", ")
     }
 
+    private func makeWord(
+        word: String,
+        reading: String,
+        otherForms: [JishoWord.OtherForm] = []
+    ) -> JishoWord {
+        JishoWord(
+            slug: word,
+            word: word,
+            reading: reading,
+            isCommon: true,
+            jlptLevel: nil,
+            senses: [
+                JishoWord.Sense(
+                    definitions: ["test definition"],
+                    partsOfSpeech: [],
+                    info: []
+                )
+            ],
+            relatedWords: [],
+            otherForms: otherForms
+        )
+    }
+
     func testApplePrefersCommonFruitEntryAheadOfRareReading() throws {
         let database = try makeDatabase()
         let results = database.search("apple")
@@ -36,6 +59,34 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
             try XCTUnwrap(rareAppleIndex, "Top results: \(topWordSummary(results))"),
             "Expected common 林檎【りんご】 ahead of rare 林檎【りゅうごう】. Top results: \(topWordSummary(results))"
         )
+    }
+
+    func testVocabularyDetailContextUsesGeneratedPageForPartialDictionaryMatch() {
+        let context = VocabularyDetailContext(
+            word: "こだわりが強い",
+            reading: "こだわりがつよい",
+            meaning: "to be very particular; to be picky"
+        )
+        let partialMatch = makeWord(word: "こだわり", reading: "こだわり")
+
+        XCTAssertTrue(context.shouldUseGeneratedDetail(resolvedWord: partialMatch))
+    }
+
+    func testVocabularyDetailContextKeepsExactDictionaryMatch() {
+        let context = VocabularyDetailContext(
+            word: "汗をかく",
+            reading: "あせをかく",
+            meaning: "to sweat"
+        )
+        let exactMatch = makeWord(
+            word: "汗をかく",
+            reading: "あせをかく",
+            otherForms: [
+                JishoWord.OtherForm(word: "汗を掻く", reading: "あせをかく")
+            ]
+        )
+
+        XCTAssertFalse(context.shouldUseGeneratedDetail(resolvedWord: exactMatch))
     }
 
     func testRunPrioritizesCanonicalVerbNearTop() throws {

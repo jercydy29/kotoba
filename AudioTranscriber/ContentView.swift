@@ -96,6 +96,7 @@ struct ContentView: View {
     @State private var selectedVocabWord: String?
     @State private var selectedVocabReading: String?
     @State private var selectedVocabWordData: JishoWord?
+    @State private var selectedVocabDetailContext: VocabularyDetailContext?
     @State private var showWordDetail = false
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @State private var showDictionary = false
@@ -274,6 +275,7 @@ struct ContentView: View {
                         initialWord: word,
                         initialReading: reading,
                         initialWordData: selectedVocabWordData,
+                        vocabularyContext: selectedVocabDetailContext,
                         isPresented: $showWordDetail
                     )
                         .offset(x: wordDetailPresentationOffset)
@@ -354,6 +356,7 @@ struct ContentView: View {
                 if !isPresented {
                     wordDetailPresentationOffset = 0
                     selectedVocabWordData = nil
+                    selectedVocabDetailContext = nil
                 }
             }
             .onChange(of: recentPhrases.phrases) { _ in
@@ -372,6 +375,7 @@ struct ContentView: View {
 
         selectedVocabWord = word
         selectedVocabReading = reading
+        selectedVocabDetailContext = VocabularyDetailContext(word: word, reading: reading, meaning: meaning)
         selectedVocabWordData = DictionaryDatabase.shared.resolveVocabulary(
             word: word,
             reading: reading,

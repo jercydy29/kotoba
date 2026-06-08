@@ -12,6 +12,7 @@ struct FavoritesView: View {
     @State private var selectedWord = ""
     @State private var selectedReading = ""
     @State private var selectedWordData: JishoWord?
+    @State private var selectedWordDetailContext: VocabularyDetailContext?
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
     @AppStorage("favoritesFlashcardGrades") private var flashcardGradesStorage = ""
@@ -94,6 +95,7 @@ struct FavoritesView: View {
                     initialWord: selectedWord,
                     initialReading: selectedReading,
                     initialWordData: selectedWordData,
+                    vocabularyContext: selectedWordDetailContext,
                     isPresented: $showWordDetail
                 )
                 .offset(x: wordDetailPresentationOffset)
@@ -105,6 +107,7 @@ struct FavoritesView: View {
             if !isPresented {
                 wordDetailPresentationOffset = 0
                 selectedWordData = nil
+                selectedWordDetailContext = nil
             }
         }
         .onChange(of: selectedTab) { _ in
@@ -270,6 +273,11 @@ struct FavoritesView: View {
     private func presentWordDetail(for savedWord: SavedWord) {
         selectedWord = savedWord.word
         selectedReading = savedWord.reading
+        selectedWordDetailContext = VocabularyDetailContext(
+            word: savedWord.word,
+            reading: savedWord.reading,
+            meaning: savedWord.meaning
+        )
         selectedWordData = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
         wordDetailPresentationOffset = UIScreen.main.bounds.width
         showWordDetail = true
@@ -720,14 +728,31 @@ private struct FlashcardsTab: View {
     }
 
     private func primaryPartOfSpeech(for savedWord: SavedWord) -> String? {
-        resolvedWord(for: savedWord)?.senses.first?.partsOfSpeech.first
+        if shouldUseGeneratedDetail(for: savedWord, resolved: resolvedWord(for: savedWord)) {
+            return nil
+        }
+
+        return resolvedWord(for: savedWord)?.senses.first?.partsOfSpeech.first
     }
 
     private func primaryMeaning(for savedWord: SavedWord) -> String {
+        if shouldUseGeneratedDetail(for: savedWord, resolved: resolvedWord(for: savedWord)) {
+            return savedWord.meaning.isEmpty ? "No meaning saved" : savedWord.meaning
+        }
+
         if let definition = resolvedWord(for: savedWord)?.senses.first?.definitions.first, !definition.isEmpty {
             return definition
         }
         return savedWord.meaning.isEmpty ? "No meaning saved" : savedWord.meaning
+    }
+
+    private func shouldUseGeneratedDetail(for savedWord: SavedWord, resolved: JishoWord?) -> Bool {
+        VocabularyDetailContext(
+            word: savedWord.word,
+            reading: savedWord.reading,
+            meaning: savedWord.meaning
+        )
+        .shouldUseGeneratedDetail(resolvedWord: resolved)
     }
 
     private func moveBackward() {
@@ -855,9 +880,10 @@ private struct FlashcardsTab: View {
 
         let resolved = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
         loadedDetailWordID = savedWord.id
-        resolvedWord = resolved
+        let usesGeneratedDetail = shouldUseGeneratedDetail(for: savedWord, resolved: resolved)
+        resolvedWord = usesGeneratedDetail ? nil : resolved
 
-        if let resolved {
+        if let resolved, !usesGeneratedDetail {
             exampleSentence = DictionaryDatabase.shared.exampleSentences(for: resolved, limit: 1).first
         } else {
             exampleSentence = DictionaryDatabase.shared.exampleSentences(for: savedWord.word, limit: 1).first

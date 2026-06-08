@@ -495,6 +495,11 @@ enum TranslationResponseParser {
             return (word, reading, meaning)
         }
 
+        let context = VocabularyDetailContext(word: word, reading: reading, meaning: meaning)
+        guard !context.shouldUseGeneratedDetail(resolvedWord: resolvedWord) else {
+            return (word, reading, meaning)
+        }
+
         let resolvedMeaning = resolvedWord.senses.first?.definitions.first ?? meaning
         return (resolvedWord.word, resolvedWord.reading, resolvedMeaning)
     }
