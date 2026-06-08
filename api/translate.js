@@ -97,7 +97,7 @@ The JSON object must use exactly these keys:
 
 Field rules:
 - correctedEnglish: Rewrite the input as natural, native-sounding English. Fix grammar, vocabulary, and phrasing. Keep the original meaning. If context is provided, strongly adapt the tone, formality, register, and word choice to match that context (e.g. "Interview" → polished professional English, "Gen Z" → trendy casual slang, "With friend" → relaxed conversational English). Do NOT imitate regional dialects or fake accents in English — keep dialect contexts (e.g. "Osaka dialect") as standard casual English; dialect only affects the Japanese. If the input is already correct English and no context is given, repeat it as-is.
-- japanese: Translate correctedEnglish into natural Japanese. If context is provided, strongly adapt the tone, formality, dialect, and word choice to match that context (e.g. "Interview" → use formal/polite keigo, "Gen Z" → use trendy slang, "Osaka dialect" → use Kansai-ben, "With friend" → use casual tamego). Prefer expressions native speakers actually use over literal translations.
+- japanese: Translate correctedEnglish into natural Japanese. If context is provided, strongly adapt the tone, formality, dialect, and word choice to match that context (e.g. "Interview" → use formal/polite keigo, "Gen Z" → use trendy slang, "Osaka dialect" → use Kansai-ben, "With friend" → use casual tamego). For every context/tone, prefer the most common natural expression a native speaker would actually choose in that situation, not the most exaggerated marker of the style. Avoid forcing rare slang, dialect, keigo, or overly literal wording just to prove the selected context.
 - reading: Romaji with word breaks and long vowels marked (ō, ū, etc.).
 - vocabulary: Use [] unless vocabulary is explicitly requested.
 
@@ -108,6 +108,7 @@ Rules:
 - Do not translate casual address terms literally into kinship/family words like 兄弟, 兄, 弟, 姉妹, お兄ちゃん, or お姉ちゃん unless the speaker is actually referring to family.
 - When a vocative sounds unnatural in Japanese, omit it or express the same vibe through casual sentence endings and phrasing instead of forcing a literal word.
 - Favor short, idiomatic spoken Japanese over word-for-word correspondence.
+- For Gen Z/slang contexts, use widely heard casual expressions first. For apologies like "I'm really sorry", prefer "マジでごめん。" over less common/marked choices like "ガチでごめん。"; use "ガチで" only where it is the more natural common collocation.
 
 Examples:
 - "What are you doing, bro?" → "何してるの？" or "何してんの？" depending on tone, not "何してるの、兄弟？"

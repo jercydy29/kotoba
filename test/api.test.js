@@ -167,6 +167,27 @@ test("translate allows a mini request", async () => {
   assert.equal(res.headers["RateLimit-Limit"], "60");
 });
 
+test("translate prompt tells contextual tones to prefer common natural phrasing", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "I'm really sorry", context: "Tone: Gen Z slang" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /prefer the most common natural expression/);
+  assert.match(calls[0].messages[0].content, /prefer "マジでごめん。"/);
+  assert.match(calls[0].messages[0].content, /use "ガチで" only/);
+  assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
+});
+
 test("translate rate limits standard requests separately", async () => {
   setTestEnv();
   process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
