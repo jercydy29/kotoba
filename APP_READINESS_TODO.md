@@ -20,10 +20,13 @@
   - [x] Allow signed assertions for translation and suggest-reply requests.
   - [x] Add rollout flag so App Attest can be required after iOS testing.
 
-- [x] Remove shared app secret from Swift.
-  - [x] Remove hardcoded `appSecret`.
-  - [x] Remove `Authorization: Bearer transcriber-app-2026`.
-  - [x] Replace API requests with App Attest signed request headers.
+- [x] Remove shared app secret from Swift production path.
+  - [x] Remove shared-secret auth from Release API requests.
+  - [x] Replace Release API requests with App Attest signed request headers.
+  - [x] Add Debug-only shared-secret fallback for personal-team device testing.
+  - [x] Keep Debug fallback secret out of Release binaries.
+
+- [ ] Remove Debug fallback before production App Attest enforcement.
 
 ## Backend Tests
 
@@ -64,6 +67,8 @@
 
 - [x] Confirm iOS simulator build succeeds.
 - [x] Confirm iOS test bundle build succeeds.
+- [x] Confirm Debug physical iPhone build/install/launch works with personal-team signing.
+- [x] Confirm Debug translation path no longer tries App Attest registration.
 - [ ] Test App Attest flow on a physical iPhone.
 - [ ] Confirm translation works without the old shared secret.
 - [ ] Confirm suggest-reply works without the old shared secret.

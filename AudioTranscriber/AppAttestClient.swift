@@ -38,6 +38,17 @@ actor AppAttestClient {
         self.session = session
     }
 
+    func authenticatedBody(for body: [String: Any]) async throws -> (data: Data, headers: [String: String]) {
+        #if DEBUG
+        let payload = try Self.canonicalJSONData(from: body)
+        let debugAppSecret = "transcriber-app-2026"
+        return (payload, ["Authorization": "Bearer \(debugAppSecret)"])
+        #else
+        let signedRequest = try await signedBody(for: body)
+        return (signedRequest.data, ["X-App-Attest": signedRequest.authentication])
+        #endif
+    }
+
     func signedBody(for body: [String: Any]) async throws -> (data: Data, authentication: String) {
         guard service.isSupported else {
             throw AppAttestClientError.unsupported

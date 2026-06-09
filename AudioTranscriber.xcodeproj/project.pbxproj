@@ -78,6 +78,7 @@
 		A2000018 /* StoreKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitManager.swift; sourceTree = "<group>"; };
 		A2000019 /* Kotoba.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json.storekit; path = Kotoba.storekit; sourceTree = "<group>"; };
 		A200001A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A200001B /* AudioTranscriber.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AudioTranscriber.entitlements; sourceTree = "<group>"; };
 		AA200001 /* AppAttestClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClient.swift; sourceTree = "<group>"; };
 		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
@@ -153,6 +154,7 @@
 				A2000017 /* FreeTranslationQuota.swift */,
 				A2000018 /* StoreKitManager.swift */,
 				A2000019 /* Kotoba.storekit */,
+				A200001B /* AudioTranscriber.entitlements */,
 				A2000015 /* SuggestReplyService.swift */,
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
@@ -486,6 +488,8 @@
 			baseConfigurationReference = D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ATTEST_ENVIRONMENT = production;
+				CODE_SIGN_ENTITLEMENTS = AudioTranscriber/AudioTranscriber.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEFINES_MODULE = YES;

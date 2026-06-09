@@ -84,7 +84,7 @@ class SuggestReplyService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 15
+        request.timeoutInterval = 45
 
         var body: [String: Any] = ["japanese": japanese]
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,9 +100,11 @@ class SuggestReplyService: ObservableObject {
         }
 
         do {
-            let signedRequest = try await AppAttestClient.shared.signedBody(for: body)
-            request.httpBody = signedRequest.data
-            request.setValue(signedRequest.authentication, forHTTPHeaderField: "X-App-Attest")
+            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
+            request.httpBody = authenticatedRequest.data
+            authenticatedRequest.headers.forEach { field, value in
+                request.setValue(value, forHTTPHeaderField: field)
+            }
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -146,7 +148,11 @@ class SuggestReplyService: ObservableObject {
             return nil
         } catch {
             if activeRequestID == requestID {
-                errorMessage = "Connection failed. Check your internet and try again."
+                if let urlError = error as? URLError, urlError.code == .timedOut {
+                    errorMessage = "The server is taking longer than expected. Please try again."
+                } else {
+                    errorMessage = "Connection failed. Check your internet and try again."
+                }
                 suggestedTranslation = ""
             }
         }
@@ -223,7 +229,7 @@ class ReplyCoachService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 15
+        request.timeoutInterval = 45
 
         var body: [String: Any] = [
             "targetSpeaker": nextSpeaker.rawValue,
@@ -240,9 +246,11 @@ class ReplyCoachService: ObservableObject {
         }
 
         do {
-            let signedRequest = try await AppAttestClient.shared.signedBody(for: body)
-            request.httpBody = signedRequest.data
-            request.setValue(signedRequest.authentication, forHTTPHeaderField: "X-App-Attest")
+            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
+            request.httpBody = authenticatedRequest.data
+            authenticatedRequest.headers.forEach { field, value in
+                request.setValue(value, forHTTPHeaderField: field)
+            }
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -289,7 +297,11 @@ class ReplyCoachService: ObservableObject {
             return nil
         } catch {
             if activeRequestID == requestID {
-                errorMessage = "Connection failed. Check your internet and try again."
+                if let urlError = error as? URLError, urlError.code == .timedOut {
+                    errorMessage = "The server is taking longer than expected. Please try again."
+                } else {
+                    errorMessage = "Connection failed. Check your internet and try again."
+                }
             }
         }
         return nil

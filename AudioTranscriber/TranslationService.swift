@@ -53,7 +53,7 @@ class TranslationService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 15
+        request.timeoutInterval = 45
 
         var body: [String: Any] = ["text": text]
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,9 +69,11 @@ class TranslationService: ObservableObject {
         }
 
         do {
-            let signedRequest = try await AppAttestClient.shared.signedBody(for: body)
-            request.httpBody = signedRequest.data
-            request.setValue(signedRequest.authentication, forHTTPHeaderField: "X-App-Attest")
+            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
+            request.httpBody = authenticatedRequest.data
+            authenticatedRequest.headers.forEach { field, value in
+                request.setValue(value, forHTTPHeaderField: field)
+            }
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -118,7 +120,11 @@ class TranslationService: ObservableObject {
             return
         } catch {
             if activeRequestID == requestID {
-                errorMessage = "Connection failed. Check your internet and try again."
+                if let urlError = error as? URLError, urlError.code == .timedOut {
+                    errorMessage = "The server is taking longer than expected. Please try again."
+                } else {
+                    errorMessage = "Connection failed. Check your internet and try again."
+                }
             }
         }
     }
