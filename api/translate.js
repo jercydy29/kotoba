@@ -208,7 +208,7 @@ export default async function handler(req, res) {
   const authResponse = await authorizeRequest(req, res);
   if (authResponse) return authResponse;
 
-  const { text, context, showVocabulary, includeDebug, tier } = req.body || {};
+  const { text, context, showVocabulary, includeDebug, tier, stream } = req.body || {};
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
@@ -258,6 +258,104 @@ export default async function handler(req, res) {
     ? `Context: ${trimmedContext}\n\nText: ${text}`
     : text;
 
+  // If the client explicitly requests streaming, use SSE; otherwise keep the
+  // old JSON response format for backward compatibility with older app builds.
+  if (stream === true) {
+    // -----------------------------------------------------------------------
+    // SSE streaming response
+    // -----------------------------------------------------------------------
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    function sendSSE(type, payload) {
+      try {
+        res.write(`data: ${JSON.stringify({ type, ...payload })}\n\n`);
+      } catch (_) {
+        /* connection already closed — ignore */
+      }
+    }
+
+    try {
+      const streamResponse = await openai.chat.completions.create({
+        model: selectedModel,
+        reasoning_effort: "low",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: { name: "translation", strict: true, schema: TRANSLATION_SCHEMA },
+        },
+        stream: true,
+      });
+
+      let fullContent = "";
+
+      for await (const chunk of streamResponse) {
+        const delta = chunk.choices?.[0]?.delta;
+        if (!delta) continue;
+
+        if (delta.refusal) {
+          sendSSE("error", { error: "The model declined to translate this text." });
+          sendSSE("done");
+          res.end();
+          return;
+        }
+
+        const content = delta.content || "";
+        if (content) {
+          fullContent += content;
+          sendSSE("delta", { content });
+        }
+      }
+
+      let translation;
+      try {
+        translation = parseTranslationPayload(fullContent, Boolean(showVocabulary));
+      } catch (parseError) {
+        console.error("Translation JSON parse error:", parseError.message);
+        sendSSE("error", { error: "Translation response was malformed. Please try again." });
+        sendSSE("done");
+        res.end();
+        return;
+      }
+
+      try {
+        translation.furiganaTokens = await buildFurigana(translation.japanese);
+      } catch (furiganaError) {
+        console.error("Furigana tokenization failed:", furiganaError?.message);
+        translation.furiganaTokens = [];
+      }
+
+      const payload = { translation: JSON.stringify(translation) };
+      if (includeDebug === true) {
+        payload.debug = { model: selectedModel };
+      }
+      sendSSE("complete", payload);
+      sendSSE("done");
+      res.end();
+    } catch (err) {
+      console.error("OpenAI error:", {
+        message: err?.message,
+        status: err?.status,
+        code: err?.code,
+        type: err?.type,
+        model: selectedModel,
+      });
+      sendSSE("error", openAIErrorPayload(err, selectedModel));
+      sendSSE("done");
+      res.end();
+    }
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // Non-streaming response (legacy / backward-compatible path)
+  // -------------------------------------------------------------------------
   try {
     const completion = await openai.chat.completions.create({
       model: selectedModel,
@@ -285,8 +383,6 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
     }
 
-    // Attach deterministic furigana for the Japanese output. Never fatal — on
-    // failure the app falls back to its own tokenizer.
     try {
       translation.furiganaTokens = await buildFurigana(translation.japanese);
     } catch (furiganaError) {
