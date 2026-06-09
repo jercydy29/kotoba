@@ -261,7 +261,7 @@ export default async function handler(req, res) {
   try {
     const completion = await openai.chat.completions.create({
       model: selectedModel,
-      reasoning_effort: "none",
+      reasoning_effort: "low",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },

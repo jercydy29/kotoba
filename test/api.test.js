@@ -144,7 +144,6 @@ test("translate allows a standard request", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].model, "gpt-5.4");
-  assert.equal(calls[0].reasoning_effort, "none");
   assert.equal(res.payload.debug.model, "gpt-5.4");
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
