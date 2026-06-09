@@ -280,15 +280,10 @@ export default async function handler(req, res) {
     try {
       const streamResponse = await openai.chat.completions.create({
         model: selectedModel,
-        reasoning_effort: "low",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },
         ],
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: "translation", strict: true, schema: TRANSLATION_SCHEMA },
-        },
         stream: true,
       });
 
@@ -358,15 +353,10 @@ export default async function handler(req, res) {
   try {
     const completion = await openai.chat.completions.create({
       model: selectedModel,
-      reasoning_effort: "low",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "translation", strict: true, schema: TRANSLATION_SCHEMA },
-      },
     });
 
     const translationContent = completion.choices[0]?.message?.content;
