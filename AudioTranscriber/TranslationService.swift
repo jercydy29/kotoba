@@ -8,7 +8,43 @@ class TranslationService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private var activeRequestID = UUID()
+    private var isServerWarmupInProgress = false
+    private var hasCompletedServerWarmup = false
     var currentTask: Task<Void, Never>?
+
+    func prewarmServer() async {
+        guard !hasCompletedServerWarmup, !isServerWarmupInProgress else { return }
+        guard let url = URL(string: serverURL) else { return }
+
+        isServerWarmupInProgress = true
+        defer { isServerWarmupInProgress = false }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+
+        do {
+            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(
+                for: ["warmup": true]
+            )
+            request.httpBody = authenticatedRequest.data
+            authenticatedRequest.headers.forEach { field, value in
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200..<300).contains(httpResponse.statusCode) else {
+                return
+            }
+            hasCompletedServerWarmup = true
+        } catch is CancellationError {
+            return
+        } catch {
+            // Warmup is best-effort. A later activation can retry silently.
+        }
+    }
 
     func cancelTranslation(clearOutput: Bool = true) {
         activeRequestID = UUID()
