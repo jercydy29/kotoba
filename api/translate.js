@@ -147,13 +147,11 @@ const TRANSLATION_SCHEMA = {
   additionalProperties: false,
 };
 
-const MODEL = "gpt-5.4";
-const MINI_MODEL = "gpt-5.4-mini";
+// Both tiers use GPT-5.5 Instant — fast enough that separate models aren't
+// needed. The tier value is still passed through for rate-limit bucketing.
+const MODEL = "gpt-5.5-instant";
+const MINI_MODEL = "gpt-5.5-instant";
 
-// Allowed model tiers the client may request. Standard is the daily-premium
-// model; mini is the cheaper model used for ad-rewarded overflow translations.
-// Unknown/missing values fall back to standard. Mini is cheaper, so there is no
-// cost incentive for a client to spoof a downgrade.
 const MODEL_BY_TIER = {
   standard: MODEL,
   mini: MINI_MODEL,
