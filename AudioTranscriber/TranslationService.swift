@@ -53,7 +53,7 @@ class TranslationService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 45
+        request.timeoutInterval = 120
 
         var body: [String: Any] = ["text": text]
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -67,6 +67,9 @@ class TranslationService: ObservableObject {
         if tier == "mini" {
             body["tier"] = tier
         }
+
+        // Request streaming SSE responses for faster perceived latency.
+        body["stream"] = true
 
         do {
             let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
@@ -82,7 +85,7 @@ class TranslationService: ObservableObject {
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
 
             guard !Task.isCancelled, activeRequestID == requestID else { return }
 
@@ -93,27 +96,76 @@ class TranslationService: ObservableObject {
                 return
             }
 
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if httpResponse.statusCode == 200 {
+                // SSE streaming response — read events line by line.
+                var accumulatedContent = ""
 
-            if httpResponse.statusCode == 200, let translation = json?["translation"] as? String {
-                if activeRequestID == requestID {
-                    translatedText = translation
+                for try await line in bytes.lines {
+                    guard !Task.isCancelled, activeRequestID == requestID else { return }
+
+                    guard line.hasPrefix("data: ") else { continue }
+                    let dataStr = String(line.dropFirst(6))
+                    guard !dataStr.isEmpty else { continue }
+
+                    if dataStr == "[DONE]" { break }
+
+                    guard let eventData = dataStr.data(using: .utf8),
+                          let event = try? JSONSerialization.jsonObject(with: eventData) as? [String: Any] else {
+                        continue
+                    }
+
+                    switch event["type"] as? String {
+                    case "delta":
+                        // Accumulate content — we don't set translatedText yet since
+                        // the raw JSON fragments aren't human-readable.
+                        if let content = event["content"] as? String {
+                            accumulatedContent += content
+                        }
+
+                    case "complete":
+                        // Final parsed translation payload (JSON-stringified).
+                        if let translation = event["translation"] as? String {
+                            if activeRequestID == requestID {
+                                translatedText = translation
+                            }
+                        }
+
+                    case "error":
+                        if let errorMsg = event["error"] as? String {
+                            if activeRequestID == requestID {
+                                errorMessage = errorMsg
+                            }
+                        }
+
+                    default:
+                        break
+                    }
                 }
-            } else if httpResponse.statusCode == 200,
-                      let translationPayload = json?["translation"] as? [String: Any],
-                      JSONSerialization.isValidJSONObject(translationPayload),
-                      let payloadData = try? JSONSerialization.data(withJSONObject: translationPayload),
-                      let payloadText = String(data: payloadData, encoding: .utf8) {
-                if activeRequestID == requestID {
-                    translatedText = payloadText
-                }
-            } else if let errorMsg = json?["error"] as? String {
-                if activeRequestID == requestID {
-                    errorMessage = errorMsg
+
+                // Stream ended without a complete or error event.
+                if activeRequestID == requestID && translatedText.isEmpty && errorMessage == nil {
+                    if accumulatedContent.isEmpty {
+                        errorMessage = "No response from server."
+                    } else {
+                        errorMessage = "Translation response was incomplete. Please try again."
+                    }
                 }
             } else {
-                if activeRequestID == requestID {
-                    errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                // Error status code — read the full body as error JSON.
+                var errorData = Data()
+                for try await byte in bytes {
+                    errorData.append(byte)
+                }
+
+                let json = try? JSONSerialization.jsonObject(with: errorData) as? [String: Any]
+                if let errorMsg = json?["error"] as? String {
+                    if activeRequestID == requestID {
+                        errorMessage = errorMsg
+                    }
+                } else {
+                    if activeRequestID == requestID {
+                        errorMessage = "Unexpected error (\(httpResponse.statusCode))."
+                    }
                 }
             }
         } catch is CancellationError {
