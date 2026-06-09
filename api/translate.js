@@ -147,10 +147,10 @@ const TRANSLATION_SCHEMA = {
   additionalProperties: false,
 };
 
-// Both tiers use GPT-5.5 Instant — fast enough that separate models aren't
-// needed. The tier value is still passed through for rate-limit bucketing.
-const MODEL = "gpt-5.5-instant";
-const MINI_MODEL = "gpt-5.5-instant";
+// Use gpt-5.5 for the primary model. Both tiers map to the same model —
+// the tier value is still passed through for rate-limit bucketing.
+const MODEL = "gpt-5.5";
+const MINI_MODEL = "gpt-5.5";
 
 const MODEL_BY_TIER = {
   standard: MODEL,
