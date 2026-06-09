@@ -1,4 +1,5 @@
 import { redisCommand, redisConfig } from "./_redis.js";
+import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 
 const DEFAULT_LIMITS = {
   "translate:standard": 20,
@@ -78,8 +79,13 @@ export async function checkRateLimit(req, kind) {
   const identifier = clientIdentifier(req);
   const key = dailyKey(kind, identifier);
   const hasRedis = Boolean(redisConfig());
+  setTimingMetadata(req, {
+    rateLimitKind: kind,
+    rateLimitStore: hasRedis ? "redis" : "memory",
+  });
 
   let count;
+  const storeStartedAt = startTiming();
   try {
     count = await incrementRedis(key, ttlSeconds);
   } catch (err) {
@@ -95,9 +101,13 @@ export async function checkRateLimit(req, kind) {
         identifierType: identifier.startsWith("device:") ? "device" : "ip",
       };
     }
+  } finally {
+    recordTiming(req, "rate_limit_store_ms", storeStartedAt);
   }
   if (count == null) {
+    const memoryStartedAt = startTiming();
     count = await incrementMemory(key, ttlSeconds);
+    recordTiming(req, "rate_limit_store_ms", memoryStartedAt);
   }
 
   return {

@@ -1,4 +1,5 @@
 import { sendAppAttestUnauthorized, verifyAppAttestRequest } from "./_app-attest.js";
+import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 
 function sharedSecretAuthorized(req) {
   const auth = req.headers.authorization;
@@ -10,7 +11,12 @@ function hasAppAttestHeader(req) {
 }
 
 export async function authorizeRequest(req, res) {
+  const startedAt = startTiming();
   const appAttest = await verifyAppAttestRequest(req);
+  recordTiming(req, "auth_ms", startedAt);
+  setTimingMetadata(req, {
+    authMethod: appAttest.keyId ? "app_attest" : sharedSecretAuthorized(req) ? "shared_secret" : "none",
+  });
   if (appAttest.keyId) {
     req.appAttestKeyId = appAttest.keyId;
   }

@@ -54,6 +54,27 @@ npm test
 
 Without Redis env vars, local development and tests use an in-memory counter. This is only for local testing; it is not enough for production Vercel serverless functions.
 
+## Translation Latency Logs
+
+Translation and App Attest challenge requests emit one structured JSON log with
+`"event":"api_timing"`. Use the request ID returned in the `X-Request-ID`
+response header to correlate a client request with its Vercel log.
+
+Important translation timings:
+
+- `auth_ms`: total request authorization time.
+- `rate_limit_ms`: total rate-limit check time.
+- `openai_connect_ms`: time until the streaming OpenAI response is established.
+- `openai_first_token_ms`: time until the first content token arrives.
+- `openai_total_ms`: total OpenAI generation time.
+- `furigana_ms`: Sudachi tokenization time.
+- `total_ms`: total handler time after module initialization.
+
+`instanceFirstRequest`, `instanceAgeMs`, `processUptimeMs`, and `region` help
+compare likely cold requests with warm requests. Logs include request metadata
+such as model and tier, but never include translation text or App Attest
+credentials.
+
 ## App Attest API
 
 App Attest is available behind a rollout flag so the current app does not break before the Swift client is updated.

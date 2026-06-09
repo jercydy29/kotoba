@@ -1,3 +1,4 @@
+import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 import { randomUUID } from "crypto";
 import { verifyAssertion, verifyAttestation } from "node-app-attest";
 import { redisCommand, redisConfig } from "./_redis.js";
@@ -69,18 +70,25 @@ async function deleteKey(key) {
   memoryKeys.delete(key);
 }
 
-export async function createAppAttestChallenge() {
+export async function createAppAttestChallenge(req) {
   const challenge = randomUUID();
+  const storeStartedAt = startTiming();
   await setJSON(challengeKey(challenge), { challenge, createdAt: new Date().toISOString() }, CHALLENGE_TTL_SECONDS);
+  recordTiming(req, "challenge_store_ms", storeStartedAt);
+  setTimingMetadata(req, { redisConfigured: Boolean(redisConfig()) });
   return challenge;
 }
 
-async function consumeChallenge(challenge) {
+async function consumeChallenge(challenge, req) {
   if (!challenge || typeof challenge !== "string") return false;
   const key = challengeKey(challenge);
+  const getStartedAt = startTiming();
   const record = await getJSON(key);
+  recordTiming(req, "app_attest_challenge_get_ms", getStartedAt);
   if (!record) return false;
+  const deleteStartedAt = startTiming();
   await deleteKey(key);
+  recordTiming(req, "app_attest_challenge_delete_ms", deleteStartedAt);
   return true;
 }
 
@@ -149,22 +157,35 @@ function parseAuthenticationHeader(req) {
 export async function verifyAppAttestRequest(req) {
   const authentication = parseAuthenticationHeader(req);
   if (!authentication) {
+    setTimingMetadata(req, {
+      appAttest: "skipped",
+      redisConfigured: Boolean(redisConfig()),
+    });
     return { ok: !appAttestRequired(), skipped: true };
   }
 
+  setTimingMetadata(req, {
+    appAttest: "present",
+    redisConfigured: Boolean(redisConfig()),
+  });
   const { keyId, assertion } = authentication;
   const challenge = req.body?.challenge;
-  if (!keyId || !assertion || !(await consumeChallenge(challenge))) {
+  if (!keyId || !assertion || !(await consumeChallenge(challenge, req))) {
+    setTimingMetadata(req, { appAttest: "invalid" });
     return { ok: false, error: "invalid_app_attest" };
   }
 
+  const keyLookupStartedAt = startTiming();
   const record = await getJSON(keyRecordKey(keyId));
+  recordTiming(req, "app_attest_key_get_ms", keyLookupStartedAt);
   if (!record?.publicKey) {
+    setTimingMetadata(req, { appAttest: "unknown_key" });
     return { ok: false, error: "unknown_app_attest_key" };
   }
 
   try {
     const verifier = globalThis.__appAttestTestVerifier?.verifyAssertion || verifyAssertion;
+    const verificationStartedAt = startTiming();
     const result = verifier({
       assertion: Buffer.from(assertion, "base64"),
       payload: canonicalJSONStringify(req.body),
@@ -173,7 +194,9 @@ export async function verifyAppAttestRequest(req) {
       teamIdentifier: teamIdentifier(),
       signCount: Number(record.signCount) || 0,
     });
+    recordTiming(req, "app_attest_verify_ms", verificationStartedAt);
 
+    const keyUpdateStartedAt = startTiming();
     await setJSON(
       keyRecordKey(keyId),
       {
@@ -183,9 +206,15 @@ export async function verifyAppAttestRequest(req) {
       },
       APP_ATTEST_RECORD_TTL_SECONDS
     );
+    recordTiming(req, "app_attest_key_update_ms", keyUpdateStartedAt);
+    setTimingMetadata(req, {
+      appAttest: "verified",
+      redisConfigured: Boolean(redisConfig()),
+    });
 
     return { ok: true, keyId };
   } catch (err) {
+    setTimingMetadata(req, { appAttest: "invalid" });
     console.error("App Attest assertion failed:", err?.message);
     return { ok: false, error: "invalid_app_attest" };
   }

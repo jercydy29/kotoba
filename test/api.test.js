@@ -21,6 +21,7 @@ function makeRes() {
     statusCode: 200,
     headers: {},
     payload: undefined,
+    chunks: [],
     setHeader(name, value) {
       this.headers[name] = value;
     },
@@ -32,6 +33,14 @@ function makeRes() {
       this.payload = payload;
       return this;
     },
+    flushHeaders() {},
+    write(chunk) {
+      this.chunks.push(chunk);
+      return true;
+    },
+    end() {
+      this.ended = true;
+    },
   };
 }
 
@@ -42,6 +51,7 @@ async function call(handler, req) {
 }
 
 function setTestEnv() {
+  globalThis.__apiTimingTestSink = () => {};
   process.env.APP_SECRET = "test-secret";
   process.env.OPENAI_API_KEY = "test-openai-key";
   delete process.env.APP_ATTEST_REQUIRED;
@@ -113,6 +123,7 @@ function installSuggestionMock(calls) {
 test.afterEach(() => {
   delete globalThis.__openAITestClient;
   delete globalThis.__appAttestTestVerifier;
+  delete globalThis.__apiTimingTestSink;
   resetRateLimitMemory();
   resetAppAttestMemory();
 });
@@ -143,8 +154,8 @@ test("translate allows a standard request", async () => {
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, "gpt-5.4");
-  assert.equal(res.payload.debug.model, "gpt-5.4");
+  assert.equal(calls[0].model, "chat-latest");
+  assert.equal(res.payload.debug.model, "chat-latest");
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
 
@@ -163,8 +174,8 @@ test("translate allows a mini request", async () => {
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, "gpt-5.4-mini");
-  assert.equal(res.payload.debug.model, "gpt-5.4-mini");
+  assert.equal(calls[0].model, "chat-latest");
+  assert.equal(res.payload.debug.model, "chat-latest");
   assert.equal(res.headers["RateLimit-Limit"], "60");
 });
 
@@ -392,4 +403,78 @@ test("translate accepts a valid app attest assertion without shared secret", asy
   assert.equal(verificationCalls.length, 1);
   assert.equal(verificationCalls[0].signCount, 0);
   assert.equal(res.headers["RateLimit-Limit"], "20");
+});
+
+test("translate emits structured timing without request content", async () => {
+  setTestEnv();
+  const metrics = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  installTranslationMock([]);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "private translation text" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(res.headers["X-Request-ID"], /^[0-9a-f-]{36}$/);
+  assert.equal(metrics.length, 1);
+  assert.equal(metrics[0].event, "api_timing");
+  assert.equal(metrics[0].operation, "translate");
+  assert.equal(metrics[0].status, 200);
+  assert.equal(metrics[0].model, "chat-latest");
+  assert.equal(metrics[0].tier, "standard");
+  assert.equal(metrics[0].authMethod, "shared_secret");
+  assert.equal(typeof metrics[0].timings.auth_ms, "number");
+  assert.equal(typeof metrics[0].timings.rate_limit_ms, "number");
+  assert.equal(typeof metrics[0].timings.openai_total_ms, "number");
+  assert.equal(typeof metrics[0].timings.total_ms, "number");
+  assert.doesNotMatch(JSON.stringify(metrics[0]), /private translation text/);
+});
+
+test("streaming translate records OpenAI first-token timing", async () => {
+  setTestEnv();
+  const metrics = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async () => ({
+          async *[Symbol.asyncIterator]() {
+            yield {
+              choices: [{
+                delta: {
+                  content: JSON.stringify({
+                    correctedEnglish: "Hello",
+                    japanese: "",
+                    reading: "",
+                    vocabulary: [],
+                  }),
+                },
+              }],
+            };
+          },
+        }),
+      },
+    },
+  };
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", stream: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.ended, true);
+  assert.equal(metrics.length, 1);
+  assert.equal(metrics[0].streaming, true);
+  assert.equal(typeof metrics[0].timings.openai_connect_ms, "number");
+  assert.equal(typeof metrics[0].timings.openai_first_token_ms, "number");
+  assert.equal(typeof metrics[0].timings.openai_total_ms, "number");
 });

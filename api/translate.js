@@ -1,3 +1,10 @@
+import {
+  beginRequestTiming,
+  finishRequestTiming,
+  recordTiming,
+  setTimingMetadata,
+  startTiming,
+} from "./_timing.js";
 import { createOpenAIClient } from "./_openai.js";
 import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
@@ -198,7 +205,7 @@ function parseTranslationPayload(content, showVocabulary) {
   };
 }
 
-export default async function handler(req, res) {
+async function handleTranslation(req, res) {
   // Method check
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -217,6 +224,11 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
   const selectedModel = resolveModel(tier);
+  setTimingMetadata(req, {
+    model: selectedModel,
+    tier: tier === "mini" ? "mini" : "standard",
+    streaming: stream === true,
+  });
 
   if (!process.env.OPENAI_API_KEY) {
     console.error("OpenAI error: OPENAI_API_KEY is not configured");
@@ -237,7 +249,9 @@ export default async function handler(req, res) {
   if (trimmedContext.length > 500) {
     return res.status(400).json({ error: "Context exceeds 500 character limit" });
   }
+  const rateLimitStartedAt = startTiming();
   const rateLimit = await checkRateLimit(req, `translate:${tier === "mini" ? "mini" : "standard"}`);
+  recordTiming(req, "rate_limit_ms", rateLimitStartedAt);
   sendRateLimitHeaders(res, rateLimit);
   if (rateLimit.unavailable) {
     return res.status(503).json({
@@ -277,6 +291,7 @@ export default async function handler(req, res) {
       }
     }
 
+    const openAIStartedAt = startTiming();
     try {
       const streamResponse = await openai.chat.completions.create({
         model: selectedModel,
@@ -286,14 +301,17 @@ export default async function handler(req, res) {
         ],
         stream: true,
       });
+      recordTiming(req, "openai_connect_ms", openAIStartedAt);
 
       let fullContent = "";
+      let recordedFirstToken = false;
 
       for await (const chunk of streamResponse) {
         const delta = chunk.choices?.[0]?.delta;
         if (!delta) continue;
 
         if (delta.refusal) {
+          recordTiming(req, "openai_total_ms", openAIStartedAt);
           sendSSE("error", { error: "The model declined to translate this text." });
           sendSSE("done");
           res.end();
@@ -302,14 +320,21 @@ export default async function handler(req, res) {
 
         const content = delta.content || "";
         if (content) {
+          if (!recordedFirstToken) {
+            recordTiming(req, "openai_first_token_ms", openAIStartedAt);
+            recordedFirstToken = true;
+          }
           fullContent += content;
           sendSSE("delta", { content });
         }
       }
+      recordTiming(req, "openai_total_ms", openAIStartedAt);
 
       let translation;
       try {
+        const parseStartedAt = startTiming();
         translation = parseTranslationPayload(fullContent, Boolean(showVocabulary));
+        recordTiming(req, "parse_ms", parseStartedAt);
       } catch (parseError) {
         console.error("Translation JSON parse error:", parseError.message);
         sendSSE("error", { error: "Translation response was malformed. Please try again." });
@@ -319,7 +344,9 @@ export default async function handler(req, res) {
       }
 
       try {
+        const furiganaStartedAt = startTiming();
         translation.furiganaTokens = await buildFurigana(translation.japanese);
+        recordTiming(req, "furigana_ms", furiganaStartedAt);
       } catch (furiganaError) {
         console.error("Furigana tokenization failed:", furiganaError?.message);
         translation.furiganaTokens = [];
@@ -333,6 +360,7 @@ export default async function handler(req, res) {
       sendSSE("done");
       res.end();
     } catch (err) {
+      recordTiming(req, "openai_total_ms", openAIStartedAt);
       console.error("OpenAI error:", {
         message: err?.message,
         status: err?.status,
@@ -350,6 +378,7 @@ export default async function handler(req, res) {
   // -------------------------------------------------------------------------
   // Non-streaming response (legacy / backward-compatible path)
   // -------------------------------------------------------------------------
+  const openAIStartedAt = startTiming();
   try {
     const completion = await openai.chat.completions.create({
       model: selectedModel,
@@ -358,6 +387,7 @@ export default async function handler(req, res) {
         { role: "user", content: userMessage },
       ],
     });
+    recordTiming(req, "openai_total_ms", openAIStartedAt);
 
     const translationContent = completion.choices[0]?.message?.content;
     if (!translationContent) {
@@ -366,14 +396,18 @@ export default async function handler(req, res) {
 
     let translation;
     try {
+      const parseStartedAt = startTiming();
       translation = parseTranslationPayload(translationContent, Boolean(showVocabulary));
+      recordTiming(req, "parse_ms", parseStartedAt);
     } catch (parseError) {
       console.error("Translation JSON parse error:", parseError.message);
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
     }
 
     try {
+      const furiganaStartedAt = startTiming();
       translation.furiganaTokens = await buildFurigana(translation.japanese);
+      recordTiming(req, "furigana_ms", furiganaStartedAt);
     } catch (furiganaError) {
       console.error("Furigana tokenization failed:", furiganaError?.message);
       translation.furiganaTokens = [];
@@ -385,6 +419,7 @@ export default async function handler(req, res) {
     }
     return res.status(200).json(payload);
   } catch (err) {
+    recordTiming(req, "openai_total_ms", openAIStartedAt);
     console.error("OpenAI error:", {
       message: err?.message,
       status: err?.status,
@@ -393,5 +428,14 @@ export default async function handler(req, res) {
       model: selectedModel,
     });
     return res.status(500).json(openAIErrorPayload(err, selectedModel));
+  }
+}
+
+export default async function handler(req, res) {
+  beginRequestTiming(req, res, "translate");
+  try {
+    return await handleTranslation(req, res);
+  } finally {
+    finishRequestTiming(req, res);
   }
 }
