@@ -116,6 +116,7 @@ struct DictionaryView: View {
     @State private var liveSearchTask: Task<Void, Never>?
     @State private var activeSearchID = UUID()
     @State private var suppressNextLiveSearch = false
+    @State private var lastMeaningfulQuery = ""
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
@@ -364,6 +365,13 @@ struct DictionaryView: View {
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
                 .onChange(of: query) { newValue in
+                    // Save to history when search is cleared (user tapped X)
+                    if newValue.isEmpty, !lastMeaningfulQuery.isEmpty, lastMeaningfulQuery.count >= 2 {
+                        searchHistory.add(lastMeaningfulQuery)
+                    }
+                    // Track the last non-empty query for clear detection
+                    lastMeaningfulQuery = newValue
+
                     if suppressNextLiveSearch {
                         suppressNextLiveSearch = false
                         return
@@ -372,6 +380,14 @@ struct DictionaryView: View {
                 }
                 .onSubmit {
                     performSearch(addToHistory: true, dismissKeyboard: true)
+                }
+                .onChange(of: isSearchFocused) { focused in
+                    if !focused {
+                        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.count >= 2 {
+                            searchHistory.add(trimmed)
+                        }
+                    }
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
