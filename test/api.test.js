@@ -139,6 +139,36 @@ test("translate rejects unauthorized requests", async () => {
   assert.equal(res.payload.error, "Unauthorized");
 });
 
+test("translate warmup initializes Sudachi without OpenAI or quota usage", async () => {
+  setTestEnv();
+  process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
+  delete process.env.OPENAI_API_KEY;
+  const calls = [];
+  installTranslationMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+  const metrics = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+
+  const warmup = await call(
+    translateHandler,
+    makeReq({ body: { warmup: true }, headers })
+  );
+
+  process.env.OPENAI_API_KEY = "test-openai-key";
+  const translation = await call(
+    translateHandler,
+    makeReq({ body: { text: "hello" }, headers })
+  );
+
+  assert.equal(warmup.statusCode, 200);
+  assert.deepEqual(warmup.payload, { ready: true });
+  assert.equal(warmup.headers["RateLimit-Limit"], undefined);
+  assert.equal(translation.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(metrics[0].warmup, true);
+  assert.equal(typeof metrics[0].timings.furigana_ms, "number");
+});
+
 test("translate allows a standard request", async () => {
   setTestEnv();
   const calls = [];

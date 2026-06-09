@@ -94,6 +94,11 @@ async function buildFurigana(japanese) {
     .filter(Boolean);
 }
 
+async function warmUpSudachi() {
+  const tokens = await buildFurigana("日本語");
+  return tokens.length > 0;
+}
+
 const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.
 
 The JSON object must use exactly these keys:
@@ -214,7 +219,21 @@ async function handleTranslation(req, res) {
   const authResponse = await authorizeRequest(req, res);
   if (authResponse) return authResponse;
 
-  const { text, context, showVocabulary, includeDebug, tier, stream } = req.body || {};
+  const { text, context, showVocabulary, includeDebug, tier, stream, warmup } = req.body || {};
+
+  if (warmup === true) {
+    setTimingMetadata(req, { warmup: true });
+    const furiganaStartedAt = startTiming();
+    const ready = await warmUpSudachi();
+    recordTiming(req, "furigana_ms", furiganaStartedAt);
+    if (!ready) {
+      return res.status(503).json({
+        error: "Translation warmup failed. Please try again shortly.",
+        detail: "sudachi_warmup_failed",
+      });
+    }
+    return res.status(200).json({ ready: true });
+  }
 
   // Validate text
   if (!text || typeof text !== "string" || text.trim().length === 0) {
