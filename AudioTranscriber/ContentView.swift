@@ -328,7 +328,11 @@ struct ContentView: View {
             .onChange(of: scenePhase) { newValue in
                 if newValue == .active {
                     refreshFreeTranslationQuota()
+                    Task { await translationService.prewarmServer() }
                 }
+            }
+            .task {
+                await translationService.prewarmServer()
             }
             .onAppear {
                 refreshFreeTranslationQuota()
