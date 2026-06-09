@@ -615,6 +615,27 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         )
     }
 
+    func testSentenceFuriganaTokenizerAppliesVocabularyReadingToInflectedAdjectiveStem() throws {
+        let tokens = try XCTUnwrap(SentenceFuriganaTokenizer.precomputedTokens(
+            from: [
+                .init(surface: "こだわり", reading: nil),
+                .init(surface: "強", reading: "きょう"),
+                .init(surface: "すぎじゃん", reading: nil),
+                .init(surface: "。", reading: nil),
+            ],
+            preferredReadings: ["強い": "つよい"]
+        ))
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "強" && $0.reading == "つよ" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "強" && $0.reading == "きょう" },
+            "Tokens: \(tokens)"
+        )
+    }
+
     func testSentenceFuriganaTokenizerNormalizesRomajiPreferredReadings() throws {
         let database = try makeDatabase()
         let tokens = SentenceFuriganaTokenizer.tokens(

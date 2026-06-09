@@ -318,9 +318,9 @@ enum SentenceFuriganaTokenizer {
     /// common reading and so misreads ambiguous kanji in idioms — e.g. 郷 in 郷に入っては…
     /// comes back さと (village) when the proverb needs ごう. The vocabulary card already
     /// carries the correct reading (郷=ごう), so `applyPreferredReadings` lets the card win
-    /// and stops the ruby from contradicting its own card. Only surfaces that exactly match
-    /// a card key are touched; conjugated forms (従え) don't match dictionary keys (従う) and
-    /// are left untouched.
+    /// and stops the ruby from contradicting its own card. Exact vocabulary surfaces win,
+    /// and kana-suffixed inflections can also borrow their base stem readings (強い -> 強=つよ)
+    /// so analyzer onyomi guesses do not leak into visible ruby.
     static func precomputedTokens(
         from tokens: [ExampleSentence.FuriganaToken],
         preferredReadings: [String: String] = [:]
@@ -631,8 +631,10 @@ enum SentenceFuriganaTokenizer {
             combined += tokens[start + offset].surface
             let surface = combined.trimmingCharacters(in: .whitespacesAndNewlines)
             guard containsKanji(surface),
-                  let rawPreferredReading = preferredReadings[surface],
-                  let preferredReading = normalizedPreferredReading(rawPreferredReading),
+                  let preferredReading = preferredReading(
+                    for: surface,
+                    preferredReadings: preferredReadings
+                  ),
                   !preferredReading.isEmpty else {
                 continue
             }
@@ -641,6 +643,68 @@ enum SentenceFuriganaTokenizer {
         }
 
         return bestMatch
+    }
+
+    private static func preferredReading(
+        for surface: String,
+        preferredReadings: [String: String]
+    ) -> String? {
+        if let rawPreferredReading = preferredReadings[surface],
+           let preferredReading = normalizedPreferredReading(rawPreferredReading) {
+            return preferredReading
+        }
+
+        return inflectedPreferredReading(for: surface, preferredReadings: preferredReadings)
+    }
+
+    private static func inflectedPreferredReading(
+        for surface: String,
+        preferredReadings: [String: String]
+    ) -> String? {
+        for (preferredSurface, rawPreferredReading) in preferredReadings {
+            guard let preferredReading = normalizedPreferredReading(rawPreferredReading),
+                  let stem = preferredInflectableStem(
+                    surface: preferredSurface,
+                    reading: preferredReading
+                  ),
+                  surface.hasPrefix(stem.surface) else {
+                continue
+            }
+
+            let suffix = String(surface.dropFirst(stem.surface.count))
+            guard suffix.isEmpty || suffix.allSatisfy(isKana) else {
+                continue
+            }
+
+            return stem.reading + kanaReading(for: suffix)
+        }
+
+        return nil
+    }
+
+    private static func preferredInflectableStem(
+        surface: String,
+        reading: String
+    ) -> (surface: String, reading: String)? {
+        let runs = surfaceRuns(in: surface)
+        guard runs.count >= 2,
+              let kanaSuffix = runs.last,
+              !kanaSuffix.isKanji,
+              kanaSuffix.text.allSatisfy(isKana) else {
+            return nil
+        }
+
+        let suffixReading = kanaReading(for: kanaSuffix.text)
+        guard !suffixReading.isEmpty, reading.hasSuffix(suffixReading) else {
+            return nil
+        }
+
+        let stemSurface = runs.dropLast().map(\.text).joined()
+        guard containsKanji(stemSurface) else { return nil }
+
+        var stemReading = reading
+        stemReading.removeLast(suffixReading.count)
+        return stemReading.isEmpty ? nil : (stemSurface, stemReading)
     }
 
     private static func normalizedPreferredReading(_ reading: String) -> String? {

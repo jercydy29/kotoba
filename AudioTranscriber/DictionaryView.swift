@@ -2213,6 +2213,7 @@ private func containsJapaneseWritingCharacter(_ character: Character) -> Bool {
     }
 }
 
+#if DEBUG
 #Preview("History") {
     let calendar = Calendar(identifier: .gregorian)
     let today = Date()
@@ -2238,3 +2239,4 @@ private func containsJapaneseWritingCharacter(_ character: Character) -> Bool {
     )
     .preferredColorScheme(.dark)
 }
+#endif
