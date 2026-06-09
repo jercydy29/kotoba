@@ -184,8 +184,8 @@ test("translate allows a standard request", async () => {
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, "chat-latest");
-  assert.equal(res.payload.debug.model, "chat-latest");
+  assert.equal(calls[0].model, "gpt-5.4-mini");
+  assert.equal(res.payload.debug.model, "gpt-5.4-mini");
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
 
@@ -204,8 +204,8 @@ test("translate allows a mini request", async () => {
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, "chat-latest");
-  assert.equal(res.payload.debug.model, "chat-latest");
+  assert.equal(calls[0].model, "gpt-5.4-mini");
+  assert.equal(res.payload.debug.model, "gpt-5.4-mini");
   assert.equal(res.headers["RateLimit-Limit"], "60");
 });
 
@@ -455,7 +455,7 @@ test("translate emits structured timing without request content", async () => {
   assert.equal(metrics[0].event, "api_timing");
   assert.equal(metrics[0].operation, "translate");
   assert.equal(metrics[0].status, 200);
-  assert.equal(metrics[0].model, "chat-latest");
+  assert.equal(metrics[0].model, "gpt-5.4-mini");
   assert.equal(metrics[0].tier, "standard");
   assert.equal(metrics[0].authMethod, "shared_secret");
   assert.equal(typeof metrics[0].timings.auth_ms, "number");

@@ -159,11 +159,11 @@ const TRANSLATION_SCHEMA = {
   additionalProperties: false,
 };
 
-// Use GPT-5.5 Instant (chat-latest alias) for all translations.
+// Use GPT-5.4 mini for all translations.
 // Both tiers map to the same model — the tier value is still passed
 // through for rate-limit bucketing.
-const MODEL = "chat-latest";
-const MINI_MODEL = "chat-latest";
+const MODEL = "gpt-5.4-mini";
+const MINI_MODEL = "gpt-5.4-mini";
 
 const MODEL_BY_TIER = {
   standard: MODEL,
