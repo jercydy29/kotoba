@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import challengeHandler from "../api/app-attest-challenge.js";
 import registerHandler from "../api/app-attest-register.js";
-import translateHandler from "../api/translate.js";
+import translateHandler, { resetSudachiWarmupForTesting } from "../api/translate.js";
 import suggestReplyHandler from "../api/suggest-reply.js";
 import { resetAppAttestMemory } from "../api/_app-attest.js";
 import { resetRateLimitMemory } from "../api/_rate-limit.js";
@@ -124,6 +124,7 @@ test.afterEach(() => {
   delete globalThis.__openAITestClient;
   delete globalThis.__appAttestTestVerifier;
   delete globalThis.__apiTimingTestSink;
+  delete globalThis.__waitUntilTestSink;
   resetRateLimitMemory();
   resetAppAttestMemory();
 });
@@ -137,6 +138,36 @@ test("translate rejects unauthorized requests", async () => {
 
   assert.equal(res.statusCode, 401);
   assert.equal(res.payload.error, "Unauthorized");
+});
+
+test("cold translation returns before Sudachi warmup", async () => {
+  setTestEnv();
+  resetSudachiWarmupForTesting();
+  const calls = [];
+  const metrics = [];
+  const backgroundTasks = [];
+  installTranslationMock(calls, { japanese: "強い" });
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  globalThis.__waitUntilTestSink = (promise) => backgroundTasks.push(promise);
+
+  const startedAt = performance.now();
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "strong" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+  const responseMs = performance.now() - startedAt;
+
+  const translation = JSON.parse(res.payload.translation);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(translation.furiganaTokens, []);
+  assert.equal(metrics[0].furiganaMode, "client_fallback");
+  assert.equal(backgroundTasks.length, 1);
+  assert.ok(responseMs < 500, `Cold translation took ${responseMs.toFixed(2)}ms`);
+
+  await backgroundTasks[0];
 });
 
 test("translate warmup initializes Sudachi without OpenAI or quota usage", async () => {

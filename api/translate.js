@@ -5,6 +5,7 @@ import {
   setTimingMetadata,
   startTiming,
 } from "./_timing.js";
+import { waitUntil } from "@vercel/functions";
 import { createOpenAIClient } from "./_openai.js";
 import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
@@ -22,6 +23,9 @@ import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 const KANJI_RE = /[㐀-䶿一-鿿豈-﫿]/;
 
 let sudachiPromise = null;
+let sudachiWarmupPromise = null;
+let isSudachiReady = false;
+
 async function getSudachi() {
   if (!sudachiPromise) {
     sudachiPromise = import("sudachi")
@@ -94,9 +98,51 @@ async function buildFurigana(japanese) {
     .filter(Boolean);
 }
 
-async function warmUpSudachi() {
-  const tokens = await buildFurigana("日本語");
-  return tokens.length > 0;
+function warmUpSudachi({ afterResponse = false } = {}) {
+  if (!sudachiWarmupPromise) {
+    const start = afterResponse
+      ? new Promise((resolve) => setTimeout(resolve, 50))
+      : Promise.resolve();
+    sudachiWarmupPromise = start
+      .then(() => buildFurigana("日本語"))
+      .then((tokens) => {
+        isSudachiReady = tokens.length > 0;
+        return isSudachiReady;
+      })
+      .catch((err) => {
+        console.error("Sudachi warmup failed:", err?.message);
+        return false;
+      });
+  }
+  return sudachiWarmupPromise;
+}
+
+async function buildFuriganaIfReady(japanese) {
+  if (!isSudachiReady) return [];
+  return buildFurigana(japanese);
+}
+
+function scheduleSudachiWarmup() {
+  if (isSudachiReady || sudachiWarmupPromise) return;
+  const warmup = warmUpSudachi({ afterResponse: true });
+  const testSink = globalThis.__waitUntilTestSink;
+  if (typeof testSink === "function") {
+    testSink(warmup);
+    return;
+  }
+
+  try {
+    waitUntil(warmup);
+  } catch (err) {
+    // Translation has already been sent. A missing background context must not
+    // turn a successful response into an error.
+    console.error("Unable to schedule Sudachi warmup:", err?.message);
+  }
+}
+
+export function resetSudachiWarmupForTesting() {
+  sudachiWarmupPromise = null;
+  isSudachiReady = false;
 }
 
 const DEFAULT_PROMPT = `You are an English-to-Japanese translation assistant. For ANY text the user provides, always respond with ONLY a compact valid JSON object and no markdown, code fences, or commentary.
@@ -363,9 +409,13 @@ async function handleTranslation(req, res) {
       }
 
       try {
+        const serverFuriganaReady = isSudachiReady;
         const furiganaStartedAt = startTiming();
-        translation.furiganaTokens = await buildFurigana(translation.japanese);
+        translation.furiganaTokens = await buildFuriganaIfReady(translation.japanese);
         recordTiming(req, "furigana_ms", furiganaStartedAt);
+        setTimingMetadata(req, {
+          furiganaMode: serverFuriganaReady ? "server" : "client_fallback",
+        });
       } catch (furiganaError) {
         console.error("Furigana tokenization failed:", furiganaError?.message);
         translation.furiganaTokens = [];
@@ -378,6 +428,7 @@ async function handleTranslation(req, res) {
       sendSSE("complete", payload);
       sendSSE("done");
       res.end();
+      scheduleSudachiWarmup();
     } catch (err) {
       recordTiming(req, "openai_total_ms", openAIStartedAt);
       console.error("OpenAI error:", {
@@ -424,9 +475,13 @@ async function handleTranslation(req, res) {
     }
 
     try {
+      const serverFuriganaReady = isSudachiReady;
       const furiganaStartedAt = startTiming();
-      translation.furiganaTokens = await buildFurigana(translation.japanese);
+      translation.furiganaTokens = await buildFuriganaIfReady(translation.japanese);
       recordTiming(req, "furigana_ms", furiganaStartedAt);
+      setTimingMetadata(req, {
+        furiganaMode: serverFuriganaReady ? "server" : "client_fallback",
+      });
     } catch (furiganaError) {
       console.error("Furigana tokenization failed:", furiganaError?.message);
       translation.furiganaTokens = [];
@@ -436,7 +491,9 @@ async function handleTranslation(req, res) {
     if (includeDebug === true) {
       payload.debug = { model: selectedModel };
     }
-    return res.status(200).json(payload);
+    const response = res.status(200).json(payload);
+    scheduleSudachiWarmup();
+    return response;
   } catch (err) {
     recordTiming(req, "openai_total_ms", openAIStartedAt);
     console.error("OpenAI error:", {

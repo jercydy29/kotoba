@@ -72,8 +72,10 @@ Important translation timings:
 
 `instanceFirstRequest`, `instanceAgeMs`, `processUptimeMs`, and `region` help
 compare likely cold requests with warm requests. Logs include request metadata
-such as model and tier, but never include translation text or App Attest
-credentials.
+such as model, tier, and `furiganaMode`. A cold analyzer uses
+`client_fallback` so the response is not blocked while Sudachi warms in the
+background; later requests can use `server`. Logs never include translation
+text or App Attest credentials.
 
 ## App Attest API
 
