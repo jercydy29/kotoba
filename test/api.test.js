@@ -261,6 +261,31 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
 });
 
+test("translate prompt preserves compact Japanese wordplay", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "No-offer ceremony.",
+    japanese: "内定ない式",
+    reading: "naitei nai shiki",
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "内定ない式", context: "Tone: Gen Z slang" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /Preserve intentional humor, puns, and wordplay/);
+  assert.match(calls[0].messages[0].content, /"内定ない式" is wordplay/);
+  assert.match(calls[0].messages[0].content, /not "No job offer, no ceremony\."/);
+  assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: 内定ない式");
+});
+
 test("translate prompt grounds vocabulary in Japanese instead of English idioms", async () => {
   setTestEnv();
   const calls = [];
