@@ -172,12 +172,18 @@ Examples:
 
 const VOCABULARY_PROMPT = `
 
-Vocabulary IS requested for this response. Do NOT leave the vocabulary array empty. List every key content word a learner should know from the Japanese translation. Each item uses exactly these keys:
+Vocabulary IS requested for this response. Do NOT leave the vocabulary array empty.
+
+CRITICAL: Build the vocabulary list only from the Japanese translation you generated. Never derive, decompose, or transliterate vocabulary from the source English. Every item must correspond to a word or complete expression actually used in the Japanese output. The display word may normalize an inflected surface form to its dictionary form or restore an omitted particle, but its meaning must match how it is used in that Japanese sentence.
+
+When an English idiom is translated non-literally, extract only the Japanese words that express its meaning. For example, if "What's up, bro?" becomes "どうしたの？", vocabulary may include どう and する, but never 上（うえ） from a literal reading of English "up".
+
+List every key content word a learner should know from the Japanese translation. Each item uses exactly these keys:
 {"word":"<Japanese dictionary/display form>","reading":"<kana reading>","meaning":"<English meaning>"}
 
 Exclude standalone particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, adverbs, and complete expressions that carry meaning.
 
-Each vocabulary item must be independently lookupable with the intended meaning. Keep fixed expressions and semantically dependent noun + verb combinations together, restoring an omitted particle in the dictionary form when needed. Do not also output the component noun or verb separately when the complete expression is the useful vocabulary item.
+Each vocabulary item must be independently lookupable with the intended meaning in the Japanese sentence. Keep fixed expressions and semantically dependent noun + verb combinations together, restoring an omitted particle in the dictionary form when needed. Do not also output the component noun or verb separately when the complete expression is the useful vocabulary item.
 
 Example: for 汗かく, output {"word":"汗をかく","reading":"あせをかく","meaning":"to sweat"}, not separate entries for 汗 and かく.`;
 

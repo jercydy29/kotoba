@@ -261,6 +261,34 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
 });
 
+test("translate prompt grounds vocabulary in Japanese instead of English idioms", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "What's up, bro?",
+    japanese: "どうしたの？",
+    reading: "dō shita no?",
+    vocabulary: [
+      { word: "どう", reading: "どう", meaning: "what is wrong; how" },
+      { word: "する", reading: "する", meaning: "to do" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "What's up, bro?", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /only from the Japanese translation/);
+  assert.match(calls[0].messages[0].content, /Never derive, decompose, or transliterate vocabulary from the source English/);
+  assert.match(calls[0].messages[0].content, /never 上（うえ）/);
+});
+
 test("translate attaches Sudachi furigana for adjective stems", async () => {
   setTestEnv();
   const calls = [];
