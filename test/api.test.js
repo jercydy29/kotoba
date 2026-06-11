@@ -120,11 +120,20 @@ function installSuggestionMock(calls) {
   };
 }
 
+function parseSSEEvents(res) {
+  return res.chunks
+    .join("")
+    .split("\n\n")
+    .filter((block) => block.startsWith("data: "))
+    .map((block) => JSON.parse(block.slice("data: ".length)));
+}
+
 test.afterEach(() => {
   delete globalThis.__openAITestClient;
   delete globalThis.__appAttestTestVerifier;
   delete globalThis.__apiTimingTestSink;
   delete globalThis.__waitUntilTestSink;
+  delete globalThis.__sudachiTestTokenizer;
   resetRateLimitMemory();
   resetAppAttestMemory();
 });
@@ -309,9 +318,175 @@ test("translate prompt grounds vocabulary in Japanese instead of English idioms"
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].messages[0].content, /only from the Japanese translation/);
-  assert.match(calls[0].messages[0].content, /Never derive, decompose, or transliterate vocabulary from the source English/);
-  assert.match(calls[0].messages[0].content, /never 上（うえ）/);
+  assert.match(calls[0].messages[0].content, /only from lexical items present in your Japanese output/);
+  assert.match(calls[0].messages[0].content, /Synonyms, paraphrases, literal translations of English idioms/);
+  assert.match(calls[0].messages[0].content, /omit it instead of inventing a lexical substitute/);
+});
+
+test("translate removes vocabulary that is not lexically grounded", async () => {
+  setTestEnv();
+  const metrics = [];
+  const calls = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  installTranslationMock(calls, {
+    correctedEnglish: "That was not me.",
+    japanese: "それは私じゃない。",
+    reading: "sore wa watashi janai.",
+    vocabulary: [
+      { word: "それ", reading: "それ", meaning: "that" },
+      { word: "私", reading: "わたし", meaning: "I; me" },
+      { word: "違う", reading: "ちがう", meaning: "to differ; not be the case" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "that was not me", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(translation.vocabulary.map((entry) => entry.word), ["それ", "私"]);
+  assert.equal(metrics[0].vocabularyValidationMode, "sudachi");
+  assert.equal(metrics[0].vocabularyRejectedCount, 1);
+});
+
+test("translate keeps grounded dictionary forms and restored particles", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "It was hot yesterday, and I sweated a lot.",
+    japanese: "昨日は暑くて、めっちゃ汗かいた。",
+    reading: "kinō wa atsukute, meccha ase kaita.",
+    vocabulary: [
+      { word: "昨日", reading: "きのう", meaning: "yesterday" },
+      { word: "暑い", reading: "あつい", meaning: "hot" },
+      { word: "めっちゃ", reading: "めっちゃ", meaning: "really; a lot" },
+      { word: "汗をかく", reading: "あせをかく", meaning: "to sweat" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "It was hot yesterday, and I sweated a lot", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["昨日", "暑い", "めっちゃ", "汗をかく"]
+  );
+});
+
+test("translate rejects reordered vocabulary expressions", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "The cat watches the dog.",
+    japanese: "猫が犬を見る。",
+    reading: "neko ga inu o miru.",
+    vocabulary: [
+      { word: "猫が犬を見る", reading: "ねこがいぬをみる", meaning: "the cat watches the dog" },
+      { word: "犬が猫を見る", reading: "いぬがねこをみる", meaning: "the dog watches the cat" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "The cat watches the dog", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["猫が犬を見る"]
+  );
+});
+
+test("translate fails closed when vocabulary analysis is unavailable", async () => {
+  setTestEnv();
+  resetSudachiWarmupForTesting();
+  const calls = [];
+  const metrics = [];
+  const backgroundTasks = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  globalThis.__waitUntilTestSink = (promise) => backgroundTasks.push(promise);
+  globalThis.__sudachiTestTokenizer = async () => {
+    throw new Error("test tokenizer failure");
+  };
+  installTranslationMock(calls, {
+    correctedEnglish: "Hello.",
+    japanese: "こんにちは。",
+    reading: "konnichiwa.",
+    vocabulary: [
+      { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.equal(translation.japanese, "こんにちは。");
+  assert.deepEqual(translation.vocabulary, []);
+  assert.deepEqual(translation.furiganaTokens, []);
+  assert.equal(metrics[0].vocabularyValidationMode, "failed_closed");
+  assert.equal(backgroundTasks.length, 1);
+  await backgroundTasks[0];
+});
+
+test("streaming translate returns grounded vocabulary in the complete event", async () => {
+  setTestEnv();
+  const content = JSON.stringify({
+    correctedEnglish: "That was not me.",
+    japanese: "それは私じゃない。",
+    reading: "sore wa watashi janai.",
+    vocabulary: [
+      { word: "私", reading: "わたし", meaning: "I; me" },
+      { word: "違う", reading: "ちがう", meaning: "to differ" },
+    ],
+  });
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async () => ({
+          async *[Symbol.asyncIterator]() {
+            yield { choices: [{ delta: { content } }] };
+          },
+        }),
+      },
+    },
+  };
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "that was not me", showVocabulary: true, stream: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const complete = parseSSEEvents(res).find((event) => event.type === "complete");
+  const translation = JSON.parse(complete.translation);
+  assert.deepEqual(translation.vocabulary.map((entry) => entry.word), ["私"]);
 });
 
 test("translate attaches Sudachi furigana for adjective stems", async () => {

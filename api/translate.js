@@ -11,13 +11,11 @@ import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
 // ---------------------------------------------------------------------------
-// Furigana tokenization (Sudachi/SudachiDict via WASM)
+// Japanese analysis (Sudachi/SudachiDict via WASM)
 // ---------------------------------------------------------------------------
-// Replaces the app's on-device tokenizer for the translation output. Everything
-// Sudachi-related is loaded lazily and fully guarded: if the module can't be
-// loaded in this runtime, furigana is silently skipped and translation still
-// works. Module load must NEVER throw — an earlier version resolved analyzer
-// assets at import time and crashed the whole function (500).
+// Supplies server furigana and verifies that generated vocabulary is lexically
+// grounded in the Japanese output. Everything is loaded lazily and guarded so
+// analyzer failures never turn a valid translation into a 500.
 
 // Kanji ranges: CJK Unified, Extension A, Compatibility Ideographs.
 const KANJI_RE = /[㐀-䶿一-鿿豈-﫿]/;
@@ -79,23 +77,120 @@ function tokenReading(token, nextToken) {
   return null;
 }
 
+async function tokenizeJapanese(text) {
+  if (!text) return [];
+
+  const testTokenizer = globalThis.__sudachiTestTokenizer;
+  let rawTokens;
+  if (typeof testTokenizer === "function") {
+    rawTokens = await testTokenizer(text);
+  } else {
+    const sudachi = await getSudachi();
+    if (!sudachi?.tokenize || sudachi.mode == null) {
+      throw new Error("Sudachi is unavailable");
+    }
+    rawTokens = sudachi.tokenize(text, sudachi.mode);
+  }
+
+  const tokens = typeof rawTokens === "string" ? JSON.parse(rawTokens) : rawTokens;
+  if (!Array.isArray(tokens)) {
+    throw new Error("Sudachi returned invalid tokens");
+  }
+
+  const usableTokens = tokens.filter(
+    (token) => typeof token?.surface === "string" && token.surface.length > 0
+  );
+  if (text.trim() && usableTokens.length === 0) {
+    throw new Error("Sudachi returned no tokens");
+  }
+  return usableTokens;
+}
+
 // Returns [{s: surface, r: hiragana|null}] — reading only on kanji-bearing tokens.
 // The app peels okurigana off each kanji at render time.
+function buildFuriganaFromTokens(tokens) {
+  return tokens.map((token, index) => ({
+    s: token.surface,
+    r: tokenReading(token, tokens[index + 1]),
+  }));
+}
+
 async function buildFurigana(japanese) {
-  if (!japanese) return [];
-  const sudachi = await getSudachi();
-  if (!sudachi?.tokenize || sudachi.mode == null) return [];
+  return buildFuriganaFromTokens(await tokenizeJapanese(japanese));
+}
 
-  const tokens = JSON.parse(sudachi.tokenize(japanese, sudachi.mode));
-  if (!Array.isArray(tokens)) return [];
+const STRUCTURAL_PARTS_OF_SPEECH = new Set([
+  "助詞",
+  "助動詞",
+  "補助記号",
+  "記号",
+  "空白",
+]);
 
+function normalizedTokenValue(token) {
+  const normalized = typeof token?.normalized_form === "string"
+    ? token.normalized_form.trim()
+    : "";
+  const value = normalized && normalized !== "*" ? normalized : token.surface;
+  return value.normalize("NFKC");
+}
+
+function lexicalTokenValues(tokens) {
   return tokens
-    .map((token, index) => {
-      const surface = typeof token?.surface === "string" ? token.surface : "";
-      if (!surface) return null;
-      return { s: surface, r: tokenReading({ ...token, surface }, tokens[index + 1]) };
-    })
+    .filter((token) => !STRUCTURAL_PARTS_OF_SPEECH.has(token.poses?.[0]))
+    .map(normalizedTokenValue)
     .filter(Boolean);
+}
+
+function containsContiguousSequence(haystack, needle) {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+
+  for (let start = 0; start <= haystack.length - needle.length; start += 1) {
+    if (needle.every((value, index) => haystack[start + index] === value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function tokenizeSegments(segments) {
+  // Private-use characters form explicit boundaries without changing Japanese
+  // morphology on either side, allowing one analyzer call for the whole payload.
+  const separator = ["\uE000", "\uE001", "\uE002"].find(
+    (candidate) => segments.every((segment) => !segment.includes(candidate))
+  );
+  if (!separator) {
+    throw new Error("Unable to delimit Japanese analysis segments");
+  }
+
+  const combinedTokens = await tokenizeJapanese(segments.join(separator));
+  const tokenGroups = [[]];
+  for (const token of combinedTokens) {
+    if (token.surface === separator) {
+      tokenGroups.push([]);
+    } else {
+      tokenGroups[tokenGroups.length - 1].push(token);
+    }
+  }
+  if (tokenGroups.length !== segments.length) {
+    throw new Error("Sudachi did not preserve analysis boundaries");
+  }
+  return tokenGroups;
+}
+
+async function groundVocabulary(japanese, vocabulary) {
+  const tokenGroups = await tokenizeSegments([
+    japanese,
+    ...vocabulary.map((entry) => entry.word),
+  ]);
+  const [japaneseTokens, ...candidateTokenGroups] = tokenGroups;
+  const sentenceLexemes = lexicalTokenValues(japaneseTokens);
+  const groundedVocabulary = vocabulary.filter((entry, index) => {
+    const candidateTokens = candidateTokenGroups[index];
+    const candidateLexemes = lexicalTokenValues(candidateTokens);
+    return containsContiguousSequence(sentenceLexemes, candidateLexemes);
+  });
+  return { japaneseTokens, vocabulary: groundedVocabulary };
 }
 
 function warmUpSudachi({ afterResponse = false } = {}) {
@@ -117,9 +212,61 @@ function warmUpSudachi({ afterResponse = false } = {}) {
   return sudachiWarmupPromise;
 }
 
-async function buildFuriganaIfReady(japanese) {
-  if (!isSudachiReady) return [];
-  return buildFurigana(japanese);
+async function finalizeTranslation(req, translation, showVocabulary) {
+  let japaneseTokens = null;
+
+  if (showVocabulary) {
+    const validationStartedAt = startTiming();
+    const providedCount = translation.vocabulary.length;
+    try {
+      const grounded = await groundVocabulary(
+        translation.japanese,
+        translation.vocabulary,
+      );
+      japaneseTokens = grounded.japaneseTokens;
+      translation.vocabulary = grounded.vocabulary;
+      isSudachiReady = true;
+      setTimingMetadata(req, {
+        vocabularyValidationMode: "sudachi",
+        vocabularyProvidedCount: providedCount,
+        vocabularyAcceptedCount: translation.vocabulary.length,
+        vocabularyRejectedCount: providedCount - translation.vocabulary.length,
+      });
+    } catch (validationError) {
+      console.error("Vocabulary validation failed:", validationError?.message);
+      translation.vocabulary = [];
+      setTimingMetadata(req, {
+        vocabularyValidationMode: "failed_closed",
+        vocabularyProvidedCount: providedCount,
+        vocabularyAcceptedCount: 0,
+        vocabularyRejectedCount: providedCount,
+      });
+    } finally {
+      recordTiming(req, "vocabulary_validation_ms", validationStartedAt);
+    }
+  }
+
+  const furiganaStartedAt = startTiming();
+  try {
+    const serverFuriganaReady = japaneseTokens !== null || isSudachiReady;
+    if (japaneseTokens === null && isSudachiReady) {
+      japaneseTokens = await tokenizeJapanese(translation.japanese);
+    }
+    translation.furiganaTokens = japaneseTokens === null
+      ? []
+      : buildFuriganaFromTokens(japaneseTokens);
+    setTimingMetadata(req, {
+      furiganaMode: serverFuriganaReady ? "server" : "client_fallback",
+    });
+  } catch (furiganaError) {
+    console.error("Furigana tokenization failed:", furiganaError?.message);
+    translation.furiganaTokens = [];
+    setTimingMetadata(req, { furiganaMode: "client_fallback" });
+  } finally {
+    recordTiming(req, "furigana_ms", furiganaStartedAt);
+  }
+
+  return translation;
 }
 
 function scheduleSudachiWarmup() {
@@ -173,20 +320,14 @@ Examples:
 
 const VOCABULARY_PROMPT = `
 
-Vocabulary IS requested for this response. Do NOT leave the vocabulary array empty.
+Vocabulary is requested. Build it only from lexical items present in your Japanese output, never from the source English. Normalizing an inflected word to dictionary form and restoring an omitted particle are allowed. Synonyms, paraphrases, literal translations of English idioms, and merely related concepts are forbidden. If an idea is expressed only by excluded grammar, omit it instead of inventing a lexical substitute.
 
-CRITICAL: Build the vocabulary list only from the Japanese translation you generated. Never derive, decompose, or transliterate vocabulary from the source English. Every item must correspond to a word or complete expression actually used in the Japanese output. The display word may normalize an inflected surface form to its dictionary form or restore an omitted particle, but its meaning must match how it is used in that Japanese sentence.
-
-When an English idiom is translated non-literally, extract only the Japanese words that express its meaning. For example, if "What's up, bro?" becomes "どうしたの？", vocabulary may include どう and する, but never 上（うえ） from a literal reading of English "up".
-
-List every key content word a learner should know from the Japanese translation. Each item uses exactly these keys:
+Return the key learner-useful content words and expressions. Each item uses exactly:
 {"word":"<Japanese dictionary/display form>","reading":"<kana reading>","meaning":"<English meaning>"}
 
-Exclude standalone particles (は, が, を, に, で, へ, と, も, か, の, よ, ね, な), copulas (です, だ, である), auxiliary verbs (ます, ません, ました, ない, た, ている), conjunctions (そして, でも, けど), and other common grammar words. Focus only on nouns, verbs (dictionary form), i-adjectives, na-adjectives, adverbs, and complete expressions that carry meaning.
+Exclude standalone particles, copulas, auxiliaries, conjunctions, and common grammar. Do not invent an item merely to avoid an empty array.
 
-Each vocabulary item must be independently lookupable with the intended meaning in the Japanese sentence. Keep fixed expressions and semantically dependent noun + verb combinations together, restoring an omitted particle in the dictionary form when needed. Do not also output the component noun or verb separately when the complete expression is the useful vocabulary item.
-
-Example: for 汗かく, output {"word":"汗をかく","reading":"あせをかく","meaning":"to sweat"}, not separate entries for 汗 and かく.`;
+Keep fixed or semantically dependent expressions together. Example: for 汗かく, output {"word":"汗をかく","reading":"あせをかく","meaning":"to sweat"}, not separate 汗 and かく.`;
 
 const TRANSLATION_SCHEMA = {
   type: "object",
@@ -415,18 +556,11 @@ async function handleTranslation(req, res) {
         return;
       }
 
-      try {
-        const serverFuriganaReady = isSudachiReady;
-        const furiganaStartedAt = startTiming();
-        translation.furiganaTokens = await buildFuriganaIfReady(translation.japanese);
-        recordTiming(req, "furigana_ms", furiganaStartedAt);
-        setTimingMetadata(req, {
-          furiganaMode: serverFuriganaReady ? "server" : "client_fallback",
-        });
-      } catch (furiganaError) {
-        console.error("Furigana tokenization failed:", furiganaError?.message);
-        translation.furiganaTokens = [];
-      }
+      translation = await finalizeTranslation(
+        req,
+        translation,
+        Boolean(showVocabulary)
+      );
 
       const payload = { translation: JSON.stringify(translation) };
       if (includeDebug === true) {
@@ -481,18 +615,11 @@ async function handleTranslation(req, res) {
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
     }
 
-    try {
-      const serverFuriganaReady = isSudachiReady;
-      const furiganaStartedAt = startTiming();
-      translation.furiganaTokens = await buildFuriganaIfReady(translation.japanese);
-      recordTiming(req, "furigana_ms", furiganaStartedAt);
-      setTimingMetadata(req, {
-        furiganaMode: serverFuriganaReady ? "server" : "client_fallback",
-      });
-    } catch (furiganaError) {
-      console.error("Furigana tokenization failed:", furiganaError?.message);
-      translation.furiganaTokens = [];
-    }
+    translation = await finalizeTranslation(
+      req,
+      translation,
+      Boolean(showVocabulary)
+    );
 
     const payload = { translation: JSON.stringify(translation) };
     if (includeDebug === true) {
