@@ -253,9 +253,11 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showTranslationHistory) {
-                TranslationHistoryView(recentPhrases: recentPhrases) { phrase in
-                    restoreRecentPhrase(phrase)
-                }
+                TranslationHistoryView(
+                    recentPhrases: recentPhrases,
+                    onSelect: restoreRecentPhrase,
+                    onDelete: handleRecentPhraseDeletion
+                )
             }
             .fullScreenCover(item: $activeReplyCoachSheet, onDismiss: {
                 replyCoachService.cancel()
@@ -1931,6 +1933,41 @@ struct ContentView: View {
         }
     }
 
+    private func handleRecentPhraseDeletion(_ phrase: RecentPhrase) {
+        let currentIdentity = TranslationIdentity(
+            sourceText: speechRecognizer.transcribedText,
+            sourceLanguage: selectedLanguageRaw,
+            contextTag: effectiveContextTag,
+            customContext: effectiveCustomContext
+        )
+        let clearsCurrentTranslator = phrase.containsTranslation(
+            matching: currentIdentity,
+            translatedText: translationService.translatedText
+        )
+
+        translationCache = translationCache.filter { key, _ in
+            key.text != phrase.sourceText || key.sourceLanguage != phrase.sourceLanguage
+        }
+        for variant in phrase.variants {
+            let translatedText = variant.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            translationSectionCache.removeValue(forKey: translatedText)
+        }
+
+        recentPhrases.remove(phrase)
+
+        guard clearsCurrentTranslator else { return }
+
+        contextRetranslationTask?.cancel()
+        translationService.cancelTranslation()
+        suggestReplyService.cancel()
+        replyCoachService.cancel()
+        speechRecognizer.transcribedText = ""
+        replyCoachThreads.removeAll()
+        activeReplyCoachSheet = nil
+        activeReplyCoachSource = ""
+        isTranscriptionFocused = false
+    }
+
     private func restoreSavedTranslation(_ translation: SavedTranslation) {
         isRestoringRecentPhrase = true
         contextRetranslationTask?.cancel()
@@ -2593,6 +2630,7 @@ private struct TranslationHistoryGroup: Identifiable {
 struct TranslationHistoryView: View {
     @ObservedObject var recentPhrases: RecentPhraseStore
     let onSelect: (RecentPhrase) -> Void
+    let onDelete: (RecentPhrase) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -2709,7 +2747,7 @@ struct TranslationHistoryView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
-                                recentPhrases.remove(phrase)
+                                onDelete(phrase)
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }

@@ -103,6 +103,26 @@ struct RecentPhrase: Codable, Identifiable, Equatable {
         return custom.isEmpty ? nil : custom
     }
 
+    func containsTranslation(
+        matching identity: TranslationIdentity,
+        translatedText: String
+    ) -> Bool {
+        guard sourceText == identity.sourceText,
+              sourceLanguage == identity.sourceLanguage else {
+            return false
+        }
+
+        let normalizedTranslation = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTranslation.isEmpty else { return false }
+
+        return variants.contains {
+            $0.matches(
+                contextTag: identity.contextTag,
+                customContext: identity.customContext
+            ) && $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedTranslation
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id
         case sourceText

@@ -364,6 +364,77 @@ final class TranslationIdentityStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testRecentPhraseMatchesOnlyTheSameLanguageAndContext() {
+        let store = RecentPhraseStore(defaults: defaults)
+
+        store.add(
+            " gift ",
+            translatedText: "plain English",
+            sourceLanguage: SupportedLanguage.english.rawValue
+        )
+        store.add(
+            "gift",
+            translatedText: "casual English",
+            sourceLanguage: SupportedLanguage.english.rawValue,
+            contextTag: "Casual"
+        )
+
+        guard let phrase = store.phrases.first else {
+            return XCTFail("Expected a recent phrase")
+        }
+
+        XCTAssertTrue(
+            phrase.containsTranslation(
+                matching: TranslationIdentity(
+                    sourceText: "gift",
+                    sourceLanguage: SupportedLanguage.english.rawValue
+                ),
+                translatedText: " plain English "
+            )
+        )
+        XCTAssertTrue(
+            phrase.containsTranslation(
+                matching: TranslationIdentity(
+                    sourceText: " gift ",
+                    sourceLanguage: SupportedLanguage.english.rawValue,
+                    contextTag: "Casual"
+                ),
+                translatedText: "casual English"
+            )
+        )
+        XCTAssertFalse(
+            phrase.containsTranslation(
+                matching: TranslationIdentity(
+                    sourceText: "gift",
+                    sourceLanguage: SupportedLanguage.german.rawValue,
+                    contextTag: "Casual"
+                ),
+                translatedText: "casual English"
+            )
+        )
+        XCTAssertFalse(
+            phrase.containsTranslation(
+                matching: TranslationIdentity(
+                    sourceText: "gift",
+                    sourceLanguage: SupportedLanguage.english.rawValue,
+                    contextTag: "Formal"
+                ),
+                translatedText: "casual English"
+            )
+        )
+        XCTAssertFalse(
+            phrase.containsTranslation(
+                matching: TranslationIdentity(
+                    sourceText: "gift",
+                    sourceLanguage: SupportedLanguage.english.rawValue,
+                    contextTag: "Casual"
+                ),
+                translatedText: "different output"
+            )
+        )
+    }
+
+    @MainActor
     func testFavoriteTranslationIdentityIncludesLanguageAndContext() {
         let store = FavoritesStore(defaults: defaults)
 
