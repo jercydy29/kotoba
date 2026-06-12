@@ -270,6 +270,33 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
 });
 
+test("translate prompt preserves semantic roles instead of inventing speech", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "Don't be a fool.",
+    japanese: "バカな真似はやめて。",
+    reading: "baka na mane wa yamete.",
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "Don't be a fool." },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /preserving the source proposition, semantic roles, target, and communicative force/);
+  assert.match(calls[0].messages[0].content, /Do not add or substitute a specific speech act/);
+  assert.match(calls[0].messages[0].content, /does not narrow it to a different concrete act/);
+  assert.match(calls[0].messages[0].content, /Semantic fidelity takes priority over idiomatic embellishment/);
+  assert.match(calls[0].messages[0].content, /do not use "バカなこと言わないで。"/);
+  assert.equal(calls[0].messages[1].content, "Don't be a fool.");
+});
+
 test("translate prompt preserves compact Japanese wordplay", async () => {
   setTestEnv();
   const calls = [];
