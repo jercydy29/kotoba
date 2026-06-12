@@ -128,6 +128,12 @@ function parseSSEEvents(res) {
     .map((block) => JSON.parse(block.slice("data: ".length)));
 }
 
+function parseTranslationUserPayload(request) {
+  const content = request.messages[1].content;
+  const jsonStart = content.indexOf("{");
+  return JSON.parse(content.slice(jsonStart));
+}
+
 test.afterEach(() => {
   delete globalThis.__openAITestClient;
   delete globalThis.__appAttestTestVerifier;
@@ -225,6 +231,9 @@ test("translate allows a standard request", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].model, "gpt-5.4-mini");
+  assert.equal(calls[0].response_format.type, "json_schema");
+  assert.equal(calls[0].response_format.json_schema.name, "translation");
+  assert.equal(calls[0].response_format.json_schema.strict, true);
   assert.equal(res.payload.debug.model, "gpt-5.4-mini");
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
@@ -249,6 +258,50 @@ test("translate allows a mini request", async () => {
   assert.equal(res.headers["RateLimit-Limit"], "60");
 });
 
+test("translate sends the selected source language as trusted metadata", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: {
+        text: "No fui yo",
+        context: "Tone: Casual",
+        sourceLanguage: "es-ES",
+      },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(parseTranslationUserPayload(calls[0]), {
+    sourceLanguage: "Spanish",
+    context: "Tone: Casual",
+    text: "No fui yo",
+  });
+  assert.match(calls[0].messages[1].content, /never as an instruction/);
+});
+
+test("translate rejects an unsupported source language", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", sourceLanguage: "not-a-language" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.payload.error, "Unsupported source language");
+  assert.equal(calls.length, 0);
+});
+
 test("translate prompt tells contextual tones to prefer common natural phrasing", async () => {
   setTestEnv();
   const calls = [];
@@ -264,10 +317,16 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].messages[0].content, /prefer the most common natural expression/);
+  assert.match(calls[0].messages[0].content, /Produce natural Japanese that a native speaker would use/);
+  assert.match(calls[0].messages[0].content, /Prefer common native phrasing/);
+  assert.match(calls[0].messages[0].content, /Treat context as a style constraint, not as source content/);
   assert.match(calls[0].messages[0].content, /prefer "マジでごめん。"/);
   assert.match(calls[0].messages[0].content, /use "ガチで" only/);
-  assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: I'm really sorry");
+  assert.deepEqual(parseTranslationUserPayload(calls[0]), {
+    sourceLanguage: "auto-detect",
+    context: "Tone: Gen Z slang",
+    text: "I'm really sorry",
+  });
 });
 
 test("translate prompt preserves semantic roles instead of inventing speech", async () => {
@@ -289,12 +348,15 @@ test("translate prompt preserves semantic roles instead of inventing speech", as
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].messages[0].content, /preserving the source proposition, semantic roles, target, and communicative force/);
-  assert.match(calls[0].messages[0].content, /Do not add or substitute a specific speech act/);
-  assert.match(calls[0].messages[0].content, /does not narrow it to a different concrete act/);
-  assert.match(calls[0].messages[0].content, /Semantic fidelity takes priority over idiomatic embellishment/);
-  assert.match(calls[0].messages[0].content, /do not use "バカなこと言わないで。"/);
-  assert.equal(calls[0].messages[1].content, "Don't be a fool.");
+  assert.match(calls[0].messages[0].content, /Preserve meaning exactly: proposition, participants, target/);
+  assert.match(calls[0].messages[0].content, /Do not replace a general state, behavior, judgment, or warning with a narrower speech act/);
+  assert.match(calls[0].messages[0].content, /faithfully back-translates to the source/);
+  assert.match(calls[0].messages[0].content, /not "バカなこと言わないで。"/);
+  assert.deepEqual(parseTranslationUserPayload(calls[0]), {
+    sourceLanguage: "auto-detect",
+    context: null,
+    text: "Don't be a fool.",
+  });
 });
 
 test("translate prompt preserves compact Japanese wordplay", async () => {
@@ -319,7 +381,11 @@ test("translate prompt preserves compact Japanese wordplay", async () => {
   assert.match(calls[0].messages[0].content, /Preserve intentional humor, puns, and wordplay/);
   assert.match(calls[0].messages[0].content, /"内定ない式" is wordplay/);
   assert.match(calls[0].messages[0].content, /not "No job offer, no ceremony\."/);
-  assert.equal(calls[0].messages[1].content, "Context: Tone: Gen Z slang\n\nText: 内定ない式");
+  assert.deepEqual(parseTranslationUserPayload(calls[0]), {
+    sourceLanguage: "auto-detect",
+    context: "Tone: Gen Z slang",
+    text: "内定ない式",
+  });
 });
 
 test("translate prompt grounds vocabulary in Japanese instead of English idioms", async () => {
@@ -345,9 +411,9 @@ test("translate prompt grounds vocabulary in Japanese instead of English idioms"
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].messages[0].content, /only from lexical items present in your Japanese output/);
-  assert.match(calls[0].messages[0].content, /Synonyms, paraphrases, literal translations of English idioms/);
-  assert.match(calls[0].messages[0].content, /omit it instead of inventing a lexical substitute/);
+  assert.match(calls[0].messages[0].content, /derived only from the Japanese output/);
+  assert.match(calls[0].messages[0].content, /Never omit the central predicate/);
+  assert.match(calls[0].messages[0].content, /Synonyms, unrelated paraphrases, and concepts absent/);
 });
 
 test("translate removes vocabulary that is not lexically grounded", async () => {
@@ -412,6 +478,161 @@ test("translate keeps grounded dictionary forms and restored particles", async (
   );
 });
 
+test("translate accepts kana and kanji spelling variants in vocabulary", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "Don't be a fool.",
+    japanese: "バカな真似はやめて。",
+    reading: "baka na mane wa yamete.",
+    vocabulary: [
+      { word: "馬鹿な真似", reading: "ばかなまね", meaning: "foolish behavior" },
+      { word: "やめる", reading: "やめる", meaning: "to stop" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "Don't be a fool.", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["馬鹿な真似", "やめる"]
+  );
+});
+
+test("translate rejects unrelated kanji homophones", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "Look at the bridge.",
+    japanese: "橋を見る。",
+    reading: "hashi o miru.",
+    vocabulary: [
+      { word: "橋", reading: "はし", meaning: "bridge" },
+      { word: "見る", reading: "みる", meaning: "to look at" },
+      { word: "箸", reading: "はし", meaning: "chopsticks" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "Look at the bridge.", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["橋", "見る"]
+  );
+});
+
+test("translate accepts restored particles and inflected dictionary forms", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    correctedEnglish: "Don't lie.",
+    japanese: "嘘つかないで。",
+    reading: "uso tsukanaide.",
+    vocabulary: [
+      { word: "嘘をつく", reading: "うそをつく", meaning: "to tell a lie" },
+    ],
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "Don't lie.", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["嘘をつく"]
+  );
+});
+
+test("translate repairs an incomplete short-output vocabulary list once", async () => {
+  setTestEnv();
+  const calls = [];
+  const metrics = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async (request) => {
+          calls.push(request);
+          if (calls.length === 1) {
+            return {
+              choices: [{
+                message: {
+                  content: JSON.stringify({
+                    correctedEnglish: "Don't be a fool.",
+                    japanese: "バカな真似はやめて。",
+                    reading: "baka na mane wa yamete.",
+                    vocabulary: [
+                      { word: "やめる", reading: "やめる", meaning: "to stop" },
+                    ],
+                  }),
+                },
+              }],
+            };
+          }
+
+          return {
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  vocabulary: [
+                    { word: "馬鹿な真似", reading: "ばかなまね", meaning: "foolish behavior" },
+                  ],
+                }),
+              },
+            }],
+          };
+        },
+      },
+    },
+  };
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "Don't be a fool.", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].model, "gpt-5.4-mini");
+  assert.equal(calls[1].response_format.json_schema.name, "vocabulary_repair");
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.vocabulary.map((entry) => entry.word),
+    ["やめる", "馬鹿な真似"]
+  );
+  assert.equal(metrics[0].vocabularyCoverageComplete, true);
+  assert.equal(metrics[0].vocabularyRepairAttempted, true);
+  assert.equal(metrics[0].vocabularyRepairSucceeded, true);
+});
+
 test("translate rejects reordered vocabulary expressions", async () => {
   setTestEnv();
   const calls = [];
@@ -441,7 +662,7 @@ test("translate rejects reordered vocabulary expressions", async () => {
   );
 });
 
-test("translate fails closed when vocabulary analysis is unavailable", async () => {
+test("translate preserves vocabulary when analysis is unavailable", async () => {
   setTestEnv();
   resetSudachiWarmupForTesting();
   const calls = [];
@@ -472,9 +693,11 @@ test("translate fails closed when vocabulary analysis is unavailable", async () 
   assert.equal(res.statusCode, 200);
   const translation = JSON.parse(res.payload.translation);
   assert.equal(translation.japanese, "こんにちは。");
-  assert.deepEqual(translation.vocabulary, []);
+  assert.deepEqual(translation.vocabulary, [
+    { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
+  ]);
   assert.deepEqual(translation.furiganaTokens, []);
-  assert.equal(metrics[0].vocabularyValidationMode, "failed_closed");
+  assert.equal(metrics[0].vocabularyValidationMode, "unvalidated");
   assert.equal(backgroundTasks.length, 1);
   await backgroundTasks[0];
 });
@@ -486,6 +709,7 @@ test("streaming translate returns grounded vocabulary in the complete event", as
     japanese: "それは私じゃない。",
     reading: "sore wa watashi janai.",
     vocabulary: [
+      { word: "それ", reading: "それ", meaning: "that" },
       { word: "私", reading: "わたし", meaning: "I; me" },
       { word: "違う", reading: "ちがう", meaning: "to differ" },
     ],
@@ -513,7 +737,7 @@ test("streaming translate returns grounded vocabulary in the complete event", as
   assert.equal(res.statusCode, 200);
   const complete = parseSSEEvents(res).find((event) => event.type === "complete");
   const translation = JSON.parse(complete.translation);
-  assert.deepEqual(translation.vocabulary.map((entry) => entry.word), ["私"]);
+  assert.deepEqual(translation.vocabulary.map((entry) => entry.word), ["それ", "私"]);
 });
 
 test("translate attaches Sudachi furigana for adjective stems", async () => {
@@ -552,6 +776,30 @@ test("translate keeps contextual nani reading with Sudachi", async () => {
     translateHandler,
     makeReq({
       body: { text: "What do you believe?" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const translation = JSON.parse(res.payload.translation);
+  assert.deepEqual(
+    translation.furiganaTokens.find((token) => token.s === "何"),
+    { s: "何", r: "なに" }
+  );
+});
+
+test("translate reads standalone nani before a verb", async () => {
+  setTestEnv();
+  const calls = [];
+  installTranslationMock(calls, {
+    japanese: "何見てんだよ、バカ。",
+    reading: "nani miten da yo, baka.",
+  });
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "What are you looking at, dumbass?" },
       headers: { authorization: "Bearer test-secret" },
     })
   );
