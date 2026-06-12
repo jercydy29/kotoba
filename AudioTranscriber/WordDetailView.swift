@@ -20,14 +20,29 @@ struct VocabularyDetailContext: Equatable, Sendable {
         guard isPresentable else { return false }
         guard let resolvedWord else { return true }
 
-        let targetForms = Set([word, reading].filter { !$0.isEmpty })
+        let targetForms = Set(
+            [word, reading]
+                .map(Self.normalizedDictionaryForm)
+                .filter { !$0.isEmpty }
+        )
         guard !targetForms.isEmpty else { return false }
 
         let resolvedForms = ([resolvedWord.word, resolvedWord.reading] + resolvedWord.otherForms.flatMap { [$0.word, $0.reading] })
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map(Self.normalizedDictionaryForm)
             .filter { !$0.isEmpty }
 
         return resolvedForms.allSatisfy { !targetForms.contains($0) }
+    }
+
+    private static func normalizedDictionaryForm(_ value: String) -> String {
+        let trimmed = value
+            .precomposedStringWithCompatibilityMapping
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+
+        let normalized = NSMutableString(string: trimmed)
+        CFStringTransform(normalized, nil, kCFStringTransformHiraganaKatakana, true)
+        return normalized as String
     }
 }
 

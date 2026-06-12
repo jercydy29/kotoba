@@ -89,6 +89,17 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertFalse(context.shouldUseGeneratedDetail(resolvedWord: exactMatch))
     }
 
+    func testVocabularyDetailContextTreatsKatakanaAsExactDictionaryReadingMatch() {
+        let context = VocabularyDetailContext(
+            word: "バカ",
+            reading: "",
+            meaning: "idiot"
+        )
+        let exactMatch = makeWord(word: "馬鹿", reading: "ばか")
+
+        XCTAssertFalse(context.shouldUseGeneratedDetail(resolvedWord: exactMatch))
+    }
+
     func testRunPrioritizesCanonicalVerbNearTop() throws {
         let database = try makeDatabase()
         let results = database.search("run")
