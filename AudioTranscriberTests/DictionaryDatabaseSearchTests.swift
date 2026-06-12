@@ -474,6 +474,29 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         )
     }
 
+    func testPrecomputedSentenceFuriganaKeepsRubyOverKanjiWhenParticleUsesSpokenReading() throws {
+        let tokens = try XCTUnwrap(
+            SentenceFuriganaTokenizer.precomputedTokens(from: [
+                ExampleSentence.FuriganaToken(
+                    surface: "何を考えてるの",
+                    reading: "なにおかんがえてるの"
+                ),
+                ExampleSentence.FuriganaToken(surface: "？", reading: nil),
+            ])
+        )
+
+        XCTAssertEqual(
+            tokens,
+            [
+                ExampleSentence.FuriganaToken(surface: "何", reading: "なに"),
+                ExampleSentence.FuriganaToken(surface: "を", reading: nil),
+                ExampleSentence.FuriganaToken(surface: "考", reading: "かんが"),
+                ExampleSentence.FuriganaToken(surface: "えてるの", reading: nil),
+                ExampleSentence.FuriganaToken(surface: "？", reading: nil),
+            ]
+        )
+    }
+
     func testFuriganaRendererKeepsTrailingPunctuationWithPreviousToken() {
         let groups = FuriganaSentenceText.nonBreakingTokenGroups(from: [
             ExampleSentence.FuriganaToken(surface: "考", reading: "かんが"),
@@ -674,6 +697,25 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
 
         XCTAssertTrue(
             tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+    }
+
+    func testPrecomputedSentenceFuriganaCorrectsNaniBeforeMiru() throws {
+        let tokens = try XCTUnwrap(
+            SentenceFuriganaTokenizer.precomputedTokens(from: [
+                ExampleSentence.FuriganaToken(surface: "何", reading: "なん"),
+                ExampleSentence.FuriganaToken(surface: "見", reading: "み"),
+                ExampleSentence.FuriganaToken(surface: "てんだよ", reading: nil),
+            ])
+        )
+
+        XCTAssertTrue(
+            tokens.contains { $0.surface == "何" && $0.reading == "なに" },
+            "Tokens: \(tokens)"
+        )
+        XCTAssertFalse(
+            tokens.contains { $0.surface == "何" && $0.reading == "なん" },
             "Tokens: \(tokens)"
         )
     }

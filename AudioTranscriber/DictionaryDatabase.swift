@@ -327,7 +327,9 @@ enum SentenceFuriganaTokenizer {
     ) -> [ExampleSentence.FuriganaToken]? {
         guard !tokens.isEmpty else { return nil }
         return splitKanaAffixes(
-            in: applyPreferredReadings(preferredReadings, to: tokens)
+            in: applyContextualReadings(
+                to: applyPreferredReadings(preferredReadings, to: tokens)
+            )
         )
     }
 
@@ -371,17 +373,34 @@ enum SentenceFuriganaTokenizer {
         }
 
         return splitKanaAffixes(
-            in: applyPreferredReadings(
-                preferredReadings,
-                to: applyDictionaryReadings(
-                    to: mergeCompoundReadings(
-                        in: furiganaTokens,
-                        compoundReadingProvider: compoundReadingProvider
-                    ),
-                    readingProvider: compoundReadingProvider
+            in: applyContextualReadings(
+                to: applyPreferredReadings(
+                    preferredReadings,
+                    to: applyDictionaryReadings(
+                        to: mergeCompoundReadings(
+                            in: furiganaTokens,
+                            compoundReadingProvider: compoundReadingProvider
+                        ),
+                        readingProvider: compoundReadingProvider
+                    )
                 )
             )
         )
+    }
+
+    private static func applyContextualReadings(
+        to tokens: [ExampleSentence.FuriganaToken]
+    ) -> [ExampleSentence.FuriganaToken] {
+        tokens.enumerated().map { index, token in
+            guard let reading = contextualSingleKanjiReading(
+                for: token.surface,
+                before: tokens[safe: index + 1]?.surface
+            ) else {
+                return token
+            }
+
+            return ExampleSentence.FuriganaToken(surface: token.surface, reading: reading)
+        }
     }
 
     private static func applyDictionaryReadings(
@@ -454,12 +473,19 @@ enum SentenceFuriganaTokenizer {
         for surface: String,
         before nextSurface: String?
     ) -> String? {
-        guard surface == "何",
-              ["が", "を", "も", "か", "に", "より", "や", "やら"].contains(nextSurface) else {
+        guard surface == "何" else {
             return nil
         }
 
-        return "なに"
+        if ["が", "を", "も", "か", "に", "より", "や", "やら"].contains(nextSurface) {
+            return "なに"
+        }
+
+        if nextSurface?.hasPrefix("見") == true {
+            return "なに"
+        }
+
+        return nil
     }
 
     /// A verb whose written kanji stem keeps one surface but changes *reading* across
@@ -844,7 +870,11 @@ enum SentenceFuriganaTokenizer {
                 if let nextKanaRun {
                     let nextKanaReading = kanaReading(for: nextKanaRun.text)
                     guard !nextKanaReading.isEmpty,
-                          let range = cursor.range(of: nextKanaReading) else {
+                          let range = matchingKanaRange(
+                              for: nextKanaRun.text,
+                              normalizedReading: nextKanaReading,
+                              in: cursor
+                          ) else {
                         return [token]
                     }
                     kanjiReading = String(cursor[..<range.lowerBound])
@@ -860,18 +890,49 @@ enum SentenceFuriganaTokenizer {
                 )
             } else {
                 let runReading = kanaReading(for: run.text)
-                guard !runReading.isEmpty, cursor.hasPrefix(runReading) else {
+                guard !runReading.isEmpty,
+                      let range = matchingKanaRange(
+                          for: run.text,
+                          normalizedReading: runReading,
+                          in: cursor
+                      ),
+                      range.lowerBound == cursor.startIndex else {
                     return [token]
                 }
                 splitTokens.append(
                     ExampleSentence.FuriganaToken(surface: run.text, reading: nil)
                 )
-                cursor = cursor.dropFirst(runReading.count)
+                cursor = cursor[range.upperBound...]
             }
         }
 
         guard cursor.isEmpty else { return [token] }
         return splitTokens
+    }
+
+    private static func matchingKanaRange(
+        for surface: String,
+        normalizedReading: String,
+        in reading: Substring
+    ) -> Range<String.Index>? {
+        if let exactRange = reading.range(of: normalizedReading) {
+            return exactRange
+        }
+
+        let spokenParticle: String?
+        switch surface {
+        case "は":
+            spokenParticle = "わ"
+        case "へ":
+            spokenParticle = "え"
+        case "を":
+            spokenParticle = "お"
+        default:
+            spokenParticle = nil
+        }
+
+        guard let spokenParticle else { return nil }
+        return reading.range(of: spokenParticle)
     }
 
     private struct SurfaceRun {
