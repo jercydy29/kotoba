@@ -1,6 +1,37 @@
 import XCTest
 @testable import AudioTranscriber
 
+final class TranslationServerWarmupPolicyTests: XCTestCase {
+    func testSuccessfulWarmupIsSkippedUntilRefreshIntervalExpires() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var policy = TranslationServerWarmupPolicy()
+
+        XCTAssertTrue(policy.begin(at: start, refreshInterval: 300))
+        policy.finish(success: true, at: start)
+
+        XCTAssertFalse(policy.begin(at: start.addingTimeInterval(299), refreshInterval: 300))
+        XCTAssertTrue(policy.begin(at: start.addingTimeInterval(300), refreshInterval: 300))
+    }
+
+    func testFailedWarmupCanRetryImmediately() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var policy = TranslationServerWarmupPolicy()
+
+        XCTAssertTrue(policy.begin(at: start))
+        policy.finish(success: false, at: start)
+
+        XCTAssertTrue(policy.begin(at: start))
+    }
+
+    func testConcurrentWarmupIsDeduplicated() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var policy = TranslationServerWarmupPolicy()
+
+        XCTAssertTrue(policy.begin(at: start))
+        XCTAssertFalse(policy.begin(at: start.addingTimeInterval(1)))
+    }
+}
+
 final class FreeTranslationQuotaTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!

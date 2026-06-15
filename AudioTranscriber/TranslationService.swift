@@ -1,5 +1,37 @@
 import Foundation
 
+struct TranslationServerWarmupPolicy {
+    static let defaultRefreshInterval: TimeInterval = 5 * 60
+
+    private(set) var lastCompletedAt: Date?
+    private(set) var isInProgress = false
+
+    mutating func begin(
+        at date: Date,
+        refreshInterval: TimeInterval = Self.defaultRefreshInterval
+    ) -> Bool {
+        guard !isInProgress else { return false }
+
+        if let lastCompletedAt {
+            let elapsed = date.timeIntervalSince(lastCompletedAt)
+            if elapsed >= 0, elapsed < refreshInterval {
+                return false
+            }
+        }
+
+        isInProgress = true
+        return true
+    }
+
+    mutating func finish(success: Bool, at date: Date) {
+        guard isInProgress else { return }
+        isInProgress = false
+        if success {
+            lastCompletedAt = date
+        }
+    }
+}
+
 @MainActor
 class TranslationService: ObservableObject {
     @Published var translatedText = ""
@@ -8,16 +40,17 @@ class TranslationService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private var activeRequestID = UUID()
-    private var isServerWarmupInProgress = false
-    private var hasCompletedServerWarmup = false
+    private var serverWarmupPolicy = TranslationServerWarmupPolicy()
     var currentTask: Task<Void, Never>?
 
     func prewarmServer() async {
-        guard !hasCompletedServerWarmup, !isServerWarmupInProgress else { return }
         guard let url = URL(string: serverURL) else { return }
+        guard serverWarmupPolicy.begin(at: Date()) else { return }
 
-        isServerWarmupInProgress = true
-        defer { isServerWarmupInProgress = false }
+        var succeeded = false
+        defer {
+            serverWarmupPolicy.finish(success: succeeded, at: Date())
+        }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -38,7 +71,7 @@ class TranslationService: ObservableObject {
                   (200..<300).contains(httpResponse.statusCode) else {
                 return
             }
-            hasCompletedServerWarmup = true
+            succeeded = true
         } catch is CancellationError {
             return
         } catch {
@@ -135,6 +168,7 @@ class TranslationService: ObservableObject {
             if httpResponse.statusCode == 200 {
                 // SSE streaming response — read events line by line.
                 var accumulatedContent = ""
+                var receivedCompleteEvent = false
 
                 for try await line in bytes.lines {
                     guard !Task.isCancelled, activeRequestID == requestID else { return }
@@ -161,6 +195,14 @@ class TranslationService: ObservableObject {
                     case "complete":
                         // Final parsed translation payload (JSON-stringified).
                         if let translation = event["translation"] as? String {
+                            receivedCompleteEvent = true
+                            if activeRequestID == requestID {
+                                translatedText = translation
+                            }
+                        }
+
+                    case "preview":
+                        if let translation = event["translation"] as? String {
                             if activeRequestID == requestID {
                                 translatedText = translation
                             }
@@ -179,7 +221,7 @@ class TranslationService: ObservableObject {
                 }
 
                 // Stream ended without a complete or error event.
-                if activeRequestID == requestID && translatedText.isEmpty && errorMessage == nil {
+                if activeRequestID == requestID && !receivedCompleteEvent && errorMessage == nil {
                     if accumulatedContent.isEmpty {
                         errorMessage = "No response from server."
                     } else {
