@@ -185,6 +185,71 @@ test("cold translation returns before Sudachi warmup", async () => {
   await backgroundTasks[0];
 });
 
+test("cold vocabulary translation overlaps Sudachi warmup with OpenAI", { timeout: 2000 }, async () => {
+  setTestEnv();
+  resetSudachiWarmupForTesting();
+  let resolveWarmupStarted;
+  const warmupStarted = new Promise((resolve) => {
+    resolveWarmupStarted = resolve;
+  });
+  let warmupInProgress = false;
+  let openAIStartedDuringWarmup = false;
+
+  globalThis.__sudachiTestTokenizer = async (text) => {
+    if (text === "日本語") {
+      warmupInProgress = true;
+      resolveWarmupStarted();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      warmupInProgress = false;
+    }
+
+    return Array.from(text).map((surface) => ({
+      surface,
+      normalized_form: surface,
+      reading_form: surface,
+      dictionary_form: surface,
+      poses: /[。\uE000\uE001\uE002]/u.test(surface) ? ["補助記号"] : ["名詞"],
+    }));
+  };
+
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
+        create: async () => {
+          await warmupStarted;
+          openAIStartedDuringWarmup = warmupInProgress;
+          return {
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  correctedEnglish: "Hello.",
+                  japanese: "こんにちは。",
+                  reading: "konnichiwa.",
+                  vocabulary: [
+                    { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
+                  ],
+                }),
+              },
+            }],
+          };
+        },
+      },
+    },
+  };
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(openAIStartedDuringWarmup, true);
+  assert.equal(JSON.parse(res.payload.translation).vocabulary[0].word, "こんにちは");
+});
+
 test("translate warmup initializes Sudachi without OpenAI or quota usage", async () => {
   setTestEnv();
   process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
@@ -698,8 +763,8 @@ test("translate preserves vocabulary when analysis is unavailable", async () => 
   ]);
   assert.deepEqual(translation.furiganaTokens, []);
   assert.equal(metrics[0].vocabularyValidationMode, "unvalidated");
-  assert.equal(backgroundTasks.length, 1);
-  await backgroundTasks[0];
+  assert.equal(metrics[0].sudachiWarmupMode, "overlapped");
+  assert.equal(backgroundTasks.length, 0);
 });
 
 test("streaming translate returns grounded vocabulary in the complete event", async () => {
@@ -735,8 +800,13 @@ test("streaming translate returns grounded vocabulary in the complete event", as
   );
 
   assert.equal(res.statusCode, 200);
-  const complete = parseSSEEvents(res).find((event) => event.type === "complete");
+  const events = parseSSEEvents(res);
+  const preview = events.find((event) => event.type === "preview");
+  const complete = events.find((event) => event.type === "complete");
+  const previewTranslation = JSON.parse(preview.translation);
   const translation = JSON.parse(complete.translation);
+  assert.equal(previewTranslation.japanese, "それは私じゃない。");
+  assert.deepEqual(previewTranslation.vocabulary, []);
   assert.deepEqual(translation.vocabulary.map((entry) => entry.word), ["それ", "私"]);
 });
 
