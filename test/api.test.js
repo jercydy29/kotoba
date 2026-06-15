@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import challengeHandler from "../api/app-attest-challenge.js";
 import registerHandler from "../api/app-attest-register.js";
-import translateHandler, { resetSudachiWarmupForTesting } from "../api/translate.js";
+import translateHandler, {
+  resetSudachiWarmupForTesting,
+  warmUpSudachiForTesting,
+} from "../api/translate.js";
 import suggestReplyHandler from "../api/suggest-reply.js";
 import { resetAppAttestMemory } from "../api/_app-attest.js";
 import { resetRateLimitMemory } from "../api/_rate-limit.js";
@@ -185,22 +188,26 @@ test("cold translation returns before Sudachi warmup", async () => {
   await backgroundTasks[0];
 });
 
-test("cold vocabulary translation overlaps Sudachi warmup with OpenAI", { timeout: 2000 }, async () => {
+test("cold vocabulary translation returns before Sudachi warmup completes", { timeout: 2000 }, async () => {
   setTestEnv();
   resetSudachiWarmupForTesting();
+  const metrics = [];
+  const backgroundTasks = [];
   let resolveWarmupStarted;
   const warmupStarted = new Promise((resolve) => {
     resolveWarmupStarted = resolve;
   });
-  let warmupInProgress = false;
-  let openAIStartedDuringWarmup = false;
+  let releaseWarmup;
+  const warmupRelease = new Promise((resolve) => {
+    releaseWarmup = resolve;
+  });
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+  globalThis.__waitUntilTestSink = (promise) => backgroundTasks.push(promise);
 
   globalThis.__sudachiTestTokenizer = async (text) => {
     if (text === "日本語") {
-      warmupInProgress = true;
       resolveWarmupStarted();
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      warmupInProgress = false;
+      await warmupRelease;
     }
 
     return Array.from(text).map((surface) => ({
@@ -215,23 +222,89 @@ test("cold vocabulary translation overlaps Sudachi warmup with OpenAI", { timeou
   globalThis.__openAITestClient = {
     chat: {
       completions: {
+        create: async () => ({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                correctedEnglish: "Hello.",
+                japanese: "こんにちは。",
+                reading: "konnichiwa.",
+                vocabulary: [
+                  { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
+                ],
+              }),
+            },
+          }],
+        }),
+      },
+    },
+  };
+
+  const startedAt = performance.now();
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", showVocabulary: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+  const responseMs = performance.now() - startedAt;
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.payload.translation).vocabulary[0].word, "こんにちは");
+  assert.equal(metrics[0].vocabularyValidationMode, "deferred");
+  assert.equal(metrics[0].furiganaMode, "client_fallback");
+  assert.equal(metrics[0].sudachiWarmupMode, "deferred");
+  assert.equal(backgroundTasks.length, 1);
+  assert.ok(responseMs < 500, `Cold vocabulary translation took ${responseMs.toFixed(2)}ms`);
+
+  await warmupStarted;
+  releaseWarmup();
+  await backgroundTasks[0];
+});
+
+test("translate warmup initializes Sudachi and OpenAI without quota usage", async () => {
+  setTestEnv();
+  resetSudachiWarmupForTesting();
+  process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
+  const calls = [];
+  installTranslationMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+  const metrics = [];
+  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
+
+  const warmup = await call(
+    translateHandler,
+    makeReq({ body: { warmup: true }, headers })
+  );
+
+  const translation = await call(
+    translateHandler,
+    makeReq({ body: { text: "hello" }, headers })
+  );
+
+  assert.equal(warmup.statusCode, 200);
+  assert.deepEqual(warmup.payload, { ready: true, sudachiReady: true });
+  assert.equal(warmup.headers["RateLimit-Limit"], undefined);
+  assert.equal(translation.statusCode, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].max_completion_tokens, 128);
+  assert.equal(calls[0].reasoning_effort, "low");
+  assert.deepEqual(calls[0].response_format, calls[1].response_format);
+  assert.match(calls[0].messages[0].content, /Vocabulary is required/);
+  assert.equal(metrics[0].warmup, true);
+  assert.equal(typeof metrics[0].timings.furigana_ms, "number");
+  assert.equal(typeof metrics[0].timings.openai_warmup_ms, "number");
+});
+
+test("translate warmup fails when OpenAI warmup fails", async () => {
+  setTestEnv();
+  resetSudachiWarmupForTesting();
+  globalThis.__openAITestClient = {
+    chat: {
+      completions: {
         create: async () => {
-          await warmupStarted;
-          openAIStartedDuringWarmup = warmupInProgress;
-          return {
-            choices: [{
-              message: {
-                content: JSON.stringify({
-                  correctedEnglish: "Hello.",
-                  japanese: "こんにちは。",
-                  reading: "konnichiwa.",
-                  vocabulary: [
-                    { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
-                  ],
-                }),
-              },
-            }],
-          };
+          throw new Error("test OpenAI warmup failure");
         },
       },
     },
@@ -240,17 +313,16 @@ test("cold vocabulary translation overlaps Sudachi warmup with OpenAI", { timeou
   const res = await call(
     translateHandler,
     makeReq({
-      body: { text: "hello", showVocabulary: true },
+      body: { warmup: true },
       headers: { authorization: "Bearer test-secret" },
     })
   );
 
-  assert.equal(res.statusCode, 200);
-  assert.equal(openAIStartedDuringWarmup, true);
-  assert.equal(JSON.parse(res.payload.translation).vocabulary[0].word, "こんにちは");
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.payload.detail, "openai_warmup_failed");
 });
 
-test("translate warmup initializes Sudachi without OpenAI or quota usage", async () => {
+test("translate warmup reports a missing OpenAI configuration", async () => {
   setTestEnv();
   process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
   delete process.env.OPENAI_API_KEY;
@@ -271,13 +343,12 @@ test("translate warmup initializes Sudachi without OpenAI or quota usage", async
     makeReq({ body: { text: "hello" }, headers })
   );
 
-  assert.equal(warmup.statusCode, 200);
-  assert.deepEqual(warmup.payload, { ready: true });
+  assert.equal(warmup.statusCode, 503);
+  assert.equal(warmup.payload.detail, "missing_openai_api_key");
   assert.equal(warmup.headers["RateLimit-Limit"], undefined);
   assert.equal(translation.statusCode, 200);
   assert.equal(calls.length, 1);
   assert.equal(metrics[0].warmup, true);
-  assert.equal(typeof metrics[0].timings.furigana_ms, "number");
 });
 
 test("translate allows a standard request", async () => {
@@ -762,13 +833,16 @@ test("translate preserves vocabulary when analysis is unavailable", async () => 
     { word: "こんにちは", reading: "こんにちは", meaning: "hello" },
   ]);
   assert.deepEqual(translation.furiganaTokens, []);
-  assert.equal(metrics[0].vocabularyValidationMode, "unvalidated");
-  assert.equal(metrics[0].sudachiWarmupMode, "overlapped");
-  assert.equal(backgroundTasks.length, 0);
+  assert.equal(metrics[0].vocabularyValidationMode, "deferred");
+  assert.equal(metrics[0].sudachiWarmupMode, "deferred");
+  assert.equal(backgroundTasks.length, 1);
+  await backgroundTasks[0];
 });
 
 test("streaming translate returns grounded vocabulary in the complete event", async () => {
   setTestEnv();
+  resetSudachiWarmupForTesting();
+  await warmUpSudachiForTesting();
   const content = JSON.stringify({
     correctedEnglish: "That was not me.",
     japanese: "それは私じゃない。",
@@ -812,6 +886,8 @@ test("streaming translate returns grounded vocabulary in the complete event", as
 
 test("translate attaches Sudachi furigana for adjective stems", async () => {
   setTestEnv();
+  resetSudachiWarmupForTesting();
+  await warmUpSudachiForTesting();
   const calls = [];
   installTranslationMock(calls, {
     japanese: "こだわり強すぎじゃん。",
@@ -836,6 +912,8 @@ test("translate attaches Sudachi furigana for adjective stems", async () => {
 
 test("translate keeps contextual nani reading with Sudachi", async () => {
   setTestEnv();
+  resetSudachiWarmupForTesting();
+  await warmUpSudachiForTesting();
   const calls = [];
   installTranslationMock(calls, {
     japanese: "一体何を信じるのだ？",
@@ -860,6 +938,8 @@ test("translate keeps contextual nani reading with Sudachi", async () => {
 
 test("translate reads standalone nani before a verb", async () => {
   setTestEnv();
+  resetSudachiWarmupForTesting();
+  await warmUpSudachiForTesting();
   const calls = [];
   installTranslationMock(calls, {
     japanese: "何見てんだよ、バカ。",
