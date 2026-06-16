@@ -1079,6 +1079,8 @@ test("suggest reply can route DeepSeek requests to V4 Pro", async () => {
   assert.equal(calls[0].response_format.type, "json_object");
   assert.equal(calls[0].response_format.json_schema, undefined);
   assert.deepEqual(calls[0].thinking, { type: "disabled" });
+  assert.match(calls[0].messages[0].content, /valid JSON object/);
+  assert.match(calls[0].messages[0].content, /"reply"/);
 });
 
 test("app attest registers a verified key", async () => {

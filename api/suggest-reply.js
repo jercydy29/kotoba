@@ -41,7 +41,10 @@ Rules for the English translation:
 - Not a literal word-for-word translation. Match register (casual/polite).
 
 Output:
-Put the Japanese reply in "reply" and its English translation in "translation".`;
+Respond with ONLY one compact valid JSON object. No markdown, code fences, or commentary.
+
+The JSON object must use exactly these keys:
+{"reply":"<Japanese reply>","translation":"<natural English translation>"}`;
 
 const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
 
