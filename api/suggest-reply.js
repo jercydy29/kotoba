@@ -1,4 +1,11 @@
-import { createOpenAIClient } from "./_openai.js";
+import {
+  completionOptionsForProvider,
+  createOpenAIClient,
+  isAIProviderConfigured,
+  missingAIProviderKeyDetail,
+  modelForProvider,
+  resolveAIProvider,
+} from "./_openai.js";
 import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
@@ -36,7 +43,14 @@ Rules for the English translation:
 Output:
 Put the Japanese reply in "reply" and its English translation in "translation".`;
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-5.4-mini";
+const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
+
+function resolveModel(provider) {
+  return modelForProvider(provider, "standard", {
+    standard: DEFAULT_OPENAI_MODEL,
+    mini: DEFAULT_OPENAI_MODEL,
+  });
+}
 
 const REPLY_SCHEMA = {
   type: "object",
@@ -48,11 +62,12 @@ const REPLY_SCHEMA = {
   additionalProperties: false,
 };
 
-function openAIErrorPayload(err) {
+function openAIErrorPayload(err, provider, model) {
   return {
     error: "Suggestion failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
-    model: MODEL,
+    provider,
+    model,
   };
 }
 
@@ -65,6 +80,8 @@ export default async function handler(req, res) {
   if (authResponse) return authResponse;
 
   const { japanese, context, previousReplies, thread, targetSpeaker } = req.body || {};
+  const provider = resolveAIProvider();
+  const model = resolveModel(provider);
 
   const normalizedThread = Array.isArray(thread)
     ? thread
@@ -89,11 +106,11 @@ export default async function handler(req, res) {
   if (trimmedContext.length > 500) {
     return res.status(400).json({ error: "Context exceeds 500 character limit" });
   }
-  if (!process.env.OPENAI_API_KEY) {
-    console.error("OpenAI error: OPENAI_API_KEY is not configured");
+  if (!isAIProviderConfigured(provider)) {
+    console.error("AI provider error: API key is not configured", { provider });
     return res.status(500).json({
       error: "Suggestion service is not configured. Please try again later.",
-      detail: "missing_openai_api_key",
+      detail: missingAIProviderKeyDetail(provider),
     });
   }
   const rateLimit = await checkRateLimit(req, "suggest-reply");
@@ -112,7 +129,7 @@ export default async function handler(req, res) {
       resetSeconds: rateLimit.resetSeconds,
     });
   }
-  const openai = createOpenAIClient();
+  const openai = createOpenAIClient(provider);
 
   const repliesToAvoid = Array.isArray(previousReplies)
     ? previousReplies
@@ -136,8 +153,8 @@ export default async function handler(req, res) {
     : `${threadBlock}${previousReplyBlock}`;
 
   try {
-    const completion = await openai.chat.completions.create({
-      model: MODEL,
+    const completion = await openai.chat.completions.create(completionOptionsForProvider(provider, {
+      model,
       reasoning_effort: "low",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
@@ -147,7 +164,7 @@ export default async function handler(req, res) {
         type: "json_schema",
         json_schema: { name: "reply", strict: true, schema: REPLY_SCHEMA },
       },
-    });
+    }));
 
     const raw = completion.choices[0]?.message?.content?.trim();
     if (!raw) {
@@ -179,8 +196,9 @@ export default async function handler(req, res) {
       status: err?.status,
       code: err?.code,
       type: err?.type,
-      model: MODEL,
+      provider,
+      model,
     });
-    return res.status(500).json(openAIErrorPayload(err));
+    return res.status(500).json(openAIErrorPayload(err, provider, model));
   }
 }

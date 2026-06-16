@@ -6,7 +6,14 @@ import {
   startTiming,
 } from "./_timing.js";
 import { waitUntil } from "@vercel/functions";
-import { createOpenAIClient } from "./_openai.js";
+import {
+  completionOptionsForProvider,
+  createOpenAIClient,
+  isAIProviderConfigured,
+  missingAIProviderKeyDetail,
+  modelForProvider,
+  resolveAIProvider,
+} from "./_openai.js";
 import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
@@ -313,6 +320,7 @@ async function finalizeTranslation(
   translation,
   showVocabulary,
   openai,
+  provider,
   selectedModel
 ) {
   let japaneseTokens = null;
@@ -346,6 +354,7 @@ async function finalizeTranslation(
           try {
             const repairedVocabulary = await repairVocabulary(
               openai,
+              provider,
               selectedModel,
               translation,
               grounded.missingLexemes.map((token) => token.surface)
@@ -628,16 +637,8 @@ function translationPreview(content) {
   };
 }
 
-// Use GPT-5.4 mini for all translations.
-// Both tiers map to the same model — the tier value is still passed
-// through for rate-limit bucketing.
-const MODEL = "gpt-5.4-mini";
-const MINI_MODEL = "gpt-5.4-mini";
-
-const MODEL_BY_TIER = {
-  standard: MODEL,
-  mini: MINI_MODEL,
-};
+const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
+const DEFAULT_OPENAI_MINI_MODEL = "gpt-5.4-mini";
 
 const SOURCE_LANGUAGE_NAMES = {
   "en-US": "English",
@@ -656,12 +657,15 @@ const SOURCE_LANGUAGE_NAMES = {
   "ru-RU": "Russian",
 };
 
-function resolveModel(tier) {
-  return MODEL_BY_TIER[tier] || MODEL;
+function resolveModel(provider, tier) {
+  return modelForProvider(provider, tier, {
+    standard: DEFAULT_OPENAI_MODEL,
+    mini: DEFAULT_OPENAI_MINI_MODEL,
+  });
 }
 
-async function warmUpOpenAI(openai, selectedModel) {
-  await openai.chat.completions.create({
+async function warmUpOpenAI(openai, provider, selectedModel) {
+  await openai.chat.completions.create(completionOptionsForProvider(provider, {
     model: selectedModel,
     messages: [
       { role: "system", content: DEFAULT_PROMPT + VOCABULARY_PROMPT },
@@ -680,14 +684,15 @@ async function warmUpOpenAI(openai, selectedModel) {
     response_format: TRANSLATION_RESPONSE_FORMAT,
     max_completion_tokens: 128,
     reasoning_effort: "low",
-  });
+  }));
 }
 
-function openAIErrorPayload(err, model = MODEL) {
+function openAIErrorPayload(err, model = DEFAULT_OPENAI_MODEL, provider = "openai") {
   return {
     error: "Translation failed. Please try again.",
     detail: err?.code || err?.type || err?.status || "openai_error",
     model,
+    provider,
   };
 }
 
@@ -723,11 +728,12 @@ function mergeVocabulary(...lists) {
 
 async function repairVocabulary(
   openai,
+  provider,
   selectedModel,
   translation,
   missingSurfaces
 ) {
-  const completion = await openai.chat.completions.create({
+  const completion = await openai.chat.completions.create(completionOptionsForProvider(provider, {
     model: selectedModel,
     messages: [
       { role: "system", content: VOCABULARY_REPAIR_PROMPT },
@@ -742,7 +748,7 @@ async function repairVocabulary(
       },
     ],
     response_format: VOCABULARY_REPAIR_RESPONSE_FORMAT,
-  });
+  }));
 
   const content = completion.choices[0]?.message?.content;
   if (!content) throw new Error("No vocabulary repair response");
@@ -790,20 +796,23 @@ async function handleTranslation(req, res) {
     warmup,
   } = req.body || {};
 
+  const provider = resolveAIProvider();
+
   if (warmup === true) {
-    const selectedModel = resolveModel(tier);
+    const selectedModel = resolveModel(provider, tier);
     setTimingMetadata(req, {
       warmup: true,
+      provider,
       model: selectedModel,
     });
-    if (!process.env.OPENAI_API_KEY) {
+    if (!isAIProviderConfigured(provider)) {
       return res.status(503).json({
         error: "Translation warmup failed. Please try again shortly.",
-        detail: "missing_openai_api_key",
+        detail: missingAIProviderKeyDetail(provider),
       });
     }
 
-    const openai = createOpenAIClient();
+    const openai = createOpenAIClient(provider);
     const sudachiWarmup = (async () => {
       const startedAt = startTiming();
       try {
@@ -815,7 +824,7 @@ async function handleTranslation(req, res) {
     const openAIWarmup = (async () => {
       const startedAt = startTiming();
       try {
-        return await warmUpOpenAI(openai, selectedModel);
+        return await warmUpOpenAI(openai, provider, selectedModel);
       } finally {
         recordTiming(req, "openai_warmup_ms", startedAt);
       }
@@ -845,21 +854,22 @@ async function handleTranslation(req, res) {
   if (text.length > 500) {
     return res.status(400).json({ error: "Text exceeds 500 character limit" });
   }
-  const selectedModel = resolveModel(tier);
+  const selectedModel = resolveModel(provider, tier);
   setTimingMetadata(req, {
+    provider,
     model: selectedModel,
     tier: tier === "mini" ? "mini" : "standard",
     streaming: stream === true,
   });
 
-  if (!process.env.OPENAI_API_KEY) {
-    console.error("OpenAI error: OPENAI_API_KEY is not configured");
+  if (!isAIProviderConfigured(provider)) {
+    console.error("AI provider error: API key is not configured", { provider });
     return res.status(500).json({
       error: "Translation service is not configured. Please try again later.",
-      detail: "missing_openai_api_key",
+      detail: missingAIProviderKeyDetail(provider),
     });
   }
-  const openai = createOpenAIClient();
+  const openai = createOpenAIClient(provider);
 
   // Build prompts
   let systemPrompt = DEFAULT_PROMPT;
@@ -935,7 +945,7 @@ async function handleTranslation(req, res) {
 
     const openAIStartedAt = startTiming();
     try {
-      const streamResponse = await openai.chat.completions.create({
+      const streamResponse = await openai.chat.completions.create(completionOptionsForProvider(provider, {
         model: selectedModel,
         messages: [
           { role: "system", content: systemPrompt },
@@ -943,7 +953,7 @@ async function handleTranslation(req, res) {
         ],
         response_format: TRANSLATION_RESPONSE_FORMAT,
         stream: true,
-      });
+      }));
       recordTiming(req, "openai_connect_ms", openAIStartedAt);
 
       let fullContent = "";
@@ -1000,12 +1010,13 @@ async function handleTranslation(req, res) {
         translation,
         Boolean(showVocabulary),
         openai,
+        provider,
         selectedModel
       );
 
       const payload = { translation: JSON.stringify(translation) };
       if (includeDebug === true) {
-        payload.debug = { model: selectedModel };
+        payload.debug = { provider, model: selectedModel };
       }
       sendSSE("complete", payload);
       sendSSE("done");
@@ -1018,9 +1029,10 @@ async function handleTranslation(req, res) {
         status: err?.status,
         code: err?.code,
         type: err?.type,
+        provider,
         model: selectedModel,
       });
-      sendSSE("error", openAIErrorPayload(err, selectedModel));
+      sendSSE("error", openAIErrorPayload(err, selectedModel, provider));
       sendSSE("done");
       res.end();
     }
@@ -1032,14 +1044,14 @@ async function handleTranslation(req, res) {
   // -------------------------------------------------------------------------
   const openAIStartedAt = startTiming();
   try {
-    const completion = await openai.chat.completions.create({
+    const completion = await openai.chat.completions.create(completionOptionsForProvider(provider, {
       model: selectedModel,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
       response_format: TRANSLATION_RESPONSE_FORMAT,
-    });
+    }));
     recordTiming(req, "openai_total_ms", openAIStartedAt);
 
     const translationContent = completion.choices[0]?.message?.content;
@@ -1062,12 +1074,13 @@ async function handleTranslation(req, res) {
       translation,
       Boolean(showVocabulary),
       openai,
+      provider,
       selectedModel
     );
 
     const payload = { translation: JSON.stringify(translation) };
     if (includeDebug === true) {
-      payload.debug = { model: selectedModel };
+      payload.debug = { provider, model: selectedModel };
     }
     const response = res.status(200).json(payload);
     scheduleSudachiWarmup();
@@ -1079,9 +1092,10 @@ async function handleTranslation(req, res) {
       status: err?.status,
       code: err?.code,
       type: err?.type,
+      provider,
       model: selectedModel,
     });
-    return res.status(500).json(openAIErrorPayload(err, selectedModel));
+    return res.status(500).json(openAIErrorPayload(err, selectedModel, provider));
   }
 }
 

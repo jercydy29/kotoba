@@ -57,6 +57,15 @@ function setTestEnv() {
   globalThis.__apiTimingTestSink = () => {};
   process.env.APP_SECRET = "test-secret";
   process.env.OPENAI_API_KEY = "test-openai-key";
+  process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+  delete process.env.AI_PROVIDER;
+  delete process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_TRANSLATION_MODEL;
+  delete process.env.OPENAI_TRANSLATION_MINI_MODEL;
+  delete process.env.OPENAI_MINI_MODEL;
+  delete process.env.DEEPSEEK_MODEL;
+  delete process.env.DEEPSEEK_MINI_MODEL;
+  delete process.env.DEEPSEEK_BASE_URL;
   delete process.env.APP_ATTEST_REQUIRED;
   delete process.env.APP_ATTEST_ALLOW_DEVELOPMENT;
   delete process.env.APP_ATTEST_TEAM_ID;
@@ -143,6 +152,14 @@ test.afterEach(() => {
   delete globalThis.__apiTimingTestSink;
   delete globalThis.__waitUntilTestSink;
   delete globalThis.__sudachiTestTokenizer;
+  delete process.env.AI_PROVIDER;
+  delete process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_TRANSLATION_MODEL;
+  delete process.env.OPENAI_TRANSLATION_MINI_MODEL;
+  delete process.env.OPENAI_MINI_MODEL;
+  delete process.env.DEEPSEEK_MODEL;
+  delete process.env.DEEPSEEK_MINI_MODEL;
+  delete process.env.DEEPSEEK_BASE_URL;
   resetRateLimitMemory();
   resetAppAttestMemory();
 });
@@ -392,6 +409,30 @@ test("translate allows a mini request", async () => {
   assert.equal(calls[0].model, "gpt-5.4-mini");
   assert.equal(res.payload.debug.model, "gpt-5.4-mini");
   assert.equal(res.headers["RateLimit-Limit"], "60");
+});
+
+test("translate can route DeepSeek requests to V4 Pro", async () => {
+  setTestEnv();
+  process.env.AI_PROVIDER = "deepseek";
+  const calls = [];
+  installTranslationMock(calls);
+
+  const res = await call(
+    translateHandler,
+    makeReq({
+      body: { text: "hello", includeDebug: true },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "deepseek-v4-pro");
+  assert.equal(calls[0].response_format.type, "json_object");
+  assert.equal(calls[0].response_format.json_schema, undefined);
+  assert.deepEqual(calls[0].thinking, { type: "disabled" });
+  assert.equal(res.payload.debug.provider, "deepseek");
+  assert.equal(res.payload.debug.model, "deepseek-v4-pro");
 });
 
 test("translate sends the selected source language as trusted metadata", async () => {
@@ -1016,6 +1057,28 @@ test("suggest reply rate limits requests", async () => {
   assert.equal(second.statusCode, 429);
   assert.equal(second.payload.detail, "rate_limited");
   assert.equal(calls.length, 1);
+});
+
+test("suggest reply can route DeepSeek requests to V4 Pro", async () => {
+  setTestEnv();
+  process.env.AI_PROVIDER = "deepseek";
+  const calls = [];
+  installSuggestionMock(calls);
+
+  const res = await call(
+    suggestReplyHandler,
+    makeReq({
+      body: { japanese: "元気？" },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "deepseek-v4-pro");
+  assert.equal(calls[0].response_format.type, "json_object");
+  assert.equal(calls[0].response_format.json_schema, undefined);
+  assert.deepEqual(calls[0].thinking, { type: "disabled" });
 });
 
 test("app attest registers a verified key", async () => {

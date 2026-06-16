@@ -6,7 +6,11 @@ Vercel API functions for Kotoba translation and reply suggestions.
 
 Set these variables in the Vercel project before deploying production builds:
 
-- `OPENAI_API_KEY`: OpenAI API key used by the API functions.
+- `AI_PROVIDER`: optional provider selector. Defaults to `openai`; set to `deepseek` to use DeepSeek.
+- `OPENAI_API_KEY`: OpenAI API key used when `AI_PROVIDER` is unset or `openai`.
+- `DEEPSEEK_API_KEY`: DeepSeek API key used when `AI_PROVIDER=deepseek`.
+- `DEEPSEEK_MODEL`: optional DeepSeek model override. Defaults to `deepseek-v4-pro`.
+- `DEEPSEEK_MINI_MODEL`: optional DeepSeek model override for mini-tier translation requests. Defaults to `DEEPSEEK_MODEL`.
 - `APP_SECRET`: current shared app secret. This is temporary and should be removed after App Attest is live.
 - `UPSTASH_REDIS_REST_URL`: Upstash Redis REST URL from the Vercel Upstash integration.
 - `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST token from the Vercel Upstash integration.
@@ -72,7 +76,7 @@ Important translation timings:
 
 `instanceFirstRequest`, `instanceAgeMs`, `processUptimeMs`, and `region` help
 compare likely cold requests with warm requests. Logs include request metadata
-such as model, tier, and `furiganaMode`. A cold analyzer uses
+such as provider, model, tier, and `furiganaMode`. A cold analyzer uses
 `client_fallback` so the response is not blocked while Sudachi warms in the
 background; later requests can use `server`. Logs never include translation
 text or App Attest credentials.
