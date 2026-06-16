@@ -29,6 +29,76 @@ private struct InputFramePreferenceKey: PreferenceKey {
     }
 }
 
+struct TranslationContextSelection: Equatable {
+    let selectedContextTag: String
+    let translationContext: String
+    let appliedCustomContext: String
+    let contextTagBeforeCustom: String
+}
+
+struct RecentPhraseContextRestorationState: Equatable {
+    private(set) var previousSelection: TranslationContextSelection?
+    private(set) var activeIdentity: TranslationIdentity?
+    private(set) var activeTranslatedText = ""
+
+    mutating func beginRestoring(
+        _ phrase: RecentPhrase,
+        previousSelection: TranslationContextSelection
+    ) {
+        if self.previousSelection == nil {
+            self.previousSelection = previousSelection
+        }
+        activeIdentity = TranslationIdentity(
+            sourceText: phrase.sourceText,
+            sourceLanguage: phrase.sourceLanguage,
+            contextTag: phrase.contextTag,
+            customContext: phrase.customContext
+        )
+        activeTranslatedText = phrase.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    mutating func takeSelectionForClearedEntry(
+        identity: TranslationIdentity,
+        translatedText: String
+    ) -> TranslationContextSelection? {
+        defer { invalidate() }
+
+        guard activeIdentity == identity,
+              activeTranslatedText == translatedText.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return nil
+        }
+
+        return previousSelection
+    }
+
+    mutating func invalidateIfSourceChanged(to sourceText: String) {
+        guard let activeIdentity else { return }
+        if sourceText.trimmingCharacters(in: .whitespacesAndNewlines) != activeIdentity.sourceText {
+            invalidate()
+        }
+    }
+
+    mutating func invalidateIfLanguageChanged(to sourceLanguage: String) {
+        guard let activeIdentity else { return }
+        if TranslationIdentity.normalizedSourceLanguage(sourceLanguage) != activeIdentity.sourceLanguage {
+            invalidate()
+        }
+    }
+
+    mutating func invalidateIfCustomContextDraftChanged(to customContext: String) {
+        guard let activeIdentity else { return }
+        if customContext.trimmingCharacters(in: .whitespacesAndNewlines) != activeIdentity.customContext {
+            invalidate()
+        }
+    }
+
+    mutating func invalidate() {
+        previousSelection = nil
+        activeIdentity = nil
+        activeTranslatedText = ""
+    }
+}
+
 struct ContentView: View {
     private struct TranslationCacheKey: Hashable {
         let text: String
@@ -77,6 +147,7 @@ struct ContentView: View {
     @State private var appliedCustomContext = ""
     @State private var contextTagBeforeCustom = ""
     @State private var isRestoringRecentPhrase = false
+    @State private var recentPhraseContextRestoration = RecentPhraseContextRestorationState()
     @FocusState private var isContextFocused: Bool
     @State private var contextRetranslationTask: Task<Void, Never>?
     @State private var translationCache: [TranslationCacheKey: String] = [:]
@@ -325,6 +396,7 @@ struct ContentView: View {
                 scheduleParsedTranslationRefresh(for: newValue)
             }
             .onChange(of: selectedLanguageRaw) { newValue in
+                recentPhraseContextRestoration.invalidateIfLanguageChanged(to: newValue)
                 speechRecognizer.currentLocale = newValue
             }
             .onChange(of: scenePhase) { newValue in
@@ -661,6 +733,7 @@ struct ContentView: View {
                             return
                         }
                         guard selectedContextTag != tag else { return }
+                        recentPhraseContextRestoration.invalidate()
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                             selectedContextTag = tag
                             translationContext = ""
@@ -734,6 +807,7 @@ struct ContentView: View {
                         .focused($isContextFocused)
                         .disabled(!isSubscribed)
                         .onChange(of: translationContext) { newValue in
+                            recentPhraseContextRestoration.invalidateIfCustomContextDraftChanged(to: newValue)
                             if newValue.count > 500 {
                                 translationContext = String(newValue.prefix(500))
                                 return
@@ -751,6 +825,7 @@ struct ContentView: View {
 
                     if !translationContext.isEmpty {
                         Button {
+                            recentPhraseContextRestoration.invalidate()
                             translationContext = ""
                             appliedCustomContext = ""
                             selectedContextTag = contextTagBeforeCustom
@@ -846,6 +921,7 @@ struct ContentView: View {
                     .lineLimit(1...6)
                     .submitLabel(.done)
                     .onChange(of: speechRecognizer.transcribedText) { newValue in
+                        recentPhraseContextRestoration.invalidateIfSourceChanged(to: newValue)
                         if newValue.count > 500 {
                             speechRecognizer.transcribedText = String(newValue.prefix(500))
                         }
@@ -883,6 +959,7 @@ struct ContentView: View {
                             }
                         } else {
                             withAnimation(.easeInOut(duration: 0.2)) {
+                                restoreContextAfterClearingActiveRecentPhrase()
                                 speechRecognizer.transcribedText = ""
                                 translationService.translatedText = ""
                                 replyCoachService.cancel()
@@ -1904,6 +1981,10 @@ struct ContentView: View {
     }
 
     private func restoreRecentPhrase(_ phrase: RecentPhrase) {
+        recentPhraseContextRestoration.beginRestoring(
+            phrase,
+            previousSelection: currentContextSelection
+        )
         isRestoringRecentPhrase = true
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: false)
@@ -1957,6 +2038,7 @@ struct ContentView: View {
 
         guard clearsCurrentTranslator else { return }
 
+        restoreContextAfterClearingActiveRecentPhrase()
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation()
         suggestReplyService.cancel()
@@ -1969,6 +2051,7 @@ struct ContentView: View {
     }
 
     private func restoreSavedTranslation(_ translation: SavedTranslation) {
+        recentPhraseContextRestoration.invalidate()
         isRestoringRecentPhrase = true
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: false)
@@ -2053,6 +2136,7 @@ struct ContentView: View {
             showPaywall = true
             return
         }
+        recentPhraseContextRestoration.invalidate()
         appliedCustomContext = trimmed
         if !trimmed.isEmpty {
             contextTagBeforeCustom = selectedContextTag
@@ -2065,7 +2149,37 @@ struct ContentView: View {
         isTranscriptionFocused = false
         let text = speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
+        recentPhraseContextRestoration.invalidate()
         requestTranslation(for: text, consumeUsage: true, resetOutput: true)
+    }
+
+    private var currentContextSelection: TranslationContextSelection {
+        TranslationContextSelection(
+            selectedContextTag: selectedContextTag,
+            translationContext: translationContext,
+            appliedCustomContext: appliedCustomContext,
+            contextTagBeforeCustom: contextTagBeforeCustom
+        )
+    }
+
+    private func restoreContextAfterClearingActiveRecentPhrase() {
+        let currentIdentity = TranslationIdentity(
+            sourceText: speechRecognizer.transcribedText,
+            sourceLanguage: selectedLanguageRaw,
+            contextTag: effectiveContextTag,
+            customContext: effectiveCustomContext
+        )
+        guard let previousSelection = recentPhraseContextRestoration.takeSelectionForClearedEntry(
+            identity: currentIdentity,
+            translatedText: translationService.translatedText
+        ) else {
+            return
+        }
+
+        selectedContextTag = previousSelection.selectedContextTag
+        translationContext = previousSelection.translationContext
+        appliedCustomContext = previousSelection.appliedCustomContext
+        contextTagBeforeCustom = previousSelection.contextTagBeforeCustom
     }
 
     private func triggerContextRetranslation(immediate: Bool) {

@@ -343,6 +343,75 @@ final class TranslationIdentityStoreTests: XCTestCase {
         XCTAssertTrue(updatedEnglish?.variants.contains { $0.translatedText == "easy English" } ?? false)
     }
 
+    func testClearingRestoredRecentPhraseReturnsToPreviousContext() {
+        let casualSelection = TranslationContextSelection(
+            selectedContextTag: "Casual",
+            translationContext: "",
+            appliedCustomContext: "",
+            contextTagBeforeCustom: ""
+        )
+        let phrase = RecentPhrase(
+            sourceText: "What are you thinking?",
+            variants: [
+                RecentTranslationVariant(
+                    contextTag: "Formal",
+                    translatedText: "何を考えていますか？"
+                ),
+            ],
+            currentContextTag: "Formal"
+        )
+        var state = RecentPhraseContextRestorationState()
+
+        state.beginRestoring(phrase, previousSelection: casualSelection)
+
+        let restored = state.takeSelectionForClearedEntry(
+            identity: TranslationIdentity(
+                sourceText: phrase.sourceText,
+                sourceLanguage: phrase.sourceLanguage,
+                contextTag: phrase.contextTag
+            ),
+            translatedText: phrase.translatedText
+        )
+
+        XCTAssertEqual(restored, casualSelection)
+        XCTAssertNil(state.previousSelection)
+        XCTAssertNil(state.activeIdentity)
+    }
+
+    func testManualContextChangeCancelsRecentContextRestoration() {
+        let casualSelection = TranslationContextSelection(
+            selectedContextTag: "Casual",
+            translationContext: "",
+            appliedCustomContext: "",
+            contextTagBeforeCustom: ""
+        )
+        let phrase = RecentPhrase(
+            sourceText: "What are you thinking?",
+            variants: [
+                RecentTranslationVariant(
+                    contextTag: "Formal",
+                    translatedText: "何を考えていますか？"
+                ),
+            ],
+            currentContextTag: "Formal"
+        )
+        var state = RecentPhraseContextRestorationState()
+
+        state.beginRestoring(phrase, previousSelection: casualSelection)
+        state.invalidate()
+
+        let restored = state.takeSelectionForClearedEntry(
+            identity: TranslationIdentity(
+                sourceText: phrase.sourceText,
+                sourceLanguage: phrase.sourceLanguage,
+                contextTag: phrase.contextTag
+            ),
+            translatedText: phrase.translatedText
+        )
+
+        XCTAssertNil(restored)
+    }
+
     @MainActor
     func testRecentPhraseUpdateVariantIfExistsDoesNotCreateNewEntry() {
         let store = RecentPhraseStore(defaults: defaults)

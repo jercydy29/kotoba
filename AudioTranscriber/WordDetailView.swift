@@ -70,8 +70,10 @@ struct WordDetailView: View {
     @State private var loadedExtrasKey: String?
     @State private var kanjiPresentationRequestID = UUID()
     @State private var kanjiDetailPresentationOffset: CGFloat = 0
-    @State private var isKanjiTapSuppressed = false
-    @State private var kanjiTapSuppressionResetTask: Task<Void, Never>?
+    @State private var presentedDictionaryMatch: JishoWord?
+    @State private var dictionaryMatchPresentationOffset: CGFloat = 0
+    @State private var isDetailRowTapSuppressed = false
+    @State private var detailRowTapSuppressionResetTask: Task<Void, Never>?
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
@@ -147,6 +149,28 @@ struct WordDetailView: View {
             .contentShape(Rectangle())
             .offset(x: horizontalDragOffset)
             .overlay {
+                if let presentedDictionaryMatch {
+                    WordDetailView(
+                        initialWord: presentedDictionaryMatch.word,
+                        initialReading: presentedDictionaryMatch.reading,
+                        initialWordData: presentedDictionaryMatch,
+                        isPresented: Binding(
+                            get: { self.presentedDictionaryMatch != nil },
+                            set: { isPresented in
+                                guard !isPresented else { return }
+                                self.presentedDictionaryMatch = nil
+                                self.dictionaryMatchPresentationOffset = 0
+                            }
+                        )
+                    )
+                    .offset(x: dictionaryMatchPresentationOffset)
+                    .animation(
+                        .spring(response: 0.32, dampingFraction: 0.88),
+                        value: dictionaryMatchPresentationOffset
+                    )
+                    .zIndex(1)
+                }
+
                 if let selectedKanjiDetail {
                     KanjiCharacterDetailScreen(
                         initialDetail: selectedKanjiDetail,
@@ -188,6 +212,8 @@ struct WordDetailView: View {
                 kanjiPresentationRequestID = UUID()
                 selectedKanjiDetail = nil
                 kanjiDetailPresentationOffset = 0
+                presentedDictionaryMatch = nil
+                dictionaryMatchPresentationOffset = 0
             }
         }
     }
@@ -373,7 +399,7 @@ struct WordDetailView: View {
     private var scrollLockGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                updateKanjiTapSuppression(for: value.translation)
+                updateDetailRowTapSuppression(for: value.translation)
                 guard !isScrollLocked else { return }
                 if HorizontalNavigationGestureProfile.direction(for: value.translation) != nil {
                     isScrollLocked = true
@@ -381,7 +407,7 @@ struct WordDetailView: View {
             }
             .onEnded { _ in
                 isScrollLocked = false
-                scheduleKanjiTapSuppressionReset()
+                scheduleDetailRowTapSuppressionReset()
             }
     }
 
@@ -396,7 +422,7 @@ struct WordDetailView: View {
     }
 
     private func handleEdgeSwipeChanged(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        guard selectedKanjiDetail == nil else { return }
+        guard selectedKanjiDetail == nil, presentedDictionaryMatch == nil else { return }
 
         if !isEdgeSwipeActive {
             guard HorizontalNavigationGestureProfile.direction(for: value.translation) == .right else { return }
@@ -412,7 +438,7 @@ struct WordDetailView: View {
     }
 
     private func handleEdgeSwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        guard selectedKanjiDetail == nil else { return }
+        guard selectedKanjiDetail == nil, presentedDictionaryMatch == nil else { return }
         guard isEdgeSwipeActive else { return }
         isEdgeSwipeActive = false
 
@@ -431,15 +457,29 @@ struct WordDetailView: View {
         }
     }
 
-    private var isKanjiSelectionBlocked: Bool {
+    private var isDetailRowSelectionBlocked: Bool {
         selectedKanjiDetail != nil ||
+        presentedDictionaryMatch != nil ||
         isEdgeSwipeActive ||
         horizontalDragOffset > 0 ||
-        isKanjiTapSuppressed
+        isDetailRowTapSuppressed
+    }
+
+    private func presentDictionaryMatch(_ word: JishoWord) {
+        guard !isDetailRowSelectionBlocked else { return }
+
+        dictionaryMatchPresentationOffset = UIScreen.main.bounds.width
+        presentedDictionaryMatch = word
+
+        DispatchQueue.main.async {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                dictionaryMatchPresentationOffset = 0
+            }
+        }
     }
 
     private func presentKanjiDetail(_ kanjiDetail: KanjiDetail) {
-        guard !isKanjiSelectionBlocked else { return }
+        guard !isDetailRowSelectionBlocked else { return }
 
         let requestID = UUID()
         kanjiPresentationRequestID = requestID
@@ -466,7 +506,7 @@ struct WordDetailView: View {
         }
     }
 
-    private func updateKanjiTapSuppression(for translation: CGSize) {
+    private func updateDetailRowTapSuppression(for translation: CGSize) {
         let horizontalMovement = abs(translation.width)
         let verticalMovement = abs(translation.height)
         let totalMovement = hypot(horizontalMovement, verticalMovement)
@@ -478,15 +518,15 @@ struct WordDetailView: View {
             return
         }
 
-        kanjiTapSuppressionResetTask?.cancel()
-        isKanjiTapSuppressed = true
+        detailRowTapSuppressionResetTask?.cancel()
+        isDetailRowTapSuppressed = true
     }
 
-    private func scheduleKanjiTapSuppressionReset() {
-        kanjiTapSuppressionResetTask?.cancel()
-        kanjiTapSuppressionResetTask = Task { @MainActor in
+    private func scheduleDetailRowTapSuppressionReset() {
+        detailRowTapSuppressionResetTask?.cancel()
+        detailRowTapSuppressionResetTask = Task { @MainActor in
             try? await Task.sleep(for: HorizontalNavigationGestureProfile.resultTapSuppressionResetDelay)
-            isKanjiTapSuppressed = false
+            isDetailRowTapSuppressed = false
         }
     }
 
@@ -667,9 +707,7 @@ struct WordDetailView: View {
             sectionHeader("Dictionary Match")
 
             Button {
-                currentSearchWord = word.word
-                applyLoadedWord(word)
-                fetchExtras(word)
+                presentDictionaryMatch(word)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -703,6 +741,7 @@ struct WordDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .allowsHitTesting(!isDetailRowSelectionBlocked)
         }
     }
 
@@ -994,6 +1033,7 @@ struct WordDetailView: View {
             FlowLayout(spacing: 8) {
                 ForEach(word.relatedWords, id: \.self) { related in
                     Button {
+                        guard !isDetailRowSelectionBlocked else { return }
                         currentSearchWord = related
                         fetchWord(related)
                     } label: {
@@ -1010,6 +1050,8 @@ struct WordDetailView: View {
                             .shadow(color: surfaceShadow.opacity(colorScheme == .dark ? 0.55 : 0.25), radius: 6, y: 3)
                             .minimumTapTarget()
                     }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(!isDetailRowSelectionBlocked)
                 }
             }
         }
@@ -1074,7 +1116,7 @@ struct WordDetailView: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(.plain)
-                .allowsHitTesting(!isKanjiSelectionBlocked)
+                .allowsHitTesting(!isDetailRowSelectionBlocked)
                 .accessibilityLabel("Open details for \(kanji.kanji)")
             }
         }
