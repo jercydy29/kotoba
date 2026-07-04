@@ -74,34 +74,120 @@ struct SavedWord: Codable, Identifiable, Equatable {
     let meaning: String
     let timestamp: Date
 
-    init(word: String, reading: String, meaning: String) {
-        self.id = UUID()
+    init(id: UUID = UUID(), word: String, reading: String, meaning: String, timestamp: Date = Date()) {
+        self.id = id
         self.word = word.trimmingCharacters(in: .whitespacesAndNewlines)
         self.reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
         self.meaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.timestamp = Date()
+        self.timestamp = timestamp
     }
+}
+
+struct Flashcard: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let id: UUID
+    var word: String
+    var reading: String
+    var meaning: String
+    var example: String?
+    var exampleTranslation: String?
+
+    init(
+        id: UUID = UUID(),
+        word: String,
+        reading: String = "",
+        meaning: String,
+        example: String? = nil,
+        exampleTranslation: String? = nil
+    ) {
+        self.id = id
+        self.word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.meaning = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.example = example?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        self.exampleTranslation = exampleTranslation?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    init(savedWord: SavedWord) {
+        self.init(
+            id: savedWord.id,
+            word: savedWord.word,
+            reading: savedWord.reading,
+            meaning: savedWord.meaning
+        )
+    }
+
+    var savedWord: SavedWord {
+        SavedWord(id: id, word: word, reading: reading, meaning: meaning)
+    }
+}
+
+struct FlashcardDeck: Codable, Identifiable, Equatable, Sendable {
+    let id: UUID
+    var name: String
+    var cards: [Flashcard]
+    let createdAt: Date
+
+    init(id: UUID = UUID(), name: String, cards: [Flashcard] = [], createdAt: Date = Date()) {
+        self.id = id
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.cards = cards
+        self.createdAt = createdAt
+    }
+}
+
+enum FlashcardDuplicatePolicy {
+    case skip
+    case update
+}
+
+struct FlashcardImportRow: Equatable {
+    let word: String
+    let reading: String
+    let meaning: String
+    let example: String?
+    let exampleTranslation: String?
+
+    var card: Flashcard {
+        Flashcard(
+            word: word,
+            reading: reading,
+            meaning: meaning,
+            example: example,
+            exampleTranslation: exampleTranslation
+        )
+    }
+}
+
+struct FlashcardImportResult: Equatable {
+    let added: Int
+    let updated: Int
+    let skipped: Int
 }
 
 @MainActor
 class FavoritesStore: ObservableObject {
     static let shared = FavoritesStore()
+    static let savedWordsDeckID = UUID(uuidString: "B307A707-2A58-42CC-A688-62E59365197D")!
 
     @Published var translations: [SavedTranslation] = []
     @Published var words: [SavedWord] = []
+    @Published var flashcardDecks: [FlashcardDeck] = []
 
     private let defaults: UserDefaults
     private let translationsKey: String
     private let wordsKey: String
+    private let decksKey: String
 
     init(
         defaults: UserDefaults = .standard,
         translationsKey: String = "savedTranslations",
-        wordsKey: String = "savedWords"
+        wordsKey: String = "savedWords",
+        decksKey: String = "flashcardDecks"
     ) {
         self.defaults = defaults
         self.translationsKey = translationsKey
         self.wordsKey = wordsKey
+        self.decksKey = decksKey
         load()
     }
 
@@ -190,11 +276,16 @@ class FavoritesStore: ObservableObject {
         guard !words.contains(where: { $0.word == trimmedWord && $0.reading == trimmedReading }) else { return }
         words.insert(SavedWord(word: trimmedWord, reading: trimmedReading, meaning: meaning), at: 0)
         saveWords()
+        syncSavedWordsDeck()
     }
 
     func removeWord(_ savedWord: SavedWord) {
         words.removeAll { $0.id == savedWord.id }
         saveWords()
+        if let index = flashcardDecks.firstIndex(where: { $0.id == Self.savedWordsDeckID }) {
+            flashcardDecks[index].cards.removeAll { $0.id == savedWord.id }
+            saveDecks()
+        }
     }
 
     func isWordSaved(word: String, reading: String) -> Bool {
@@ -273,6 +364,75 @@ class FavoritesStore: ObservableObject {
         }
     }
 
+    // MARK: - Flashcard Decks
+
+    @discardableResult
+    func createDeck(named name: String) -> FlashcardDeck? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return nil }
+        let deck = FlashcardDeck(name: trimmedName)
+        flashcardDecks.append(deck)
+        saveDecks()
+        return deck
+    }
+
+    func deleteDeck(_ deck: FlashcardDeck) {
+        guard deck.id != Self.savedWordsDeckID else { return }
+        flashcardDecks.removeAll { $0.id == deck.id }
+        saveDecks()
+    }
+
+    func renameDeck(_ deck: FlashcardDeck, to name: String) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty,
+              let index = flashcardDecks.firstIndex(where: { $0.id == deck.id }) else { return }
+        flashcardDecks[index].name = trimmedName
+        saveDecks()
+    }
+
+    @discardableResult
+    func importCards(
+        _ rows: [FlashcardImportRow],
+        into deckID: UUID,
+        duplicatePolicy: FlashcardDuplicatePolicy
+    ) -> FlashcardImportResult {
+        guard let deckIndex = flashcardDecks.firstIndex(where: { $0.id == deckID }) else {
+            return FlashcardImportResult(added: 0, updated: 0, skipped: rows.count)
+        }
+
+        var added = 0
+        var updated = 0
+        var skipped = 0
+
+        for row in rows where !row.word.isEmpty {
+            let card = row.card
+            if let cardIndex = flashcardDecks[deckIndex].cards.firstIndex(where: {
+                $0.word == card.word && $0.reading == card.reading
+            }) {
+                switch duplicatePolicy {
+                case .skip:
+                    skipped += 1
+                case .update:
+                    let existingID = flashcardDecks[deckIndex].cards[cardIndex].id
+                    flashcardDecks[deckIndex].cards[cardIndex] = Flashcard(
+                        id: existingID,
+                        word: card.word,
+                        reading: card.reading,
+                        meaning: card.meaning,
+                        example: card.example,
+                        exampleTranslation: card.exampleTranslation
+                    )
+                    updated += 1
+                }
+            } else {
+                flashcardDecks[deckIndex].cards.append(card)
+                added += 1
+            }
+        }
+        saveDecks()
+        return FlashcardImportResult(added: added, updated: updated, skipped: skipped)
+    }
+
     // MARK: - Persistence
 
     private func saveTranslations() {
@@ -287,6 +447,12 @@ class FavoritesStore: ObservableObject {
         }
     }
 
+    private func saveDecks() {
+        if let data = try? JSONEncoder().encode(flashcardDecks) {
+            defaults.set(data, forKey: decksKey)
+        }
+    }
+
     private func load() {
         if let data = defaults.data(forKey: translationsKey),
            let decoded = try? JSONDecoder().decode([SavedTranslation].self, from: data) {
@@ -296,5 +462,134 @@ class FavoritesStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([SavedWord].self, from: data) {
             words = decoded
         }
+        if let data = defaults.data(forKey: decksKey),
+           let decoded = try? JSONDecoder().decode([FlashcardDeck].self, from: data) {
+            flashcardDecks = decoded
+        }
+        syncSavedWordsDeck()
     }
+
+    private func syncSavedWordsDeck() {
+        if !flashcardDecks.contains(where: { $0.id == Self.savedWordsDeckID }) {
+            flashcardDecks.insert(
+                FlashcardDeck(id: Self.savedWordsDeckID, name: "Saved Words"),
+                at: 0
+            )
+        }
+
+        guard let deckIndex = flashcardDecks.firstIndex(where: { $0.id == Self.savedWordsDeckID }) else { return }
+        let existingIDs = Set(flashcardDecks[deckIndex].cards.map(\.id))
+        let missingCards = words
+            .filter { !existingIDs.contains($0.id) }
+            .map(Flashcard.init(savedWord:))
+        flashcardDecks[deckIndex].cards.insert(contentsOf: missingCards, at: 0)
+        saveDecks()
+    }
+}
+
+enum FlashcardCSVParser {
+    enum ParseError: LocalizedError {
+        case emptyFile
+        case missingRequiredColumns
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyFile:
+                return "The selected file is empty."
+            case .missingRequiredColumns:
+                return "The file needs word and meaning columns."
+            }
+        }
+    }
+
+    static func parse(_ text: String) throws -> [FlashcardImportRow] {
+        let delimiter: Character = text.contains("\t") && !text.contains(",") ? "\t" : ","
+        let table = rows(in: text, delimiter: delimiter)
+            .filter { $0.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+        guard !table.isEmpty else { throw ParseError.emptyFile }
+
+        let normalizedHeader = table[0].map(normalizeHeader)
+        let hasHeader = normalizedHeader.contains(where: { ["word", "japanese", "front"].contains($0) })
+        let header = hasHeader ? normalizedHeader : ["word", "reading", "meaning", "example", "exampletranslation"]
+        let dataRows = hasHeader ? Array(table.dropFirst()) : table
+
+        guard let wordIndex = index(of: ["word", "japanese", "front"], in: header),
+              let meaningIndex = index(of: ["meaning", "english", "definition", "back"], in: header) else {
+            throw ParseError.missingRequiredColumns
+        }
+        let readingIndex = index(of: ["reading", "kana", "pronunciation"], in: header)
+        let exampleIndex = index(of: ["example", "examplesentence"], in: header)
+        let translationIndex = index(of: ["exampletranslation", "exampleenglish", "translation"], in: header)
+
+        return dataRows.compactMap { row in
+            let word = value(at: wordIndex, in: row)
+            let meaning = value(at: meaningIndex, in: row)
+            guard !word.isEmpty, !meaning.isEmpty else { return nil }
+            return FlashcardImportRow(
+                word: word,
+                reading: readingIndex.map { value(at: $0, in: row) } ?? "",
+                meaning: meaning,
+                example: exampleIndex.map { value(at: $0, in: row) }.flatMap(\.nilIfEmpty),
+                exampleTranslation: translationIndex.map { value(at: $0, in: row) }.flatMap(\.nilIfEmpty)
+            )
+        }
+    }
+
+    private static func normalizeHeader(_ value: String) -> String {
+        value.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static func index(of aliases: [String], in header: [String]) -> Int? {
+        header.firstIndex { aliases.contains($0) }
+    }
+
+    private static func value(at index: Int, in row: [String]) -> String {
+        guard row.indices.contains(index) else { return "" }
+        return row[index].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func rows(in text: String, delimiter: Character) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var insideQuotes = false
+        var index = text.startIndex
+
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "\"" {
+                let next = text.index(after: index)
+                if insideQuotes, next < text.endIndex, text[next] == "\"" {
+                    field.append("\"")
+                    index = next
+                } else {
+                    insideQuotes.toggle()
+                }
+            } else if character == delimiter, !insideQuotes {
+                row.append(field)
+                field = ""
+            } else if (character == "\n" || character == "\r"), !insideQuotes {
+                if character == "\r" {
+                    let next = text.index(after: index)
+                    if next < text.endIndex, text[next] == "\n" { index = next }
+                }
+                row.append(field)
+                rows.append(row)
+                row = []
+                field = ""
+            } else {
+                field.append(character)
+            }
+            index = text.index(after: index)
+        }
+        if !field.isEmpty || !row.isEmpty {
+            row.append(field)
+            rows.append(row)
+        }
+        return rows
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -772,3 +772,73 @@ final class FlashcardGradeStorageTests: XCTestCase {
         XCTAssertEqual(reconciled, [savedID: true])
     }
 }
+
+final class FlashcardCSVParserTests: XCTestCase {
+    func testParsesHeaderAndQuotedCommas() throws {
+        let csv = """
+        word,reading,meaning,example,example_translation
+        食べる,たべる,"to eat, consume",寿司を食べます。,I eat sushi.
+        """
+
+        let rows = try FlashcardCSVParser.parse(csv)
+
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows[0].word, "食べる")
+        XCTAssertEqual(rows[0].reading, "たべる")
+        XCTAssertEqual(rows[0].meaning, "to eat, consume")
+        XCTAssertEqual(rows[0].example, "寿司を食べます。")
+        XCTAssertEqual(rows[0].exampleTranslation, "I eat sushi.")
+    }
+
+    func testParsesPositionalRowsWithoutHeader() throws {
+        let rows = try FlashcardCSVParser.parse("猫,ねこ,cat\n犬,いぬ,dog")
+
+        XCTAssertEqual(rows.map(\.word), ["猫", "犬"])
+        XCTAssertEqual(rows.map(\.meaning), ["cat", "dog"])
+    }
+}
+
+final class FlashcardDeckStoreTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "FlashcardDeckStoreTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)!
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    @MainActor
+    func testSavedWordIsAddedToSavedWordsDeck() {
+        let store = FavoritesStore(defaults: defaults)
+
+        store.saveWord(word: "猫", reading: "ねこ", meaning: "cat")
+
+        let deck = store.flashcardDecks.first { $0.id == FavoritesStore.savedWordsDeckID }
+        XCTAssertEqual(deck?.cards.map(\.word), ["猫"])
+    }
+
+    @MainActor
+    func testImportCanSkipOrUpdateDuplicates() throws {
+        let store = FavoritesStore(defaults: defaults)
+        let deck = try XCTUnwrap(store.createDeck(named: "JLPT N5"))
+        let original = FlashcardImportRow(
+            word: "猫", reading: "ねこ", meaning: "cat", example: nil, exampleTranslation: nil
+        )
+        let changed = FlashcardImportRow(
+            word: "猫", reading: "ねこ", meaning: "feline", example: nil, exampleTranslation: nil
+        )
+
+        XCTAssertEqual(store.importCards([original], into: deck.id, duplicatePolicy: .skip).added, 1)
+        XCTAssertEqual(store.importCards([changed], into: deck.id, duplicatePolicy: .skip).skipped, 1)
+        XCTAssertEqual(store.importCards([changed], into: deck.id, duplicatePolicy: .update).updated, 1)
+        XCTAssertEqual(store.flashcardDecks.first { $0.id == deck.id }?.cards.first?.meaning, "feline")
+    }
+}

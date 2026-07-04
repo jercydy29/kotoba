@@ -258,10 +258,12 @@ Generated phrase details may differ from exact dictionary matches, but the UI sh
 
 ### Favorites And Flashcards
 
-Favorites are the long-term learning layer. They include saved translations, saved words, and flashcards.
+Favorites are the long-term learning layer. They include saved translations, saved words, and flashcard decks. Favorited words are added automatically to the protected "Saved Words" deck. Users can also import UTF-8 CSV or TSV vocabulary into an existing deck or create a named deck during import.
 
 Flashcards should feel tactile:
 
+- Deck list with card counts and explicit deck selection before practice.
+- Import preview with destination and duplicate-handling choices.
 - Large rounded card.
 - Tap to reveal/hide.
 - Clear front/back labels.
@@ -399,4 +401,3 @@ Before shipping a new app screen or website surface:
 - Does Pro messaging match the current paywall feature set?
 - Does the design work in both light and dark mode?
 - Does it avoid adding navigation before the primary translation workflow?
-

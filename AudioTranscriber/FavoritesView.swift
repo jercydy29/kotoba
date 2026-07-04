@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct FavoritesView: View {
     var onSelectTranslation: ((SavedTranslation) -> Void)? = nil
@@ -16,14 +17,8 @@ struct FavoritesView: View {
     @State private var wordDetailPresentationOffset: CGFloat = 0
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
     @AppStorage("favoritesFlashcardGrades") private var flashcardGradesStorage = ""
+    @State private var flashcardGrades: [UUID: Bool] = [:]
     @State private var isFlashcardAnswerVisible = false
-
-    private var flashcardGrades: Binding<[UUID: Bool]> {
-        Binding(
-            get: { FlashcardGradeStorage.decode(flashcardGradesStorage) },
-            set: { flashcardGradesStorage = FlashcardGradeStorage.encode($0) }
-        )
-    }
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -78,11 +73,11 @@ struct FavoritesView: View {
                     } else if selectedTab == 1 {
                         wordsTab
                     } else {
-                        FlashcardsTab(
-                            words: store.words,
+                        FlashcardDecksTab(
+                            store: store,
                             currentIndex: $currentFlashcardIndex,
                             isAnswerVisible: $isFlashcardAnswerVisible,
-                            grades: flashcardGrades
+                            grades: $flashcardGrades
                         )
                     }
                 }
@@ -113,12 +108,19 @@ struct FavoritesView: View {
         .onChange(of: selectedTab) { _ in
             isFlashcardAnswerVisible = false
         }
-        .onChange(of: store.words) { words in
-            clampFlashcardIndex(for: words)
-            reconcileFlashcardGrades(for: words)
+        .onChange(of: store.words) { _ in
+            reconcileFlashcardGrades()
+        }
+        .onChange(of: store.flashcardDecks) { _ in reconcileFlashcardGrades() }
+        .onChange(of: flashcardGrades) { grades in
+            let encoded = FlashcardGradeStorage.encode(grades)
+            if flashcardGradesStorage != encoded {
+                flashcardGradesStorage = encoded
+            }
         }
         .onAppear {
-            reconcileFlashcardGrades(for: store.words)
+            flashcardGrades = FlashcardGradeStorage.decode(flashcardGradesStorage)
+            reconcileFlashcardGrades()
         }
     }
 
@@ -290,26 +292,14 @@ struct FavoritesView: View {
         showWordDetail
     }
 
-    private func clampFlashcardIndex(for words: [SavedWord]) {
-        guard !words.isEmpty else {
-            currentFlashcardIndex = 0
-            isFlashcardAnswerVisible = false
-            return
-        }
-
-        if currentFlashcardIndex >= words.count {
-            currentFlashcardIndex = max(words.count - 1, 0)
-            isFlashcardAnswerVisible = false
-        }
-    }
-
-    private func reconcileFlashcardGrades(for words: [SavedWord]) {
+    private func reconcileFlashcardGrades() {
+        let validIDs = Set(store.flashcardDecks.flatMap(\.cards).map(\.id))
         let reconciledGrades = FlashcardGradeStorage.reconcile(
-            flashcardGrades.wrappedValue,
-            validIDs: Set(words.map(\.id))
+            flashcardGrades,
+            validIDs: validIDs
         )
-        if reconciledGrades != flashcardGrades.wrappedValue {
-            flashcardGrades.wrappedValue = reconciledGrades
+        if reconciledGrades != flashcardGrades {
+            flashcardGrades = reconciledGrades
         }
     }
 
@@ -332,14 +322,306 @@ struct FavoritesView: View {
 
 // MARK: - Flashcards
 
-private struct FlashcardsTab: View {
-    let words: [SavedWord]
+private struct FlashcardDecksTab: View {
+    @ObservedObject var store: FavoritesStore
     @Binding var currentIndex: Int
     @Binding var isAnswerVisible: Bool
     @Binding var grades: [UUID: Bool]
 
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("favoritesFlashcardDeckOrderIDs") private var deckOrderStorage = ""
+    @State private var selectedDeckID: UUID?
+    @State private var showFileImporter = false
+    @State private var importRows: [FlashcardImportRow] = []
+    @State private var showImportSheet = false
+    @State private var importError: String?
+    @State private var importSummary: String?
+
+    private var selectedDeck: FlashcardDeck? {
+        guard let selectedDeckID else { return nil }
+        return store.flashcardDecks.first { $0.id == selectedDeckID }
+    }
+
+    var body: some View {
+        Group {
+            if let deck = selectedDeck {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button {
+                            selectedDeckID = nil
+                            currentIndex = 0
+                            isAnswerVisible = false
+                        } label: {
+                            Label("Decks", systemImage: "chevron.left")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Spacer()
+                        Text(deck.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer()
+                        Color.clear.frame(width: 62, height: 1)
+                    }
+                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 4)
+
+                    FlashcardsTab(
+                        deckID: deck.id,
+                        cards: deck.cards,
+                        currentIndex: $currentIndex,
+                        isAnswerVisible: $isAnswerVisible,
+                        grades: $grades
+                    )
+                    .id(deck.id)
+                }
+            } else {
+                deckList
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText],
+            allowsMultipleSelection: false
+        ) { result in
+            handleFileImport(result)
+        }
+        .sheet(isPresented: $showImportSheet) {
+            FlashcardImportSheet(
+                rows: importRows,
+                store: store,
+                preferredDeckID: selectedDeckID
+            ) { summary in
+                importSummary = summary
+            }
+        }
+        .alert("Couldn’t Import File", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "Unknown error")
+        }
+        .alert("Import Complete", isPresented: Binding(
+            get: { importSummary != nil },
+            set: { if !$0 { importSummary = nil } }
+        )) {
+            Button("OK", role: .cancel) { importSummary = nil }
+        } message: {
+            Text(importSummary ?? "")
+        }
+    }
+
+    private var deckList: some View {
+        VStack(spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Your decks")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                    Text("Choose a deck to practice")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(AppTheme.cardFill(for: colorScheme), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Import flashcards from a CSV file")
+            }
+            .padding(.horizontal, 20)
+
+            if store.flashcardDecks.isEmpty {
+                Spacer()
+            } else {
+                List {
+                    ForEach(store.flashcardDecks) { deck in
+                        Button {
+                            currentIndex = 0
+                            isAnswerVisible = false
+                            selectedDeckID = deck.id
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: deck.id == FavoritesStore.savedWordsDeckID ? "heart.fill" : "rectangle.stack.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                                    .frame(width: 38, height: 38)
+                                    .background(AppTheme.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(deck.name)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("\(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s")")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.secondary.opacity(0.5))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(AppTheme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if deck.id != FavoritesStore.savedWordsDeckID {
+                                Button(role: .destructive) { store.deleteDeck(deck) } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw ImportFileError.unsupportedEncoding
+            }
+            let rows = try FlashcardCSVParser.parse(text)
+            guard !rows.isEmpty else { throw ImportFileError.noValidRows }
+            importRows = rows
+            showImportSheet = true
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
+    private enum ImportFileError: LocalizedError {
+        case unsupportedEncoding
+        case noValidRows
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedEncoding: return "Please choose a UTF-8 CSV or TSV file."
+            case .noValidRows: return "No valid cards were found in this file."
+            }
+        }
+    }
+}
+
+private struct FlashcardImportSheet: View {
+    let rows: [FlashcardImportRow]
+    @ObservedObject var store: FavoritesStore
+    let preferredDeckID: UUID?
+    let onImport: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedDeckID: UUID
+    @State private var newDeckName = ""
+    @State private var updateDuplicates = false
+
+    init(
+        rows: [FlashcardImportRow],
+        store: FavoritesStore,
+        preferredDeckID: UUID?,
+        onImport: @escaping (String) -> Void
+    ) {
+        self.rows = rows
+        self.store = store
+        self.preferredDeckID = preferredDeckID
+        self.onImport = onImport
+        let initialID = preferredDeckID ?? store.flashcardDecks.first?.id ?? FavoritesStore.savedWordsDeckID
+        _selectedDeckID = State(initialValue: initialID)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Import \(rows.count) cards") {
+                    ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { _, row in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(row.word)
+                                .font(.headline)
+                            Text(row.meaning)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if rows.count > 5 {
+                        Text("And \(rows.count - 5) more…")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("Destination") {
+                    Picker("Existing deck", selection: $selectedDeckID) {
+                        ForEach(store.flashcardDecks) { deck in
+                            Text(deck.name).tag(deck.id)
+                        }
+                    }
+                    TextField("Or enter a new deck name", text: $newDeckName)
+                }
+
+                Section("Duplicates") {
+                    Toggle("Update existing cards", isOn: $updateDuplicates)
+                    Text(updateDuplicates ? "Existing meanings and examples will be replaced." : "Existing cards will be skipped.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Import Flashcards")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") { performImport() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    private func performImport() {
+        var destinationID = selectedDeckID
+        if !newDeckName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let deck = store.createDeck(named: newDeckName) {
+            destinationID = deck.id
+        }
+        let result = store.importCards(
+            rows,
+            into: destinationID,
+            duplicatePolicy: updateDuplicates ? .update : .skip
+        )
+        var parts = ["Added \(result.added)"]
+        if result.updated > 0 { parts.append("updated \(result.updated)") }
+        if result.skipped > 0 { parts.append("skipped \(result.skipped)") }
+        dismiss()
+        onImport(parts.joined(separator: ", ") + ".")
+    }
+}
+
+private struct FlashcardsTab: View {
+    let deckID: UUID
+    let cards: [Flashcard]
+    @Binding var currentIndex: Int
+    @Binding var isAnswerVisible: Bool
+    @Binding var grades: [UUID: Bool]
+
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue
     @AppStorage("flashcardShowPartOfSpeech") private var showPartOfSpeech = true
     @AppStorage("flashcardShowExample") private var showExample = true
@@ -347,6 +629,22 @@ private struct FlashcardsTab: View {
     @State private var loadedDetailWordID: UUID?
     @State private var resolvedWord: JishoWord?
     @State private var exampleSentence: ExampleSentence?
+    @State private var orderedCards: [Flashcard] = []
+
+    init(
+        deckID: UUID,
+        cards: [Flashcard],
+        currentIndex: Binding<Int>,
+        isAnswerVisible: Binding<Bool>,
+        grades: Binding<[UUID: Bool]>
+    ) {
+        self.deckID = deckID
+        self.cards = cards
+        _currentIndex = currentIndex
+        _isAnswerVisible = isAnswerVisible
+        _grades = grades
+        _orderedCards = State(initialValue: cards)
+    }
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -368,46 +666,26 @@ private struct FlashcardsTab: View {
         readingLocation == .back || readingLocation == .both
     }
 
-    private var deckOrderIDs: [UUID] {
-        deckOrderStorage
-            .split(separator: ",")
-            .compactMap { UUID(uuidString: String($0)) }
-    }
-
-    private var orderedWords: [SavedWord] {
-        guard !deckOrderIDs.isEmpty else { return words }
-
-        let wordsByID = Dictionary(uniqueKeysWithValues: words.map { ($0.id, $0) })
-        let ordered = deckOrderIDs.compactMap { wordsByID[$0] }
-        let orderedIDs = Set(deckOrderIDs)
-        let newWords = words.filter { !orderedIDs.contains($0.id) }
-        return ordered + newWords
-    }
-
     private var currentPosition: Int {
-        guard !orderedWords.isEmpty else { return 0 }
-        return min(max(currentIndex, 0), orderedWords.count - 1)
+        guard !orderedCards.isEmpty else { return 0 }
+        return min(max(currentIndex, 0), orderedCards.count - 1)
     }
 
-    private var currentWord: SavedWord? {
-        let deckWords = orderedWords
-        guard deckWords.indices.contains(currentPosition) else { return nil }
-        return deckWords[currentPosition]
+    private var currentCard: Flashcard? {
+        guard orderedCards.indices.contains(currentPosition) else { return nil }
+        return orderedCards[currentPosition]
     }
 
     private var isDeckFinished: Bool {
-        FlashcardGradeStorage.isDeckFinished(
-            wordIDs: orderedWords.map(\.id),
-            grades: grades
-        )
+        !orderedCards.isEmpty && orderedCards.allSatisfy { grades[$0.id] != nil }
     }
 
     private var knewCount: Int {
-        orderedWords.reduce(0) { $0 + ((grades[$1.id] == true) ? 1 : 0) }
+        orderedCards.reduce(0) { $0 + ((grades[$1.id] == true) ? 1 : 0) }
     }
 
     private var progressDotRange: Range<Int> {
-        let totalCount = orderedWords.count
+        let totalCount = orderedCards.count
         let visibleCount = min(totalCount, 8)
         guard visibleCount > 0 else { return 0..<0 }
 
@@ -419,11 +697,11 @@ private struct FlashcardsTab: View {
 
     var body: some View {
         Group {
-            if words.isEmpty {
+            if cards.isEmpty {
                 emptyState
             } else if isDeckFinished {
                 finishScreen
-            } else if let word = currentWord {
+            } else if let card = currentCard {
                 VStack(spacing: 18) {
                     progressRow
 
@@ -432,7 +710,7 @@ private struct FlashcardsTab: View {
                             isAnswerVisible.toggle()
                         }
                     } label: {
-                        flashcard(for: word)
+                        flashcard(for: card)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isAnswerVisible ? "Hide flashcard answer" : "Show flashcard answer")
@@ -443,19 +721,15 @@ private struct FlashcardsTab: View {
                 .padding(.top, 10)
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .onAppear {
-                    syncDeckOrder()
-                    isAnswerVisible = false
-                    loadDetails(for: word)
-                }
-                .onChange(of: words) { _ in
-                    syncDeckOrder()
-                    loadDetailsForCurrentWord()
-                }
-                .task(id: word.id) {
-                    loadDetails(for: word)
+                .task(id: isAnswerVisible ? card : nil) {
+                    guard isAnswerVisible, loadedDetailWordID != card.id else { return }
+                    await loadDetails(for: card)
                 }
             }
+        }
+        .onAppear {
+            syncDeckOrder()
+            isAnswerVisible = false
         }
     }
 
@@ -474,7 +748,7 @@ private struct FlashcardsTab: View {
     }
 
     private var finishScreen: some View {
-        let total = orderedWords.count
+        let total = orderedCards.count
         let percent = total > 0 ? Int((Double(knewCount) / Double(total) * 100).rounded()) : 0
 
         return VStack(spacing: 22) {
@@ -537,7 +811,7 @@ private struct FlashcardsTab: View {
 
     private var progressRow: some View {
         HStack(spacing: 10) {
-            Label("\(currentPosition + 1) of \(orderedWords.count)", systemImage: "rectangle.stack.fill")
+            Label("\(currentPosition + 1) of \(orderedCards.count)", systemImage: "rectangle.stack.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
 
@@ -551,7 +825,6 @@ private struct FlashcardsTab: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: currentPosition)
-            .animation(.easeInOut(duration: 0.2), value: deckOrderIDs)
 
             Button {
                 shuffleCard()
@@ -561,21 +834,21 @@ private struct FlashcardsTab: View {
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(FlashcardIconButtonStyle(colorScheme: colorScheme))
-            .disabled(words.count < 2)
+            .disabled(cards.count < 2)
             .accessibilityLabel("Shuffle flashcards")
         }
         .padding(.horizontal, 4)
     }
 
-    private func flashcard(for savedWord: SavedWord) -> some View {
+    private func flashcard(for card: Flashcard) -> some View {
         ZStack {
             flashcardFace(title: "WORD", instruction: "Tap to reveal") {
-                promptContent(for: savedWord)
+                promptContent(for: card)
             }
             .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 180 : 0, side: .front))
 
             flashcardFace(title: "ANSWER", instruction: "Tap to hide") {
-                answerContent(for: savedWord)
+                answerContent(for: card)
             }
             .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 0 : -180, side: .back))
         }
@@ -614,44 +887,44 @@ private struct FlashcardsTab: View {
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private func promptContent(for savedWord: SavedWord) -> some View {
+    private func promptContent(for card: Flashcard) -> some View {
         VStack(spacing: 10) {
-            Text(savedWord.word)
+            Text(card.word)
                 .font(.custom("FiraCode-Bold", size: 38))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.55)
                 .lineLimit(3)
 
-            if !savedWord.reading.isEmpty {
+            if !card.reading.isEmpty {
                 if showReadingOnFront {
-                    readingText(savedWord.reading)
+                    readingText(card.reading)
                 }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 190)
     }
 
-    private func answerContent(for savedWord: SavedWord) -> some View {
+    private func answerContent(for card: Flashcard) -> some View {
         VStack(spacing: 16) {
-            Text(primaryMeaning(for: savedWord))
+            Text(primaryMeaning(for: card))
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if !savedWord.reading.isEmpty, showReadingOnBack {
-                readingText(savedWord.reading)
+            if !card.reading.isEmpty, showReadingOnBack {
+                readingText(card.reading)
             }
 
-            if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: savedWord) {
+            if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: card) {
                 Text(partOfSpeech)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
                     .multilineTextAlignment(.center)
             }
 
-            if showExample, let exampleSentence = exampleSentence(for: savedWord) {
+            if showExample, let exampleSentence = exampleSentence(for: card) {
                 VStack(spacing: 8) {
                     FuriganaSentenceText(
                         text: exampleSentence.japanese,
@@ -696,7 +969,7 @@ private struct FlashcardsTab: View {
                     .frame(width: 50)
             }
             .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: false))
-            .disabled(orderedWords.count < 2)
+            .disabled(orderedCards.count < 2)
             .accessibilityLabel("Back")
 
             Button {
@@ -719,59 +992,56 @@ private struct FlashcardsTab: View {
         }
     }
 
-    private func resolvedWord(for savedWord: SavedWord) -> JishoWord? {
-        loadedDetailWordID == savedWord.id ? resolvedWord : nil
+    private func resolvedWord(for card: Flashcard) -> JishoWord? {
+        loadedDetailWordID == card.id ? resolvedWord : nil
     }
 
-    private func exampleSentence(for savedWord: SavedWord) -> ExampleSentence? {
-        loadedDetailWordID == savedWord.id ? exampleSentence : nil
+    private func exampleSentence(for card: Flashcard) -> ExampleSentence? {
+        loadedDetailWordID == card.id ? exampleSentence : nil
     }
 
-    private func primaryPartOfSpeech(for savedWord: SavedWord) -> String? {
-        if shouldUseGeneratedDetail(for: savedWord, resolved: resolvedWord(for: savedWord)) {
+    private func primaryPartOfSpeech(for card: Flashcard) -> String? {
+        if shouldUseGeneratedDetail(for: card, resolved: resolvedWord(for: card)) {
             return nil
         }
 
-        return resolvedWord(for: savedWord)?.senses.first?.partsOfSpeech.first
+        return resolvedWord(for: card)?.senses.first?.partsOfSpeech.first
     }
 
-    private func primaryMeaning(for savedWord: SavedWord) -> String {
-        if shouldUseGeneratedDetail(for: savedWord, resolved: resolvedWord(for: savedWord)) {
-            return savedWord.meaning.isEmpty ? "No meaning saved" : savedWord.meaning
+    private func primaryMeaning(for card: Flashcard) -> String {
+        if shouldUseGeneratedDetail(for: card, resolved: resolvedWord(for: card)) {
+            return card.meaning.isEmpty ? "No meaning saved" : card.meaning
         }
 
-        if let definition = resolvedWord(for: savedWord)?.senses.first?.definitions.first, !definition.isEmpty {
+        if let definition = resolvedWord(for: card)?.senses.first?.definitions.first, !definition.isEmpty {
             return definition
         }
-        return savedWord.meaning.isEmpty ? "No meaning saved" : savedWord.meaning
+        return card.meaning.isEmpty ? "No meaning saved" : card.meaning
     }
 
-    private func shouldUseGeneratedDetail(for savedWord: SavedWord, resolved: JishoWord?) -> Bool {
+    private func shouldUseGeneratedDetail(for card: Flashcard, resolved: JishoWord?) -> Bool {
         VocabularyDetailContext(
-            word: savedWord.word,
-            reading: savedWord.reading,
-            meaning: savedWord.meaning
+            word: card.word,
+            reading: card.reading,
+            meaning: card.meaning
         )
         .shouldUseGeneratedDetail(resolvedWord: resolved)
     }
 
     private func moveBackward() {
-        let deckWords = orderedWords
-        guard !deckWords.isEmpty else { return }
-        let nextIndex = (currentPosition - 1 + deckWords.count) % deckWords.count
+        guard !orderedCards.isEmpty else { return }
+        let nextIndex = (currentPosition - 1 + orderedCards.count) % orderedCards.count
 
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             isAnswerVisible = false
-            grades[deckWords[nextIndex].id] = nil
+            grades[orderedCards[nextIndex].id] = nil
             currentIndex = nextIndex
         }
-        loadDetails(for: deckWords[nextIndex])
     }
 
     private func gradeCurrent(knew: Bool) {
-        let deckWords = orderedWords
-        guard deckWords.indices.contains(currentPosition) else { return }
-        grades[deckWords[currentPosition].id] = knew
+        guard orderedCards.indices.contains(currentPosition) else { return }
+        grades[orderedCards[currentPosition].id] = knew
 
         guard !isDeckFinished else {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
@@ -783,17 +1053,15 @@ private struct FlashcardsTab: View {
     }
 
     private func advanceToNextUngraded() {
-        let deckWords = orderedWords
-        guard !deckWords.isEmpty else { return }
+        guard !orderedCards.isEmpty else { return }
 
-        for offset in 1...deckWords.count {
-            let idx = (currentPosition + offset) % deckWords.count
-            if grades[deckWords[idx].id] == nil {
+        for offset in 1...orderedCards.count {
+            let idx = (currentPosition + offset) % orderedCards.count
+            if grades[orderedCards[idx].id] == nil {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
                     isAnswerVisible = false
                     currentIndex = idx
                 }
-                loadDetails(for: deckWords[idx])
                 return
             }
         }
@@ -803,15 +1071,12 @@ private struct FlashcardsTab: View {
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             resetForNextRound()
         }
-        if let first = orderedWords.first {
-            loadDetails(for: first)
-        }
     }
 
     /// Reshuffles the deck, clears grades, and returns to the first card.
     /// Used by Study again and when leaving a finished deck (see finishScreen.onDisappear).
     private func resetForNextRound() {
-        let shuffledIDs = words.map(\.id).shuffled()
+        let shuffledIDs = cards.map(\.id).shuffled()
         saveDeckOrderIDs(shuffledIDs)
         grades = [:]
         currentIndex = 0
@@ -819,75 +1084,109 @@ private struct FlashcardsTab: View {
     }
 
     private func shuffleCard() {
-        guard words.count > 1 else { return }
+        guard cards.count > 1 else { return }
 
-        let currentID = currentWord?.id
-        var shuffledIDs = words.map(\.id).shuffled()
+        let currentID = currentCard?.id
+        var shuffledIDs = cards.map(\.id).shuffled()
         if shuffledIDs.first == currentID, let first = shuffledIDs.first {
             shuffledIDs.removeFirst()
             shuffledIDs.append(first)
         }
-        let shuffledWord = shuffledIDs.first.flatMap { id in
-            words.first { $0.id == id }
-        }
-
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             saveDeckOrderIDs(shuffledIDs)
             isAnswerVisible = false
             currentIndex = 0
         }
-        if let shuffledWord {
-            loadDetails(for: shuffledWord)
-        }
     }
 
     private func syncDeckOrder() {
-        let validIDs = Set(words.map(\.id))
-        let preservedIDs = deckOrderIDs.filter { validIDs.contains($0) }
+        let storedIDs = UserDefaults.standard.string(forKey: deckOrderStorageKey)?
+            .split(separator: ",")
+            .compactMap { UUID(uuidString: String($0)) } ?? []
+        let validIDs = Set(cards.map(\.id))
+        let preservedIDs = storedIDs.filter { validIDs.contains($0) }
         let preservedIDSet = Set(preservedIDs)
-        let addedIDs = words.map(\.id).filter { !preservedIDSet.contains($0) }
+        let addedIDs = cards.map(\.id).filter { !preservedIDSet.contains($0) }
+        let orderIDs = preservedIDs + addedIDs
 
-        saveDeckOrderIDs(preservedIDs + addedIDs)
+        applyDeckOrder(orderIDs)
+        persistDeckOrderIDs(orderIDs)
 
-        guard !deckOrderIDs.isEmpty else {
+        guard !orderIDs.isEmpty else {
             currentIndex = 0
             isAnswerVisible = false
             return
         }
 
-        if currentIndex >= deckOrderIDs.count {
-            currentIndex = deckOrderIDs.count - 1
+        if currentIndex >= orderIDs.count {
+            currentIndex = orderIDs.count - 1
             isAnswerVisible = false
         }
     }
 
     private func saveDeckOrderIDs(_ ids: [UUID]) {
-        let newValue = ids.map(\.uuidString).joined(separator: ",")
-        if deckOrderStorage != newValue {
-            deckOrderStorage = newValue
+        applyDeckOrder(ids)
+        persistDeckOrderIDs(ids)
+    }
+
+    private func applyDeckOrder(_ ids: [UUID]) {
+        let cardsByID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+        let reordered = ids.compactMap { cardsByID[$0] }
+        if orderedCards != reordered {
+            orderedCards = reordered
         }
     }
 
-    private func loadDetailsForCurrentWord() {
-        guard let currentWord else { return }
-        loadDetails(for: currentWord)
+    private func persistDeckOrderIDs(_ ids: [UUID]) {
+        let newValue = ids.map(\.uuidString).joined(separator: ",")
+        if UserDefaults.standard.string(forKey: deckOrderStorageKey) != newValue {
+            UserDefaults.standard.set(newValue, forKey: deckOrderStorageKey)
+        }
     }
 
-    private func loadDetails(for savedWord: SavedWord) {
+    private var deckOrderStorageKey: String {
+        "favoritesFlashcardDeckOrderIDs.\(deckID.uuidString)"
+    }
+
+    private struct LoadedDetails: Sendable {
+        let resolvedWord: JishoWord?
+        let exampleSentence: ExampleSentence?
+    }
+
+    private func loadDetails(for card: Flashcard) async {
         loadedDetailWordID = nil
         resolvedWord = nil
         exampleSentence = nil
 
-        let resolved = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
-        loadedDetailWordID = savedWord.id
-        let usesGeneratedDetail = shouldUseGeneratedDetail(for: savedWord, resolved: resolved)
-        resolvedWord = usesGeneratedDetail ? nil : resolved
+        let details = await Task.detached(priority: .userInitiated) {
+            let database = DictionaryDatabase.shared
+            let resolved = database.resolve(card.word) ?? database.resolve(card.reading)
+            let usesGeneratedDetail = VocabularyDetailContext(
+                word: card.word,
+                reading: card.reading,
+                meaning: card.meaning
+            )
+            .shouldUseGeneratedDetail(resolvedWord: resolved)
+            let displayWord = usesGeneratedDetail ? nil : resolved
 
-        if let resolved, !usesGeneratedDetail {
-            exampleSentence = DictionaryDatabase.shared.exampleSentences(for: resolved, limit: 1).first
-        } else {
-            exampleSentence = DictionaryDatabase.shared.exampleSentences(for: savedWord.word, limit: 1).first
-        }
+            let sentence: ExampleSentence?
+            if let importedExample = card.example {
+                sentence = ExampleSentence(
+                    japanese: importedExample,
+                    english: card.exampleTranslation ?? ""
+                )
+            } else if let displayWord {
+                sentence = database.exampleSentences(for: displayWord, limit: 1).first
+            } else {
+                sentence = database.exampleSentences(for: card.word, limit: 1).first
+            }
+            return LoadedDetails(resolvedWord: displayWord, exampleSentence: sentence)
+        }.value
+
+        guard !Task.isCancelled, currentCard?.id == card.id else { return }
+        loadedDetailWordID = card.id
+        resolvedWord = details.resolvedWord
+        exampleSentence = details.exampleSentence
     }
 }
 
