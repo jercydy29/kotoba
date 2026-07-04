@@ -113,14 +113,14 @@ struct FavoritesView: View {
         }
         .onChange(of: store.flashcardDecks) { _ in reconcileFlashcardGrades() }
         .onChange(of: flashcardGrades) { grades in
-            let encoded = FlashcardGradeStorage.encode(grades)
-            if flashcardGradesStorage != encoded {
-                flashcardGradesStorage = encoded
-            }
+            persistFlashcardGrades(grades)
         }
         .onAppear {
             flashcardGrades = FlashcardGradeStorage.decode(flashcardGradesStorage)
             reconcileFlashcardGrades()
+        }
+        .onDisappear {
+            persistFlashcardGrades(flashcardGrades)
         }
     }
 
@@ -303,6 +303,13 @@ struct FavoritesView: View {
         }
     }
 
+    private func persistFlashcardGrades(_ grades: [UUID: Bool]) {
+        let encoded = FlashcardGradeStorage.encode(grades)
+        if flashcardGradesStorage != encoded {
+            flashcardGradesStorage = encoded
+        }
+    }
+
     // MARK: - Empty State
 
     private func emptyState(icon: String, message: String) -> some View {
@@ -348,7 +355,6 @@ private struct FlashcardDecksTab: View {
                     HStack {
                         Button {
                             selectedDeckID = nil
-                            currentIndex = 0
                             isAnswerVisible = false
                         } label: {
                             Label("Decks", systemImage: "chevron.left")
@@ -443,7 +449,6 @@ private struct FlashcardDecksTab: View {
                 List {
                     ForEach(store.flashcardDecks) { deck in
                         Button {
-                            currentIndex = 0
                             isAnswerVisible = false
                             selectedDeckID = deck.id
                         } label: {
@@ -728,8 +733,12 @@ private struct FlashcardsTab: View {
             }
         }
         .onAppear {
+            currentIndex = FlashcardProgressStorage.currentIndex(for: deckID)
             syncDeckOrder()
             isAnswerVisible = false
+        }
+        .onChange(of: currentIndex) { newIndex in
+            FlashcardProgressStorage.saveCurrentIndex(newIndex, for: deckID)
         }
     }
 
@@ -799,14 +808,6 @@ private struct FlashcardsTab: View {
             .padding(.bottom, 28)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onDisappear {
-            // Leaving the finish screen (swipe-down, Done, tab switch) resets
-            // the deck so the next visit starts a fresh shuffled round.
-            // Guarded so tapping Study again (which clears grades first) won't double-reset.
-            if isDeckFinished {
-                resetForNextRound()
-            }
-        }
     }
 
     private var progressRow: some View {
@@ -1073,12 +1074,14 @@ private struct FlashcardsTab: View {
         }
     }
 
-    /// Reshuffles the deck, clears grades, and returns to the first card.
-    /// Used by Study again and when leaving a finished deck (see finishScreen.onDisappear).
+    /// Reshuffles this deck, clears only this deck's grades, and returns to the first card.
     private func resetForNextRound() {
         let shuffledIDs = cards.map(\.id).shuffled()
         saveDeckOrderIDs(shuffledIDs)
-        grades = [:]
+        grades = FlashcardGradeStorage.removingGrades(
+            for: Set(cards.map(\.id)),
+            from: grades
+        )
         currentIndex = 0
         isAnswerVisible = false
     }
@@ -1218,8 +1221,30 @@ enum FlashcardGradeStorage {
         grades.filter { validIDs.contains($0.key) }
     }
 
+    static func removingGrades(for cardIDs: Set<UUID>, from grades: [UUID: Bool]) -> [UUID: Bool] {
+        grades.filter { !cardIDs.contains($0.key) }
+    }
+
     static func isDeckFinished(wordIDs: [UUID], grades: [UUID: Bool]) -> Bool {
         !wordIDs.isEmpty && wordIDs.allSatisfy { grades[$0] != nil }
+    }
+}
+
+enum FlashcardProgressStorage {
+    static func currentIndex(for deckID: UUID, defaults: UserDefaults = .standard) -> Int {
+        max(defaults.integer(forKey: storageKey(for: deckID)), 0)
+    }
+
+    static func saveCurrentIndex(
+        _ index: Int,
+        for deckID: UUID,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(max(index, 0), forKey: storageKey(for: deckID))
+    }
+
+    private static func storageKey(for deckID: UUID) -> String {
+        "favoritesFlashcardCurrentIndex.\(deckID.uuidString)"
     }
 }
 

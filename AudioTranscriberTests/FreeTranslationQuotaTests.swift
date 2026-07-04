@@ -771,6 +771,41 @@ final class FlashcardGradeStorageTests: XCTestCase {
 
         XCTAssertEqual(reconciled, [savedID: true])
     }
+
+    func testStartingDeckAgainDoesNotClearAnotherDecksGrades() {
+        let firstCardID = UUID()
+        let secondCardID = UUID()
+        let firstDeckIDs = Set([firstCardID, secondCardID])
+        let otherDeckID = UUID()
+        let grades = [
+            firstCardID: true,
+            secondCardID: false,
+            otherDeckID: true
+        ]
+
+        let remaining = FlashcardGradeStorage.removingGrades(
+            for: firstDeckIDs,
+            from: grades
+        )
+
+        XCTAssertEqual(remaining, [otherDeckID: true])
+    }
+}
+
+final class FlashcardProgressStorageTests: XCTestCase {
+    func testEachDeckRestoresItsOwnCurrentIndex() {
+        let suiteName = "FlashcardProgressStorageTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let firstDeckID = UUID()
+        let secondDeckID = UUID()
+
+        FlashcardProgressStorage.saveCurrentIndex(4, for: firstDeckID, defaults: defaults)
+        FlashcardProgressStorage.saveCurrentIndex(1, for: secondDeckID, defaults: defaults)
+
+        XCTAssertEqual(FlashcardProgressStorage.currentIndex(for: firstDeckID, defaults: defaults), 4)
+        XCTAssertEqual(FlashcardProgressStorage.currentIndex(for: secondDeckID, defaults: defaults), 1)
+    }
 }
 
 final class FlashcardCSVParserTests: XCTestCase {
