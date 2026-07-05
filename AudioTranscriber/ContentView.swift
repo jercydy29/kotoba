@@ -170,14 +170,8 @@ struct ContentView: View {
     @State private var selectedVocabDetailContext: VocabularyDetailContext?
     @State private var showWordDetail = false
     @State private var wordDetailPresentationOffset: CGFloat = 0
-    @State private var showDictionary = false
-    @State private var hasPreparedDictionary = false
+    @State private var showDictionarySheet = false
     @State private var hasStartedDictionaryDatabasePrewarm = false
-    @State private var dictionaryOpenOffset: CGFloat = 0
-    @State private var isDictionaryOpenSwipeActive = false
-    @State private var isDictionarySwipeSuppressingHomeActions = false
-    @State private var dictionarySwipeSuppressionGeneration = 0
-    @State private var isDictionaryDismissSwipeActive = false
     @State private var recentChipsFrame: CGRect = .zero
     @State private var contextChipsFrame: CGRect = .zero
     @State private var isRecentSwipeSuppressingSelection = false
@@ -187,8 +181,6 @@ struct ContentView: View {
     private let rootCoordinateSpace = "content-view-root"
     private let contextScrollID = "context-card"
     private let transcriptionScrollID = "transcription-card"
-    private let dictionarySwipeDismissRatio: CGFloat = 0.26
-    private let dictionarySwipeFlickRatio: CGFloat = 0.34
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -212,11 +204,7 @@ struct ContentView: View {
     }
 
     private var shouldSuppressHomeActionForDictionaryInteraction: Bool {
-        showDictionary ||
-            isDictionaryOpenSwipeActive ||
-            isDictionaryDismissSwipeActive ||
-            dictionaryOpenOffset > 0 ||
-            isDictionarySwipeSuppressingHomeActions
+        showDictionarySheet
     }
 
     private let easyJapaneseContextTag = "Easy Japanese"
@@ -248,7 +236,7 @@ struct ContentView: View {
     private let cancelThreshold: CGFloat = 80
     private let maxDragRadius: CGFloat = 90
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             ZStack {
                 backgroundGradient
 
@@ -282,11 +270,6 @@ struct ContentView: View {
                             .padding(.bottom, 180)
                         }
                         .scrollDismissesKeyboard(.interactively)
-                        .scrollDisabled(
-                            isDictionaryOpenSwipeActive ||
-                            dictionaryOpenOffset > 0 ||
-                            isDictionaryDismissSwipeActive
-                        )
                         .onChange(of: isTranscriptionFocused) { isFocused in
                             guard isFocused else { return }
                             revealCard(with: scrollProxy, id: transcriptionScrollID)
@@ -298,7 +281,6 @@ struct ContentView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .simultaneousGesture(openDictionaryGesture(containerSize: proxy.size))
 
                 VStack {
                     Spacer()
@@ -356,9 +338,6 @@ struct ContentView: View {
                         .zIndex(1)
                 }
             }
-            .overlay {
-                dictionarySlideOver(containerWidth: proxy.size.width)
-            }
             .onChange(of: speechRecognizer.isFinalizing) { newValue in
                 if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
                     requestTranslation(for: speechRecognizer.transcribedText, consumeUsage: true, resetOutput: true)
@@ -411,9 +390,6 @@ struct ContentView: View {
             .onAppear {
                 refreshFreeTranslationQuota()
                 speechRecognizer.currentLocale = selectedLanguageRaw
-                dictionaryOpenOffset = 0
-                isDictionaryOpenSwipeActive = false
-                isDictionaryDismissSwipeActive = false
                 wordDetailPresentationOffset = 0
                 scheduleParsedTranslationRefresh(for: translationService.translatedText)
                 prepareInteractionCaches()
@@ -441,6 +417,7 @@ struct ContentView: View {
                 prewarmRecentTranslationSections()
             }
         }
+        .dictionarySheet(isPresented: $showDictionarySheet)
     }
 
     private func presentWordDetail(
@@ -473,135 +450,11 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Dictionary Slide Over
-
-    @ViewBuilder
-    private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
-        if showDictionary || isDictionaryOpenSwipeActive || hasPreparedDictionary {
-            let isVisible = showDictionary || isDictionaryOpenSwipeActive
-            let activeOffset = isVisible ? dictionaryOpenOffset : containerWidth
-            ZStack {
-                EquatableDictionaryContent(
-                    isPresented: isVisible,
-                    onDismiss: {
-                        showDictionary = false
-                        isDictionaryDismissSwipeActive = false
-                    },
-                    onDismissInteractionChanged: { isActive in
-                        isDictionaryDismissSwipeActive = isActive
-                    }
-                )
-                .equatable()
-                .offset(x: activeOffset)
-                .allowsHitTesting(isVisible)
-                .accessibilityHidden(!isVisible)
-            }
-        }
-    }
-
-    private func openDictionaryGesture(containerSize: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { value in
-                handleOpenDictionarySwipeChanged(value, containerSize: containerSize)
-            }
-            .onEnded { value in
-                handleOpenDictionarySwipeEnded(value, containerWidth: containerSize.width)
-            }
-    }
-
-    private func handleOpenDictionarySwipeChanged(_ value: DragGesture.Value, containerSize: CGSize) {
-        guard !showDictionary else { return }
-        guard !showWordDetail else { return }
-        guard !speechRecognizer.isRecording else { return }
-        guard value.startLocation.y < containerSize.height - 140 else { return }
-        guard !recentChipsFrame.contains(value.startLocation) else { return }
-        guard !contextChipsFrame.contains(value.startLocation) else { return }
-
-        if !isDictionaryOpenSwipeActive {
-            let horizontalMovement = value.translation.width
-            let verticalMovement = abs(value.translation.height)
-
-            guard horizontalMovement < 0 else { return }
-            guard abs(horizontalMovement) > verticalMovement else { return }
-
-            hasPreparedDictionary = true
-            isDictionaryOpenSwipeActive = true
-            beginDictionarySwipeHomeActionSuppression()
-            dictionaryOpenOffset = containerSize.width
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-
-        guard isDictionaryOpenSwipeActive else { return }
-        dictionaryOpenOffset = max(containerSize.width + min(value.translation.width, 0), 0)
-    }
-
-    private func handleOpenDictionarySwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        guard isDictionaryOpenSwipeActive else { return }
-
-        let travel = max(-value.translation.width, 0)
-        let projectedTravel = max(-value.predictedEndTranslation.width, 0)
-        let shouldOpen = travel >= containerWidth * dictionarySwipeDismissRatio ||
-            projectedTravel >= containerWidth * dictionarySwipeFlickRatio
-
-        if shouldOpen {
-            showInteractiveDictionaryOpen()
-            return
-        }
-
-        cancelInteractiveDictionaryOpen(to: containerWidth)
-    }
-
     private func presentDictionary() {
-        hasPreparedDictionary = true
-        dictionaryOpenOffset = UIScreen.main.bounds.width
-        isDictionaryOpenSwipeActive = false
         isTranscriptionFocused = false
         isContextFocused = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-
-        showDictionary = true
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
-            dictionaryOpenOffset = 0
-        }
-    }
-
-    private func showInteractiveDictionaryOpen() {
-        showDictionary = true
-
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
-            dictionaryOpenOffset = 0
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-            isDictionaryOpenSwipeActive = false
-            dictionaryOpenOffset = 0
-        }
-        endDictionarySwipeHomeActionSuppression(after: 0.32)
-    }
-
-    private func cancelInteractiveDictionaryOpen(to containerWidth: CGFloat) {
-        withAnimation(.easeOut(duration: 0.14)) {
-            dictionaryOpenOffset = containerWidth
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            isDictionaryOpenSwipeActive = false
-            dictionaryOpenOffset = 0
-        }
-        endDictionarySwipeHomeActionSuppression(after: 0.24)
-    }
-
-    private func beginDictionarySwipeHomeActionSuppression() {
-        dictionarySwipeSuppressionGeneration += 1
-        isDictionarySwipeSuppressingHomeActions = true
-    }
-
-    private func endDictionarySwipeHomeActionSuppression(after delay: TimeInterval) {
-        let generation = dictionarySwipeSuppressionGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard dictionarySwipeSuppressionGeneration == generation else { return }
-            isDictionarySwipeSuppressingHomeActions = false
-        }
+        showDictionarySheet = true
     }
 
     // MARK: - Background
@@ -1423,8 +1276,6 @@ struct ContentView: View {
             canRequestSuggestion: canRequestReplyCoachSuggestion(for: japanese),
             canClearThread: canClearReplyCoachThread(for: japanese),
             colorScheme: colorScheme,
-            dismissRatio: dictionarySwipeDismissRatio,
-            flickRatio: dictionarySwipeFlickRatio,
             onAppear: {
                 ensureReplyCoachThread(for: japanese)
             },
@@ -1783,12 +1634,6 @@ struct ContentView: View {
     }
 
     private func prepareInteractionCaches() {
-        if !hasPreparedDictionary {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                hasPreparedDictionary = true
-            }
-        }
-
         prewarmDictionaryDatabase()
         prewarmRecentTranslationSections()
     }
@@ -2488,7 +2333,7 @@ struct ContentView: View {
                         }
                     }
 
-                    floatingBottomButton(icon: "book.closed", iconSize: 18, isActive: showDictionary) {
+                    floatingBottomButton(icon: "book.closed", iconSize: 18, isActive: showDictionarySheet) {
                         presentDictionary()
                     }
                     .accessibilityLabel("Open dictionary")
@@ -2750,6 +2595,7 @@ struct TranslationHistoryView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var searchText = ""
     @State private var showClearAllAlert = false
+    @State private var showDictionarySheet = false
 
     private var filteredPhrases: [RecentPhrase] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2843,6 +2689,7 @@ struct TranslationHistoryView: View {
                 Text("This removes all saved translation history. Your current draft stays unchanged.")
             }
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private var historyList: some View {
@@ -3116,73 +2963,49 @@ private struct ReplyCoachSheetView: View {
     let canRequestSuggestion: Bool
     let canClearThread: Bool
     let colorScheme: ColorScheme
-    let dismissRatio: CGFloat
-    let flickRatio: CGFloat
     let onAppear: () -> Void
     let onClose: () -> Void
     let onClear: () -> Void
     let onGenerate: () -> Void
 
-    @State private var showDictionary = false
-    @State private var hasPreparedDictionary = false
-    @State private var dictionaryOpenOffset: CGFloat = 0
-    @State private var isDictionaryOpenSwipeActive = false
-    @State private var isDictionaryDismissSwipeActive = false
-
-    private var isDictionaryPresented: Bool {
-        showDictionary || isDictionaryOpenSwipeActive
-    }
-
-    private var isConversationScrollDisabled: Bool {
-        showDictionary || isDictionaryOpenSwipeActive || isDictionaryDismissSwipeActive
-    }
+    @State private var showDictionarySheet = false
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                NavigationStack {
-                    VStack(spacing: 0) {
-                        ReplyCoachConversationList(
-                            messages: messages,
-                            isActive: isActive,
-                            isLoading: isLoading,
-                            errorMessage: errorMessage,
-                            isScrollDisabled: isConversationScrollDisabled,
-                            colorScheme: colorScheme
-                        )
-                        .equatable()
+        NavigationStack {
+            VStack(spacing: 0) {
+                ReplyCoachConversationList(
+                    messages: messages,
+                    isActive: isActive,
+                    isLoading: isLoading,
+                    errorMessage: errorMessage,
+                    isScrollDisabled: showDictionarySheet,
+                    colorScheme: colorScheme
+                )
+                .equatable()
 
-                        Divider().opacity(0.18)
+                Divider().opacity(0.18)
 
-                        generateButton
-                    }
-                    .background(AppThemeBackground())
-                    .navigationTitle("Reply Coach")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close", action: onClose)
-                        }
-
-                        ToolbarItem(placement: .primaryAction) {
-                            Button(role: .destructive, action: onClear) {
-                                Image(systemName: "trash")
-                            }
-                            .disabled(!canClearThread)
-                            .accessibilityLabel("Clear conversation coach")
-                        }
-                    }
-                }
-                .simultaneousGesture(openDictionaryGesture(containerSize: proxy.size))
-
-                dictionarySlideOver(containerWidth: proxy.size.width)
+                generateButton
             }
-            .onAppear {
-                onAppear()
-                hasPreparedDictionary = true
-                dictionaryOpenOffset = proxy.size.width
+            .background(AppThemeBackground())
+            .navigationTitle("Reply Coach")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", action: onClose)
+                }
+
+                ToolbarItem(placement: .primaryAction) {
+                    Button(role: .destructive, action: onClear) {
+                        Image(systemName: "trash")
+                    }
+                    .disabled(!canClearThread)
+                    .accessibilityLabel("Clear conversation coach")
+                }
             }
         }
+        .onAppear(perform: onAppear)
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private var generateButton: some View {
@@ -3205,111 +3028,6 @@ private struct ReplyCoachSheetView: View {
         .accessibilityLabel("Generate next conversation message")
     }
 
-    @ViewBuilder
-    private func dictionarySlideOver(containerWidth: CGFloat) -> some View {
-        if showDictionary || isDictionaryOpenSwipeActive || hasPreparedDictionary {
-            let activeOffset = isDictionaryPresented ? dictionaryOpenOffset : containerWidth
-            EquatableDictionaryContent(
-                isPresented: isDictionaryPresented,
-                onDismiss: {
-                    showDictionary = false
-                    isDictionaryOpenSwipeActive = false
-                    isDictionaryDismissSwipeActive = false
-                    dictionaryOpenOffset = containerWidth
-                },
-                onDismissInteractionChanged: { isActive in
-                    isDictionaryDismissSwipeActive = isActive
-                }
-            )
-            .equatable()
-            .offset(x: activeOffset)
-            .allowsHitTesting(isDictionaryPresented)
-            .accessibilityHidden(!isDictionaryPresented)
-            .zIndex(1)
-        }
-    }
-
-    private func openDictionaryGesture(containerSize: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { value in
-                handleOpenDictionarySwipeChanged(value, containerSize: containerSize)
-            }
-            .onEnded { value in
-                handleOpenDictionarySwipeEnded(value, containerWidth: containerSize.width)
-            }
-    }
-
-    private func handleOpenDictionarySwipeChanged(_ value: DragGesture.Value, containerSize: CGSize) {
-        guard !showDictionary else { return }
-        guard !isDictionaryDismissSwipeActive else { return }
-        guard value.startLocation.y < containerSize.height - 100 else { return }
-
-        if !isDictionaryOpenSwipeActive {
-            let horizontalMovement = value.translation.width
-            let verticalMovement = abs(value.translation.height)
-
-            guard horizontalMovement < 0 else { return }
-            guard abs(horizontalMovement) > verticalMovement else { return }
-
-            hasPreparedDictionary = true
-            isDictionaryOpenSwipeActive = true
-            dictionaryOpenOffset = containerSize.width
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-
-        guard isDictionaryOpenSwipeActive else { return }
-        dictionaryOpenOffset = max(containerSize.width + min(value.translation.width, 0), 0)
-    }
-
-    private func handleOpenDictionarySwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        guard isDictionaryOpenSwipeActive else { return }
-
-        let travel = max(-value.translation.width, 0)
-        let projectedTravel = max(-value.predictedEndTranslation.width, 0)
-        let shouldOpen = travel >= containerWidth * dismissRatio ||
-            projectedTravel >= containerWidth * flickRatio
-
-        if shouldOpen {
-            showDictionary = true
-
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.84)) {
-                dictionaryOpenOffset = 0
-            }
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                isDictionaryOpenSwipeActive = false
-                dictionaryOpenOffset = 0
-            }
-            return
-        }
-
-        withAnimation(.easeOut(duration: 0.14)) {
-            dictionaryOpenOffset = containerWidth
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            isDictionaryOpenSwipeActive = false
-            dictionaryOpenOffset = 0
-        }
-    }
-}
-
-private struct EquatableDictionaryContent: View, Equatable {
-    let isPresented: Bool
-    let onDismiss: () -> Void
-    let onDismissInteractionChanged: (Bool) -> Void
-
-    static func == (lhs: EquatableDictionaryContent, rhs: EquatableDictionaryContent) -> Bool {
-        lhs.isPresented == rhs.isPresented
-    }
-
-    var body: some View {
-        DictionaryView(
-            isPresented: isPresented,
-            onDismiss: onDismiss,
-            onDismissInteractionChanged: onDismissInteractionChanged
-        )
-    }
 }
 
 private struct ReplyCoachConversationList: View, Equatable {
@@ -3467,10 +3185,12 @@ struct WaveformBars: View {
     }
 }
 
+#if DEBUG
 #Preview {
     ContentView()
         .preferredColorScheme(.dark)
 }
+#endif
 
 // MARK: - Flow Layout
 

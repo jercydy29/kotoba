@@ -117,11 +117,8 @@ struct DictionaryView: View {
     @State private var activeSearchID = UUID()
     @State private var suppressNextLiveSearch = false
     @State private var lastMeaningfulQuery = ""
-    @State private var horizontalDragOffset: CGFloat = 0
-    @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
     @State private var isResultTapSuppressed = false
-    @State private var isDismissInteractionActive = false
     @State private var resultTapSuppressionResetTask: Task<Void, Never>?
     @State private var exampleWarmupTask: Task<Void, Never>?
     @State private var selectedKanjiDetail: KanjiDetail?
@@ -139,19 +136,16 @@ struct DictionaryView: View {
     var isPresented: Bool
     var onDismiss: () -> Void
     var onDetailPresentationChanged: (Bool) -> Void = { _ in }
-    var onDismissInteractionChanged: (Bool) -> Void = { _ in }
 
     init(
         isPresented: Bool,
         onDismiss: @escaping () -> Void,
         onDetailPresentationChanged: @escaping (Bool) -> Void = { _ in },
-        onDismissInteractionChanged: @escaping (Bool) -> Void = { _ in },
         searchHistoryStore: SearchHistoryStore = .shared
     ) {
         self.isPresented = isPresented
         self.onDismiss = onDismiss
         self.onDetailPresentationChanged = onDetailPresentationChanged
-        self.onDismissInteractionChanged = onDismissInteractionChanged
         _searchHistory = StateObject(wrappedValue: searchHistoryStore)
     }
 
@@ -220,11 +214,9 @@ struct DictionaryView: View {
 
                     Spacer()
 
-                    Button {
-                        dismissDictionary()
-                    } label: {
-                        circularControlButton(icon: "xmark", iconSize: 11, size: 34)
-                    }
+                    Button("Done", action: dismissDictionary)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(primaryIconColor)
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20)
@@ -251,7 +243,6 @@ struct DictionaryView: View {
             .background(AppTheme.screenBackground(for: colorScheme).ignoresSafeArea(.all))
             .compositingGroup()
             .contentShape(Rectangle())
-            .offset(x: horizontalDragOffset)
             .overlay {
                 if let snapshot = currentDetailSnapshot {
                     WordDetailView(
@@ -288,12 +279,10 @@ struct DictionaryView: View {
         }
         .onAppear {
             isSearchFocused = false
-            horizontalDragOffset = 0
             detailPresentationOffset = 0
             interactiveReopenOffset = 0
             isInteractiveReopenActive = false
             detailPrefetchedWord = nil
-            setDismissInteractionActive(false)
             onDetailPresentationChanged(showDetail)
         }
         .onDisappear {
@@ -302,8 +291,6 @@ struct DictionaryView: View {
             exampleWarmupTask?.cancel()
             handwritingRecognitionTask?.cancel()
             finishHandwritingComposition()
-            horizontalDragOffset = 0
-            isEdgeSwipeActive = false
             detailPresentationOffset = 0
             interactiveReopenOffset = 0
             isInteractiveReopenActive = false
@@ -311,7 +298,6 @@ struct DictionaryView: View {
             detailPrefetchedWord = nil
             selectedKanjiDetail = nil
             kanjiDetailPresentationOffset = 0
-            setDismissInteractionActive(false)
             onDetailPresentationChanged(false)
         }
         .onChange(of: showDetail) { detailPresented in
@@ -319,13 +305,7 @@ struct DictionaryView: View {
             onDetailPresentationChanged(detailPresented)
         }
         .onChange(of: isPresented) { presented in
-            guard presented else {
-                setDismissInteractionActive(false)
-                return
-            }
-            horizontalDragOffset = 0
-            isEdgeSwipeActive = false
-            setDismissInteractionActive(false)
+            guard presented else { return }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if inputMode == .handwriting {
@@ -770,16 +750,12 @@ struct DictionaryView: View {
 
     private var isNavigationScrollBlocked: Bool {
         isScrollLocked ||
-        isEdgeSwipeActive ||
-        horizontalDragOffset > 0 ||
         isInteractiveReopenActive
     }
 
     private var isRowSelectionBlocked: Bool {
         showDetail ||
         isInteractiveReopenActive ||
-        isDismissInteractionActive ||
-        horizontalDragOffset > 0 ||
         isResultTapSuppressed ||
         selectedKanjiDetail != nil
     }
@@ -815,28 +791,9 @@ struct DictionaryView: View {
     }
 
     private func dismissDictionary() {
-        dismissDictionary(to: UIScreen.main.bounds.width)
-    }
-
-    private func dismissDictionary(to containerWidth: CGFloat) {
         isSearchFocused = false
         liveSearchTask?.cancel()
-
-        withAnimation(.easeOut(duration: HorizontalNavigationGestureProfile.dismissDuration)) {
-            horizontalDragOffset = containerWidth
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + HorizontalNavigationGestureProfile.dismissDuration) {
-            isEdgeSwipeActive = false
-            setDismissInteractionActive(false)
-            onDismiss()
-        }
-    }
-
-    private func setDismissInteractionActive(_ isActive: Bool) {
-        guard isDismissInteractionActive != isActive else { return }
-        isDismissInteractionActive = isActive
-        onDismissInteractionChanged(isActive)
+        onDismiss()
     }
 
     private var currentDetailSnapshot: DetailSnapshot? {
@@ -888,27 +845,16 @@ struct DictionaryView: View {
         guard !showDetail else { return }
         guard selectedKanjiDetail == nil else { return }
 
-        if !isEdgeSwipeActive && !isInteractiveReopenActive {
+        if !isInteractiveReopenActive {
             guard let direction = HorizontalNavigationGestureProfile.direction(for: value.translation) else { return }
 
-            if direction == .right {
-                isSearchFocused = false
-                isEdgeSwipeActive = true
-                setDismissInteractionActive(true)
-            } else if let lastViewedDetail {
+            if direction == .left, let lastViewedDetail {
                 isSearchFocused = false
                 detailWord = lastViewedDetail.word
                 detailReading = lastViewedDetail.reading
                 interactiveReopenOffset = containerWidth
                 isInteractiveReopenActive = true
             }
-        }
-
-        if isEdgeSwipeActive {
-            horizontalDragOffset = min(
-                HorizontalNavigationGestureProfile.effectiveTravel(value.translation.width, direction: .right),
-                containerWidth
-            )
         }
 
         if isInteractiveReopenActive {
@@ -918,28 +864,6 @@ struct DictionaryView: View {
     }
 
     private func handleNavigationSwipeEnded(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        if isEdgeSwipeActive {
-            isEdgeSwipeActive = false
-
-            if HorizontalNavigationGestureProfile.shouldCommit(
-                translationWidth: value.translation.width,
-                predictedTranslationWidth: value.predictedEndTranslation.width,
-                direction: .right,
-                containerWidth: containerWidth
-            ) {
-                dismissDictionary(to: containerWidth)
-                return
-            }
-
-            withAnimation(HorizontalNavigationGestureProfile.settleAnimation) {
-                horizontalDragOffset = 0
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + HorizontalNavigationGestureProfile.dismissDuration) {
-                setDismissInteractionActive(false)
-            }
-            return
-        }
-
         guard isInteractiveReopenActive else { return }
 
         if HorizontalNavigationGestureProfile.shouldCommit(
@@ -2226,6 +2150,81 @@ private func containsJapaneseWritingCharacter(_ character: Character) -> Bool {
             || (0x3040...0x309F).contains(value)
             || (0x30A0...0x30FF).contains(value)
             || (0xFF66...0xFF9D).contains(value)
+    }
+}
+
+struct DictionaryAccessButton: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "book.closed")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open dictionary")
+        .accessibilityHint("Search for a Japanese or English word")
+    }
+}
+
+private struct DictionarySheetContent: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        DictionaryView(
+            isPresented: true,
+            onDismiss: { dismiss() }
+        )
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct DictionaryAccessModifier: ViewModifier {
+    @Binding var isPresented: Bool
+    let showsButton: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsButton {
+                    HStack {
+                        Spacer()
+                        DictionaryAccessButton {
+                            isPresented = true
+                        }
+                        .padding(4)
+                        .background(AppTheme.cardFill(for: colorScheme), in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(
+                                AppTheme.chromeStroke(for: colorScheme),
+                                lineWidth: 0.75
+                            )
+                        }
+                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            .sheet(isPresented: $isPresented) {
+                DictionarySheetContent()
+            }
+    }
+}
+
+extension View {
+    func dictionarySheet(isPresented: Binding<Bool>) -> some View {
+        modifier(DictionaryAccessModifier(isPresented: isPresented, showsButton: false))
+    }
+
+    func dictionaryAccess(isPresented: Binding<Bool>) -> some View {
+        modifier(DictionaryAccessModifier(isPresented: isPresented, showsButton: true))
     }
 }
 

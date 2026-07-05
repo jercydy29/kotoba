@@ -19,6 +19,7 @@ struct FavoritesView: View {
     @AppStorage("favoritesFlashcardGrades") private var flashcardGradesStorage = ""
     @State private var flashcardGrades: [UUID: Bool] = [:]
     @State private var isFlashcardAnswerVisible = false
+    @State private var showDictionarySheet = false
 
     private var cardMaterial: AnyShapeStyle {
         AppTheme.cardFill(for: colorScheme)
@@ -122,6 +123,7 @@ struct FavoritesView: View {
         .onDisappear {
             persistFlashcardGrades(flashcardGrades)
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     // MARK: - Background
@@ -536,6 +538,7 @@ private struct FlashcardImportSheet: View {
     @State private var selectedDeckID: UUID
     @State private var newDeckName = ""
     @State private var updateDuplicates = false
+    @State private var showDictionarySheet = false
 
     init(
         rows: [FlashcardImportRow],
@@ -598,6 +601,7 @@ private struct FlashcardImportSheet: View {
                 }
             }
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private func performImport() {
@@ -1609,7 +1613,9 @@ private struct SentenceCardRow: View {
     }
 }
 
+#if DEBUG
 #Preview {
     FavoritesView()
         .preferredColorScheme(.dark)
 }
+#endif

@@ -141,6 +141,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showRateAlert = false
     @State private var showPaywall = false
+    @State private var showDictionarySheet = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -436,10 +437,13 @@ struct SettingsView: View {
                 PaywallView()
             }
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 }
 
+#if DEBUG
 #Preview {
     SettingsView()
         .preferredColorScheme(.dark)
 }
+#endif

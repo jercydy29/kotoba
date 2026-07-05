@@ -4,6 +4,7 @@ struct LanguagePickerView: View {
     @Binding var selectedLanguage: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showDictionarySheet = false
 
     private var customHeader: some View {
         ZStack {
@@ -83,5 +84,6 @@ struct LanguagePickerView: View {
             .navigationBarHidden(true)
             .tint(.brandSecondary)
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 }

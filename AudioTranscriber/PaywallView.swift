@@ -8,6 +8,7 @@ struct PaywallView: View {
     @State private var selectedPlan: Plan = .yearly
     @State private var showRestoreEmptyAlert = false
     @State private var purchaseErrorMessage: String?
+    @State private var showDictionarySheet = false
 
     private enum Plan { case monthly, yearly }
 
@@ -123,22 +124,26 @@ struct PaywallView: View {
                 .padding(.horizontal, 20)
             }
 
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                    .frame(width: 30, height: 30)
-                    .iconSurface(colorScheme: colorScheme, shape: Circle())
-                    .overlay {
-                        Circle()
-                            .strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-                    }
-                    .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-                    .minimumTapTarget()
+            HStack {
+                Spacer()
+
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                        .frame(width: 30, height: 30)
+                        .iconSurface(colorScheme: colorScheme, shape: Circle())
+                        .overlay {
+                            Circle()
+                                .strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+                        }
+                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+                        .minimumTapTarget()
+                }
             }
-            .padding(.trailing, 20)
+            .padding(.horizontal, 20)
             .padding(.top, 16)
         }
         .onChange(of: storeKit.isEntitled) { entitled in
@@ -162,6 +167,7 @@ struct PaywallView: View {
         } message: {
             Text(purchaseErrorMessage ?? "")
         }
+        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     // MARK: - Actions
@@ -348,8 +354,10 @@ private extension Product.SubscriptionPeriod.Unit {
     }
 }
 
+#if DEBUG
 #Preview {
     PaywallView()
         .environmentObject(StoreKitManager())
         .preferredColorScheme(.dark)
 }
+#endif
