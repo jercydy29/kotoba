@@ -484,8 +484,9 @@ private struct FlashcardDecksTab: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if deck.id != FavoritesStore.savedWordsDeckID {
                                 Button(role: .destructive) { store.deleteDeck(deck) } label: {
-                                    Label("Delete", systemImage: "trash")
+                                    Image(systemName: "trash")
                                 }
+                                .accessibilityLabel("Delete deck")
                             }
                         }
                     }
@@ -639,6 +640,12 @@ private struct FlashcardsTab: View {
     @State private var resolvedWord: JishoWord?
     @State private var exampleSentence: ExampleSentence?
     @State private var orderedCards: [Flashcard] = []
+    @State private var flashcardContentHeights: [FlashcardFlipSide: CGFloat] = [:]
+
+    private let minimumCardHeight: CGFloat = 340
+    private let flashcardChromeHeight: CGFloat = 120
+    private let reviewChromeHeight: CGFloat = 172
+    private let cardAnimation = Animation.spring(response: 0.38, dampingFraction: 0.9)
 
     init(
         deckID: UUID,
@@ -711,25 +718,31 @@ private struct FlashcardsTab: View {
             } else if isDeckFinished {
                 finishScreen
             } else if let card = currentCard {
-                VStack(spacing: 18) {
-                    progressRow
+                GeometryReader { proxy in
+                    VStack(spacing: 18) {
+                        progressRow
 
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                            isAnswerVisible.toggle()
+                        flashcard(
+                            for: card,
+                            maximumHeight: maximumCardHeight(in: proxy.size.height)
+                        )
+                        .onTapGesture {
+                            toggleAnswer()
                         }
-                    } label: {
-                        flashcard(for: card)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isAnswerVisible ? "Hide flashcard answer" : "Show flashcard answer")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(isAnswerVisible ? "Hide flashcard answer" : "Show flashcard answer")
+                        .accessibilityAction {
+                            toggleAnswer()
+                        }
 
-                    actionRow
+                        actionRow
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 28)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .task(id: isAnswerVisible ? card : nil) {
                     guard isAnswerVisible, loadedDetailWordID != card.id else { return }
                     await loadDetails(for: card)
@@ -845,26 +858,44 @@ private struct FlashcardsTab: View {
         .padding(.horizontal, 4)
     }
 
-    private func flashcard(for card: Flashcard) -> some View {
-        ZStack {
-            flashcardFace(title: "WORD", instruction: "Tap to reveal") {
+    private func flashcard(for card: Flashcard, maximumHeight: CGFloat) -> some View {
+        let height = cardHeight(maximumHeight: maximumHeight)
+
+        return ZStack {
+            flashcardFace(
+                side: .front,
+                title: "WORD",
+                instruction: "Tap to reveal",
+                height: height
+            ) {
                 promptContent(for: card)
             }
             .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 180 : 0, side: .front))
 
-            flashcardFace(title: "ANSWER", instruction: "Tap to hide") {
+            flashcardFace(
+                side: .back,
+                title: "ANSWER",
+                instruction: "Tap to hide",
+                height: height
+            ) {
                 answerContent(for: card)
             }
             .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 0 : -180, side: .back))
         }
         .frame(maxWidth: .infinity)
-        .frame(minHeight: 340)
+        .frame(height: height)
+        .animation(cardAnimation, value: height)
+        .onPreferenceChange(FlashcardContentHeightPreferenceKey.self) { heights in
+            updateFlashcardContentHeights(heights)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func flashcardFace<Content: View>(
+        side: FlashcardFlipSide,
         title: String,
         instruction: String,
+        height: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(spacing: 18) {
@@ -873,7 +904,24 @@ private struct FlashcardsTab: View {
                 .tracking(1.3)
                 .foregroundStyle(.secondary)
 
-            content()
+            ScrollView(.vertical) {
+                content()
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: FlashcardContentHeightPreferenceKey.self,
+                                value: [side: proxy.size.height]
+                            )
+                        }
+                    }
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: max(height - flashcardChromeHeight, 190),
+                        alignment: .center
+                    )
+            }
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!contentRequiresScrolling(side: side, cardHeight: height))
 
             Text(instruction)
                 .font(.system(size: 12, weight: .medium))
@@ -882,7 +930,7 @@ private struct FlashcardsTab: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 28)
         .frame(maxWidth: .infinity)
-        .frame(minHeight: 340)
+        .frame(height: height)
         .background(cardMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -890,6 +938,42 @@ private struct FlashcardsTab: View {
         }
         .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 18, y: 10)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func maximumCardHeight(in availableHeight: CGFloat) -> CGFloat {
+        max(minimumCardHeight, availableHeight - reviewChromeHeight)
+    }
+
+    private func cardHeight(maximumHeight: CGFloat) -> CGFloat {
+        let side: FlashcardFlipSide = isAnswerVisible ? .back : .front
+        let contentHeight = flashcardContentHeights[side] ?? 190
+        let idealHeight = max(minimumCardHeight, contentHeight + flashcardChromeHeight)
+        return min(idealHeight, maximumHeight)
+    }
+
+    private func contentRequiresScrolling(side: FlashcardFlipSide, cardHeight: CGFloat) -> Bool {
+        let contentHeight = flashcardContentHeights[side] ?? 190
+        return contentHeight + flashcardChromeHeight > cardHeight + 1
+    }
+
+    private func updateFlashcardContentHeights(_ heights: [FlashcardFlipSide: CGFloat]) {
+        var updatedHeights = flashcardContentHeights
+
+        for (side, height) in heights where height > 0 {
+            if abs((updatedHeights[side] ?? 0) - height) > 0.5 {
+                updatedHeights[side] = height
+            }
+        }
+
+        if updatedHeights != flashcardContentHeights {
+            flashcardContentHeights = updatedHeights
+        }
+    }
+
+    private func toggleAnswer() {
+        withAnimation(cardAnimation) {
+            isAnswerVisible.toggle()
+        }
     }
 
     private func promptContent(for card: Flashcard) -> some View {
@@ -1253,9 +1337,22 @@ enum FlashcardProgressStorage {
     }
 }
 
-private enum FlashcardFlipSide {
+private enum FlashcardFlipSide: Hashable {
     case front
     case back
+}
+
+private struct FlashcardContentHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: [FlashcardFlipSide: CGFloat] = [:]
+
+    static func reduce(
+        value: inout [FlashcardFlipSide: CGFloat],
+        nextValue: () -> [FlashcardFlipSide: CGFloat]
+    ) {
+        for (side, height) in nextValue() {
+            value[side] = max(value[side] ?? 0, height)
+        }
+    }
 }
 
 private struct FlashcardFlipFaceModifier: AnimatableModifier {
@@ -1279,6 +1376,7 @@ private struct FlashcardFlipFaceModifier: AnimatableModifier {
     func body(content: Content) -> some View {
         content
             .opacity(isVisible ? 1 : 0)
+            .allowsHitTesting(isVisible)
             .rotation3DEffect(
                 .degrees(rotation),
                 axis: (x: 1, y: 0, z: 0),
