@@ -1180,7 +1180,8 @@ private struct FlashcardsTab: View {
             if let importedExample = card.example {
                 sentence = ExampleSentence(
                     japanese: importedExample,
-                    english: card.exampleTranslation ?? ""
+                    english: card.exampleTranslation ?? "",
+                    generatingFuriganaWith: database.furiganaReading
                 )
             } else if let displayWord {
                 sentence = database.exampleSentences(for: displayWord, limit: 1).first

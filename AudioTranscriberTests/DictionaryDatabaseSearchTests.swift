@@ -619,6 +619,25 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertTrue(tokens.contains { $0.surface.contains("眠") && ($0.reading?.isEmpty == false) })
     }
 
+    func testImportedFlashcardExampleGeneratesFuriganaTokens() {
+        let sentence = ExampleSentence(
+            japanese: "日本語を学びます。",
+            english: "I study Japanese.",
+            generatingFuriganaWith: { surface in
+                surface == "日本語" ? "にほんご" : nil
+            }
+        )
+
+        XCTAssertEqual(sentence.japanese, "日本語を学びます。")
+        XCTAssertEqual(sentence.english, "I study Japanese.")
+        XCTAssertTrue(
+            sentence.furiganaTokens.contains {
+                $0.surface == "日本語" && $0.reading == "にほんご"
+            },
+            "Tokens: \(sentence.furiganaTokens)"
+        )
+    }
+
     func testSentenceFuriganaTokenizerPrefersVocabularyReadings() {
         let tokens = SentenceFuriganaTokenizer.tokens(
             in: "何？",

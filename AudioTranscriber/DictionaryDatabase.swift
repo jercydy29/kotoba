@@ -237,6 +237,21 @@ struct ExampleSentence: Sendable {
         self.english = english
         self.furiganaTokens = furiganaTokens
     }
+
+    init(
+        japanese: String,
+        english: String,
+        generatingFuriganaWith compoundReadingProvider: ((String) -> String?)?
+    ) {
+        self.init(
+            japanese: japanese,
+            english: english,
+            furiganaTokens: SentenceFuriganaTokenizer.tokens(
+                in: japanese,
+                compoundReadingProvider: compoundReadingProvider
+            )
+        )
+    }
 }
 
 private struct ExampleSentenceCacheKey: Hashable {
