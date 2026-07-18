@@ -488,6 +488,9 @@ class FavoritesStore: ObservableObject {
 }
 
 enum FlashcardCSVParser {
+    private static let japaneseExampleCharacterLimit = 50
+    private static let englishExampleCharacterLimit = 90
+
     enum ParseError: LocalizedError {
         case emptyFile
         case missingRequiredColumns
@@ -529,10 +532,42 @@ enum FlashcardCSVParser {
                 word: word,
                 reading: readingIndex.map { value(at: $0, in: row) } ?? "",
                 meaning: meaning,
-                example: exampleIndex.map { value(at: $0, in: row) }.flatMap(\.nilIfEmpty),
-                exampleTranslation: translationIndex.map { value(at: $0, in: row) }.flatMap(\.nilIfEmpty)
+                example: exampleIndex
+                    .map { shortenedJapaneseExample(value(at: $0, in: row)) }
+                    .flatMap(\.nilIfEmpty),
+                exampleTranslation: translationIndex
+                    .map { shortenedEnglishExample(value(at: $0, in: row)) }
+                    .flatMap(\.nilIfEmpty)
             )
         }
+    }
+
+    private static func shortenedJapaneseExample(_ value: String) -> String {
+        guard value.count > japaneseExampleCharacterLimit else { return value }
+        return String(value.prefix(japaneseExampleCharacterLimit))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func shortenedEnglishExample(_ value: String) -> String {
+        guard value.count > englishExampleCharacterLimit else { return value }
+
+        let limitIndex = value.index(value.startIndex, offsetBy: englishExampleCharacterLimit)
+        let prefix = value[..<limitIndex]
+        let nextCharacter = value[limitIndex]
+
+        if nextCharacter.isWhitespace || prefix.last?.isWhitespace == true {
+            return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        if let lastWhitespace = prefix.lastIndex(where: \.isWhitespace) {
+            let wholeWords = prefix[..<lastWhitespace]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !wholeWords.isEmpty {
+                return wholeWords
+            }
+        }
+
+        return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func normalizeHeader(_ value: String) -> String {
