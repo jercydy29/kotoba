@@ -132,6 +132,11 @@ struct ContentView: View {
     @State private var showCompletionCheck = false
     @State private var dragOffset: CGSize = .zero
     @State private var cancelled = false
+    @State private var micGestureState = HoldToRecordGestureState()
+    @State private var holdThresholdTask: Task<Void, Never>?
+    @State private var micHintDismissalTask: Task<Void, Never>?
+    @State private var micHint: String?
+    @State private var transcriptionBeforeHold = ""
     @State private var pulseScale: CGFloat = 1.0
     @State private var pulseOpacity: Double = 0.6
     @State private var hasTriggeredCancelHaptic = false
@@ -339,8 +344,17 @@ struct ContentView: View {
                 }
             }
             .onChange(of: speechRecognizer.isFinalizing) { newValue in
-                if !newValue && !cancelled && !speechRecognizer.transcribedText.isEmpty {
+                if !newValue,
+                   !cancelled,
+                   speechRecognizer.lastRecordingProducedSpeech,
+                   !speechRecognizer.transcribedText.isEmpty {
                     requestTranslation(for: speechRecognizer.transcribedText, consumeUsage: true, resetOutput: true)
+                }
+            }
+            .onChange(of: speechRecognizer.isAudioReady) { isReady in
+                guard isReady else { return }
+                if synchronizeMicAudioReadiness(), !isCancelling {
+                    recordingBecameReady()
                 }
             }
             .onChange(of: speechRecognizer.shouldAutoRecord) { newValue in
@@ -354,7 +368,7 @@ struct ContentView: View {
             .onChange(of: speechRecognizer.shouldAutoStop) { newValue in
                 if newValue {
                     speechRecognizer.shouldAutoStop = false
-                    Task { await speechRecognizer.stopRecording() }
+                    speechRecognizer.stopRecording()
                 }
             }
             .onChange(of: translationService.isTranslating) { isTranslating in
@@ -382,10 +396,15 @@ struct ContentView: View {
                 if newValue == .active {
                     refreshFreeTranslationQuota()
                     Task { await translationService.prewarmServer() }
+                } else if micGestureState.phase != .idle {
+                    cancelActiveMicGesture()
                 }
             }
             .task {
                 await translationService.prewarmServer()
+            }
+            .task {
+                await speechRecognizer.prepareForRecording()
             }
             .onAppear {
                 refreshFreeTranslationQuota()
@@ -403,7 +422,7 @@ struct ContentView: View {
                 }
                 if speechRecognizer.shouldAutoStop {
                     speechRecognizer.shouldAutoStop = false
-                    Task { await speechRecognizer.stopRecording() }
+                    speechRecognizer.stopRecording()
                 }
             }
             .onChange(of: showWordDetail) { isPresented in
@@ -2420,7 +2439,10 @@ struct ContentView: View {
                 }
             }
 
-            if #available(iOS 26, *), !speechRecognizer.isRecording, !isCancelling {
+            if #available(iOS 26, *),
+               !speechRecognizer.isRecording,
+               !isMicGestureActive,
+               !isCancelling {
                 idleGlassMicButton
             } else {
                 Circle()
@@ -2428,38 +2450,52 @@ struct ContentView: View {
                     .frame(width: micVisualSize, height: micVisualSize)
                     .shadow(color: micShadowColor,
                             radius: speechRecognizer.isRecording ? 20 : 8, y: 4)
-                    .scaleEffect(speechRecognizer.isRecording ? 1.12 : 1.0)
+                    .scaleEffect(speechRecognizer.isRecording ? 1.12 : (isMicArming ? 1.06 : 1.0))
                     .animation(.spring(response: 0.3, dampingFraction: 0.6),
-                               value: speechRecognizer.isRecording)
+                               value: micGestureState.phase)
             }
 
-            if speechRecognizer.isRecording {
-                if isCancelling {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundColor(.white)
-                } else {
-                    WaveformBars()
-                }
+            if isCancelling {
+                Image(systemName: "xmark")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundColor(.white)
+            } else if speechRecognizer.isRecording {
+                WaveformBars()
             } else if !usesIdleGlassMicButton {
                 idleMicGlyph
             }
         }
         .frame(width: micHitTargetSize, height: micHitTargetSize)
         .contentShape(Circle())
-        .offset(x: speechRecognizer.isRecording ? clampedDragOffset.width : 0,
-                y: speechRecognizer.isRecording ? clampedDragOffset.height : 0)
+        .offset(x: isMicGestureActive ? clampedDragOffset.width : 0,
+                y: isMicGestureActive ? clampedDragOffset.height : 0)
         .animation(.interactiveSpring(), value: dragOffset)
-        .gesture(
+        .overlay(alignment: .top) {
+            if let micHint {
+                Text(micHint)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+                    .fixedSize()
+                    .offset(y: -36)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: micHint)
+        .onLongPressGesture(
+            minimumDuration: 0,
+            maximumDistance: .greatestFiniteMagnitude,
+            perform: {},
+            onPressingChanged: { isPressing in
+                handleMicPressChanged(isPressing)
+            }
+        )
+        .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    if !speechRecognizer.isRecording {
-                        cancelled = false
-                        hasTriggeredCancelHaptic = false
-                        speechPlayback.stop()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        Task { await speechRecognizer.startRecording() }
-                    }
+                    guard micGestureState.phase != .idle else { return }
                     let t = value.translation
                     dragOffset = CGSize(width: t.width, height: min(t.height, 0))
 
@@ -2470,24 +2506,158 @@ struct ContentView: View {
                         hasTriggeredCancelHaptic = false
                     }
                 }
-                .onEnded { _ in
-                    if speechRecognizer.isRecording {
-                        if isCancelling {
-                            cancelled = true
-                            speechRecognizer.cancelRecording()
-                            speechRecognizer.transcribedText = ""
-                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                        } else {
-                            speechRecognizer.stopRecording()
-                            UINotificationFeedbackGenerator().notificationOccurred(.success)
-                        }
-                    }
-                    dragOffset = .zero
-                }
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Record speech")
+        .accessibilityValue(speechRecognizer.isRecording ? "Recording" : "Stopped")
+        .accessibilityHint("Double tap to start or stop recording. Touch and hold when using the onscreen button.")
+        .accessibilityAction {
+            toggleAccessibleRecording()
+        }
+    }
+
+    private func handleMicPressChanged(_ isPressing: Bool) {
+        if isPressing {
+            guard micGestureState.phase == .idle,
+                  !speechRecognizer.isRecording,
+                  !speechRecognizer.isFinalizing,
+                  micGestureState.pressBegan() else { return }
+            beginMicGesture()
+        } else if micGestureState.phase != .idle {
+            finishMicGesture(wasCancelledByDrag: isCancelling)
+        } else {
+            dragOffset = .zero
+            hasTriggeredCancelHaptic = false
+        }
+    }
+
+    private func beginMicGesture() {
+        cancelled = false
+        hasTriggeredCancelHaptic = false
+        transcriptionBeforeHold = speechRecognizer.transcribedText
+        speechPlayback.stop()
+        hideMicHint()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+
+        guard speechRecognizer.beginHoldRecording() else {
+            _ = micGestureState.cancel()
+            showMicHint("Finishing previous recording…")
+            return
+        }
+
+        holdThresholdTask?.cancel()
+        holdThresholdTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, micGestureState.phase == .arming else { return }
+
+            _ = synchronizeMicAudioReadiness()
+            let becameReady = micGestureState.holdThresholdReached()
+            speechRecognizer.acceptHoldRecording()
+            if becameReady, !isCancelling {
+                recordingBecameReady()
+            }
+        }
+    }
+
+    private func finishMicGesture(wasCancelledByDrag: Bool) {
+        holdThresholdTask?.cancel()
+        holdThresholdTask = nil
+
+        if !wasCancelledByDrag, synchronizeMicAudioReadiness() {
+            recordingBecameReady()
+        }
+
+        let action = wasCancelledByDrag
+            ? micGestureState.cancel()
+            : micGestureState.release()
+
+        switch action {
+        case .none:
+            break
+        case .showHoldHint:
+            cancelled = true
+            speechRecognizer.cancelRecording()
+            speechRecognizer.transcribedText = transcriptionBeforeHold
+            showMicHint("Hold to talk")
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case .cancel:
+            cancelled = true
+            speechRecognizer.cancelRecording()
+            speechRecognizer.transcribedText = transcriptionBeforeHold
+            if !wasCancelledByDrag {
+                showMicHint("Microphone wasn’t ready")
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case .finish:
+            cancelled = false
+            speechRecognizer.stopRecording()
+        }
+
+        dragOffset = .zero
+        hasTriggeredCancelHaptic = false
+    }
+
+    private func cancelActiveMicGesture() {
+        guard micGestureState.phase != .idle else { return }
+        holdThresholdTask?.cancel()
+        holdThresholdTask = nil
+        _ = micGestureState.cancel()
+        cancelled = true
+        speechRecognizer.cancelRecording()
+        speechRecognizer.transcribedText = transcriptionBeforeHold
+        dragOffset = .zero
+        hasTriggeredCancelHaptic = false
+    }
+
+    private func recordingBecameReady() {
+        hideMicHint()
+    }
+
+    private func synchronizeMicAudioReadiness() -> Bool {
+        guard speechRecognizer.isAudioReady else { return false }
+        return micGestureState.audioCaptureStarted()
+    }
+
+    private func showMicHint(_ message: String) {
+        micHintDismissalTask?.cancel()
+        withAnimation {
+            micHint = message
+        }
+        micHintDismissalTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation {
+                micHint = nil
+            }
+        }
+    }
+
+    private func hideMicHint() {
+        micHintDismissalTask?.cancel()
+        micHintDismissalTask = nil
+        micHint = nil
+    }
+
+    private func toggleAccessibleRecording() {
+        cancelled = false
+        speechPlayback.stop()
+        if speechRecognizer.isRecordingOrStarting {
+            speechRecognizer.stopRecording()
+        } else {
+            Task { await speechRecognizer.startRecording() }
+        }
     }
 
     // MARK: - Computed Properties
+
+    private var isMicArming: Bool {
+        micGestureState.phase == .arming
+    }
+
+    private var isMicGestureActive: Bool {
+        micGestureState.phase != .idle
+    }
 
     private var dragDistance: CGFloat {
         sqrt(dragOffset.width * dragOffset.width + dragOffset.height * dragOffset.height)
@@ -2503,7 +2673,7 @@ struct ContentView: View {
 
     private var usesIdleGlassMicButton: Bool {
         if #available(iOS 26, *) {
-            return !speechRecognizer.isRecording && !isCancelling
+            return !speechRecognizer.isRecording && !isMicGestureActive && !isCancelling
         }
         return false
     }
@@ -2543,6 +2713,8 @@ struct ContentView: View {
             return AnyShapeStyle(Color.gray)
         } else if speechRecognizer.isRecording {
             return AnyShapeStyle(Color.red)
+        } else if isMicArming {
+            return AnyShapeStyle(Color.red)
         } else {
             return AnyShapeStyle(AppTheme.heroFill(for: colorScheme))
         }
@@ -2551,11 +2723,15 @@ struct ContentView: View {
     private var micShadowColor: Color {
         if isCancelling { return .clear }
         if speechRecognizer.isRecording { return .red.opacity(0.4) }
+        if isMicArming { return .red.opacity(0.4) }
         return .brandSecondary.opacity(0.34)
     }
 
     private var micIconColor: Color {
-        if #available(iOS 26, *), !speechRecognizer.isRecording, !isCancelling {
+        if #available(iOS 26, *),
+           !speechRecognizer.isRecording,
+           !isMicGestureActive,
+           !isCancelling {
             return AppTheme.primaryIconColor(for: colorScheme)
         }
         return .white

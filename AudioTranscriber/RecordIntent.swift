@@ -8,7 +8,7 @@ struct ToggleRecordingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        if SpeechRecognizer.shared.isRecording {
+        if SpeechRecognizer.shared.isRecordingOrStarting {
             SpeechRecognizer.shared.shouldAutoStop = true
         } else {
             SpeechRecognizer.shared.shouldAutoRecord = true

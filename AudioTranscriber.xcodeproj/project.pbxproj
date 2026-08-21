@@ -38,6 +38,7 @@
 		F1000001 /* TranslationResponseParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000001 /* TranslationResponseParser.swift */; };
 		T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000001 /* DictionaryDatabaseSearchTests.swift */; };
 		T1000003 /* FreeTranslationQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000003 /* FreeTranslationQuotaTests.swift */; };
+		T1000004 /* RecordingStartPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000004 /* RecordingStartPolicyTests.swift */; };
 		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 /* End PBXBuildFile section */
 
@@ -88,6 +89,7 @@
 		F2000001 /* TranslationResponseParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationResponseParser.swift; sourceTree = "<group>"; };
 		T2000001 /* DictionaryDatabaseSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabaseSearchTests.swift; sourceTree = "<group>"; };
 		T2000003 /* FreeTranslationQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuotaTests.swift; sourceTree = "<group>"; };
+		T2000004 /* RecordingStartPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStartPolicyTests.swift; sourceTree = "<group>"; };
 		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -207,6 +209,7 @@
 			children = (
 				T2000001 /* DictionaryDatabaseSearchTests.swift */,
 				T2000003 /* FreeTranslationQuotaTests.swift */,
+				T2000004 /* RecordingStartPolicyTests.swift */,
 			);
 			path = AudioTranscriberTests;
 			sourceTree = "<group>";
@@ -387,6 +390,7 @@
 			files = (
 				T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */,
 				T1000003 /* FreeTranslationQuotaTests.swift in Sources */,
+				T1000004 /* RecordingStartPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
