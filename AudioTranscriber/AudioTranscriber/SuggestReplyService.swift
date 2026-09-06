@@ -57,6 +57,7 @@ class SuggestReplyService: ObservableObject {
 
     func suggest(
         japanese: String,
+        tone: String = "",
         context: String = "",
         previousReplies: [String] = []
     ) async -> String? {
@@ -87,9 +88,18 @@ class SuggestReplyService: ObservableObject {
         request.timeoutInterval = 45
 
         var body: [String: Any] = ["japanese": japanese]
+        let trimmedTone = tone.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTone.isEmpty {
+            body["tone"] = trimmedTone
+        }
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedContext.isEmpty {
-            body["context"] = trimmedContext
+        body["customContext"] = trimmedContext
+        let legacyGuidance = [
+            trimmedTone.isEmpty ? "" : "Tone: \(trimmedTone)",
+            trimmedContext.isEmpty ? "" : "Context: \(trimmedContext)"
+        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        if !legacyGuidance.isEmpty {
+            body["context"] = legacyGuidance
         }
         let trimmedPreviousReplies = previousReplies
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -190,6 +200,7 @@ class ReplyCoachService: ObservableObject {
     func suggest(
         thread: [ReplyCoachMessage],
         nextSpeaker: ReplyCoachSpeaker = .me,
+        tone: String = "",
         context: String = ""
     ) async -> ReplyCoachSuggestion? {
         let normalizedThread = thread
@@ -240,9 +251,18 @@ class ReplyCoachService: ObservableObject {
                 ]
             }
         ]
+        let trimmedTone = tone.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTone.isEmpty {
+            body["tone"] = trimmedTone
+        }
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedContext.isEmpty {
-            body["context"] = trimmedContext
+        body["customContext"] = trimmedContext
+        let legacyGuidance = [
+            trimmedTone.isEmpty ? "" : "Tone: \(trimmedTone)",
+            trimmedContext.isEmpty ? "" : "Context: \(trimmedContext)"
+        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        if !legacyGuidance.isEmpty {
+            body["context"] = legacyGuidance
         }
 
         do {

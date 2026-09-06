@@ -82,6 +82,7 @@ struct FavoritesView: View {
                         )
                     }
                 }
+                .dictionaryAccess(isPresented: $showDictionarySheet)
             }
             .navigationBarHidden(true)
         }
@@ -123,7 +124,6 @@ struct FavoritesView: View {
         .onDisappear {
             persistFlashcardGrades(flashcardGrades)
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     // MARK: - Background
@@ -590,6 +590,7 @@ private struct FlashcardImportSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationTitle("Import Flashcards")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -602,7 +603,6 @@ private struct FlashcardImportSheet: View {
                 }
             }
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private func performImport() {

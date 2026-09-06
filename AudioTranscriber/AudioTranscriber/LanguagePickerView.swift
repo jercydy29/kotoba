@@ -77,6 +77,7 @@ struct LanguagePickerView: View {
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                     }
+                    .dictionaryAccess(isPresented: $showDictionarySheet)
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 }
@@ -84,6 +85,5 @@ struct LanguagePickerView: View {
             .navigationBarHidden(true)
             .tint(.brandSecondary)
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 }

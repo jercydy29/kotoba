@@ -304,6 +304,21 @@ final class TranslationIdentityStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testRecentPhraseKeepsToneAndCustomContextTogether() {
+        let store = RecentPhraseStore(defaults: defaults)
+
+        store.add(
+            "How are you?",
+            translatedText: "元気？",
+            contextTag: "Casual",
+            customContext: "Talking to a coworker"
+        )
+
+        XCTAssertEqual(store.phrases.first?.currentContextTag, "Casual")
+        XCTAssertEqual(store.phrases.first?.currentCustomContext, "Talking to a coworker")
+    }
+
+    @MainActor
     func testRecentPhraseIdentityIncludesLanguageAndContext() {
         let store = RecentPhraseStore(defaults: defaults)
 
@@ -347,8 +362,7 @@ final class TranslationIdentityStoreTests: XCTestCase {
         let casualSelection = TranslationContextSelection(
             selectedContextTag: "Casual",
             translationContext: "",
-            appliedCustomContext: "",
-            contextTagBeforeCustom: ""
+            appliedCustomContext: ""
         )
         let phrase = RecentPhrase(
             sourceText: "What are you thinking?",
@@ -382,8 +396,7 @@ final class TranslationIdentityStoreTests: XCTestCase {
         let casualSelection = TranslationContextSelection(
             selectedContextTag: "Casual",
             translationContext: "",
-            appliedCustomContext: "",
-            contextTagBeforeCustom: ""
+            appliedCustomContext: ""
         )
         let phrase = RecentPhrase(
             sourceText: "What are you thinking?",

@@ -24,6 +24,8 @@ Rules for the Japanese reply:
 - Keep the conversation moving from the latest topic instead of restarting from the first message.
 - Make each new message logically answer or react to the immediately previous message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
+- Treat the explicit tone and custom context as additive guidance. Tone controls formality, dialect, slang, and register. Context supplies background such as the setting or relationship. If context implies a conflicting style, the explicit tone wins.
+- "Easy Japanese" means beginner-friendly common vocabulary, short sentences, simple grammar, and avoiding rare kanji, idioms, slang, or advanced phrasing unless the meaning requires them.
 
 Real-life conversation guardrails:
 - Stay conservative with unknowns. Do not invent specific facts, plans, relationships, locations, promises, or emotions that are not supported by the thread.
@@ -82,7 +84,7 @@ export default async function handler(req, res) {
   const authResponse = await authorizeRequest(req, res);
   if (authResponse) return authResponse;
 
-  const { japanese, context, previousReplies, thread, targetSpeaker } = req.body || {};
+  const { japanese, tone, context, customContext, previousReplies, thread, targetSpeaker } = req.body || {};
   const provider = resolveAIProvider();
   const model = resolveModel(provider);
 
@@ -105,7 +107,12 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Japanese text exceeds 500 character limit" });
   }
 
-  const trimmedContext = (typeof context === "string" ? context : "").trim();
+  const trimmedTone = (typeof tone === "string" ? tone : "").trim();
+  if (trimmedTone.length > 100) {
+    return res.status(400).json({ error: "Tone exceeds 100 character limit" });
+  }
+  const rawContext = typeof customContext === "string" ? customContext : context;
+  const trimmedContext = (typeof rawContext === "string" ? rawContext : "").trim();
   if (trimmedContext.length > 500) {
     return res.status(400).json({ error: "Context exceeds 500 character limit" });
   }
@@ -151,8 +158,12 @@ export default async function handler(req, res) {
         .map((message) => `${message.speaker}: ${message.text}`)
         .join("\n")}\n\nGenerate only ${requestedSpeaker}'s next message.`
     : `Japanese: ${japanese}`;
-  const userMessage = trimmedContext
-    ? `Context: ${trimmedContext}\n\n${threadBlock}${previousReplyBlock}`
+  const guidanceBlock = [
+    trimmedTone ? `Tone: ${trimmedTone}` : "",
+    trimmedContext ? `Context: ${trimmedContext}` : "",
+  ].filter(Boolean).join("\n");
+  const userMessage = guidanceBlock
+    ? `${guidanceBlock}\n\n${threadBlock}${previousReplyBlock}`
     : `${threadBlock}${previousReplyBlock}`;
 
   try {

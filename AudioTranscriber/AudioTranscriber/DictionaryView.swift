@@ -2166,10 +2166,38 @@ struct DictionaryAccessButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("dictionary-access-button")
         .accessibilityLabel("Open dictionary")
         .accessibilityHint("Search for a Japanese or English word")
     }
 }
+
+enum DictionaryAccessLayout {
+    static let minimumBottomClearance: CGFloat = 34
+}
+
+#if DEBUG
+struct DictionaryAccessLayoutFrameKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newValue in newValue })
+    }
+}
+
+extension View {
+    func dictionaryAccessLayoutFrame(_ identifier: String) -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: DictionaryAccessLayoutFrameKey.self,
+                    value: [identifier: proxy.frame(in: .global)]
+                )
+            }
+        }
+    }
+}
+#endif
 
 private struct DictionarySheetContent: View {
     @Environment(\.dismiss) private var dismiss
@@ -2207,9 +2235,13 @@ private struct DictionaryAccessModifier: ViewModifier {
                             )
                         }
                         .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+#if DEBUG
+                        .dictionaryAccessLayoutFrame("dictionary-access-button")
+#endif
                         Spacer()
                     }
-                    .padding(.vertical, 8)
+                    .padding(.top, 8)
+                    .padding(.bottom, DictionaryAccessLayout.minimumBottomClearance)
                 }
             }
             .sheet(isPresented: $isPresented) {

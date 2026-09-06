@@ -92,6 +92,7 @@ class TranslationService: ObservableObject {
 
     func translate(
         text: String,
+        tone: String = "",
         context: String = "",
         showVocabulary: Bool = false,
         sourceLanguage: String = "en-US",
@@ -125,9 +126,18 @@ class TranslationService: ObservableObject {
         request.timeoutInterval = 120
 
         var body: [String: Any] = ["text": text]
+        let trimmedTone = tone.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTone.isEmpty {
+            body["tone"] = trimmedTone
+        }
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedContext.isEmpty {
-            body["context"] = trimmedContext
+        body["customContext"] = trimmedContext
+        let legacyGuidance = [
+            trimmedTone.isEmpty ? "" : "Tone: \(trimmedTone)",
+            trimmedContext.isEmpty ? "" : "Context: \(trimmedContext)"
+        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        if !legacyGuidance.isEmpty {
+            body["context"] = legacyGuidance
         }
         if showVocabulary {
             body["showVocabulary"] = true

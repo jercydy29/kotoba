@@ -422,6 +422,7 @@ struct SettingsView: View {
                         sectionHeader("About", systemImage: "info.circle")
                     }
                 }
+                .dictionaryAccess(isPresented: $showDictionarySheet)
                 .scrollContentBackground(.hidden)
                 .background(Color.clear)
                 }
@@ -437,7 +438,6 @@ struct SettingsView: View {
                 PaywallView()
             }
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 }
 

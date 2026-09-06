@@ -487,7 +487,12 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   const res = await call(
     translateHandler,
     makeReq({
-      body: { text: "I'm really sorry", context: "Tone: Gen Z slang" },
+      body: {
+        text: "I'm really sorry",
+        tone: "Gen Z slang",
+        customContext: "Apologizing to a close friend",
+        context: "Tone: Gen Z slang\nContext: legacy fallback",
+      },
       headers: { authorization: "Bearer test-secret" },
     })
   );
@@ -496,13 +501,15 @@ test("translate prompt tells contextual tones to prefer common natural phrasing"
   assert.equal(calls.length, 1);
   assert.match(calls[0].messages[0].content, /Produce natural Japanese that a native speaker would use/);
   assert.match(calls[0].messages[0].content, /Prefer common native phrasing/);
-  assert.match(calls[0].messages[0].content, /Treat context as a style constraint, not as source content/);
+  assert.match(calls[0].messages[0].content, /explicit tone and custom context as additive guidance/);
+  assert.match(calls[0].messages[0].content, /explicit tone wins/);
   assert.match(calls[0].messages[0].content, /prefer "マジでごめん。"/);
   assert.match(calls[0].messages[0].content, /use "ガチで" only/);
   assert.deepEqual(parseTranslationUserPayload(calls[0]), {
     sourceLanguage: "auto-detect",
-    context: "Tone: Gen Z slang",
+    context: "Apologizing to a close friend",
     text: "I'm really sorry",
+    tone: "Gen Z slang",
   });
 });
 
@@ -1035,6 +1042,31 @@ test("translate rate limits mini requests separately", async () => {
   assert.equal(second.payload.detail, "rate_limited");
   assert.equal(second.payload.limit, 1);
   assert.equal(calls.length, 1);
+});
+
+test("suggest reply keeps explicit tone separate from custom context", async () => {
+  setTestEnv();
+  const calls = [];
+  installSuggestionMock(calls);
+
+  const res = await call(
+    suggestReplyHandler,
+    makeReq({
+      body: {
+        japanese: "元気？",
+        tone: "Casual",
+        customContext: "Talking to a new coworker",
+        context: "Tone: Casual\nContext: legacy fallback",
+      },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /explicit tone and custom context as additive guidance/);
+  assert.match(calls[0].messages[0].content, /explicit tone wins/);
+  assert.match(calls[0].messages[1].content, /^Tone: Casual\nContext: Talking to a new coworker/);
 });
 
 test("suggest reply rate limits requests", async () => {

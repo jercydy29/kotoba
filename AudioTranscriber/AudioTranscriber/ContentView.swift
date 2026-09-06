@@ -33,7 +33,6 @@ struct TranslationContextSelection: Equatable {
     let selectedContextTag: String
     let translationContext: String
     let appliedCustomContext: String
-    let contextTagBeforeCustom: String
 }
 
 struct RecentPhraseContextRestorationState: Equatable {
@@ -150,7 +149,6 @@ struct ContentView: View {
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var appliedCustomContext = ""
-    @State private var contextTagBeforeCustom = ""
     @State private var isRestoringRecentPhrase = false
     @State private var recentPhraseContextRestoration = RecentPhraseContextRestorationState()
     @FocusState private var isContextFocused: Bool
@@ -214,7 +212,7 @@ struct ContentView: View {
 
     private let easyJapaneseContextTag = "Easy Japanese"
     private let contextTags = [
-        "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
+        "", "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
     ]
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("appTheme") private var appTheme = "system"
@@ -604,22 +602,20 @@ struct ContentView: View {
                             resetContextChipSwipeSuppression()
                             return
                         }
-                        guard selectedContextTag != tag else { return }
+                        guard effectiveContextTag != tag else { return }
                         recentPhraseContextRestoration.invalidate()
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                             selectedContextTag = tag
-                            translationContext = ""
-                            appliedCustomContext = ""
                         }
                         triggerContextRetranslation(immediate: true)
                     } label: {
-                        Text(tag)
+                        Text(tag.isEmpty ? "Neutral" : tag)
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(selectedContextTag == tag ? .white : .primary)
+                            .foregroundColor(effectiveContextTag == tag ? .white : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(
-                                selectedContextTag == tag
+                                effectiveContextTag == tag
                                     ? AppTheme.selectedFill(for: colorScheme)
                                     : AppTheme.chipFill(for: colorScheme),
                                 in: Capsule()
@@ -700,8 +696,6 @@ struct ContentView: View {
                             recentPhraseContextRestoration.invalidate()
                             translationContext = ""
                             appliedCustomContext = ""
-                            selectedContextTag = contextTagBeforeCustom
-                            contextTagBeforeCustom = ""
                             triggerContextRetranslation(immediate: true)
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -1315,14 +1309,14 @@ struct ContentView: View {
         guard !trimmed.isEmpty else { return }
         let contextTag = effectiveContextTag
         let customContext = effectiveCustomContext
-        let context = composedTranslationContext(contextTag: contextTag, customContext: customContext)
         let previousReplies = suggestedReplyHistory[trimmed] ?? []
         suggestReplyService.cancel()
         isSuggestedReplyVisible = true
         Task { @MainActor in
             let reply = await suggestReplyService.suggest(
                 japanese: trimmed,
-                context: context,
+                tone: contextTag,
+                context: customContext,
                 previousReplies: previousReplies
             )
             if let reply {
@@ -1454,10 +1448,8 @@ struct ContentView: View {
         ensureReplyCoachThread(for: trimmed)
         guard canRequestReplyCoachSuggestion(for: trimmed) else { return }
 
-        let context = composedTranslationContext(
-            contextTag: effectiveContextTag,
-            customContext: effectiveCustomContext
-        )
+        let contextTag = effectiveContextTag
+        let customContext = effectiveCustomContext
         activeReplyCoachSource = trimmed
         replyCoachService.cancel()
         let nextSpeaker = nextReplyCoachSpeaker(for: trimmed)
@@ -1466,7 +1458,8 @@ struct ContentView: View {
             guard let suggestion = await replyCoachService.suggest(
                 thread: replyCoachMessages(for: trimmed),
                 nextSpeaker: nextSpeaker,
-                context: context
+                tone: contextTag,
+                context: customContext
             ) else { return }
 
             var messages = replyCoachMessages(for: trimmed)
@@ -1807,7 +1800,8 @@ struct ContentView: View {
         translationService.currentTask = Task { @MainActor in
             await translationService.translate(
                 text: trimmedText,
-                context: context,
+                tone: contextTag,
+                context: customContext,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
                 tier: tier,
@@ -1863,15 +1857,9 @@ struct ContentView: View {
         translationService.errorMessage = nil
         restoreSuggestedReply(for: suggestedReplySource(from: phrase.translatedText))
         let restoredCustomContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if restoredCustomContext.isEmpty {
-            selectedContextTag = phrase.contextTag ?? ""
-            translationContext = ""
-            appliedCustomContext = ""
-        } else {
-            selectedContextTag = ""
-            translationContext = restoredCustomContext
-            appliedCustomContext = restoredCustomContext
-        }
+        selectedContextTag = phrase.contextTag ?? ""
+        translationContext = restoredCustomContext
+        appliedCustomContext = restoredCustomContext
         primeCacheForVariants(of: phrase)
         DispatchQueue.main.async {
             isRestoringRecentPhrase = false
@@ -1930,27 +1918,21 @@ struct ContentView: View {
         translationService.errorMessage = nil
         restoreSuggestedReply(for: suggestedReplySource(from: translation.translatedText))
         let restoredCustomContext = translation.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if restoredCustomContext.isEmpty {
-            selectedContextTag = translation.contextTag ?? ""
-            translationContext = ""
-            appliedCustomContext = ""
-        } else {
-            selectedContextTag = ""
-            translationContext = restoredCustomContext
-            appliedCustomContext = restoredCustomContext
-        }
+        selectedContextTag = translation.contextTag ?? ""
+        translationContext = restoredCustomContext
+        appliedCustomContext = restoredCustomContext
         cacheCurrentTranslation(
             text: translation.sourceText,
             translatedText: translation.translatedText,
             sourceLanguage: translation.sourceLanguage,
-            contextTag: restoredCustomContext.isEmpty ? (translation.contextTag ?? "") : "",
+            contextTag: translation.contextTag ?? "",
             customContext: restoredCustomContext
         )
         recentPhrases.add(
             translation.sourceText,
             translatedText: translation.translatedText,
             sourceLanguage: translation.sourceLanguage,
-            contextTag: restoredCustomContext.isEmpty ? translation.contextTag : nil,
+            contextTag: translation.contextTag,
             customContext: restoredCustomContext
         )
         DispatchQueue.main.async {
@@ -2002,10 +1984,6 @@ struct ContentView: View {
         }
         recentPhraseContextRestoration.invalidate()
         appliedCustomContext = trimmed
-        if !trimmed.isEmpty {
-            contextTagBeforeCustom = selectedContextTag
-            selectedContextTag = ""
-        }
         triggerContextRetranslation(immediate: true)
     }
 
@@ -2021,8 +1999,7 @@ struct ContentView: View {
         TranslationContextSelection(
             selectedContextTag: selectedContextTag,
             translationContext: translationContext,
-            appliedCustomContext: appliedCustomContext,
-            contextTagBeforeCustom: contextTagBeforeCustom
+            appliedCustomContext: appliedCustomContext
         )
     }
 
@@ -2043,7 +2020,6 @@ struct ContentView: View {
         selectedContextTag = previousSelection.selectedContextTag
         translationContext = previousSelection.translationContext
         appliedCustomContext = previousSelection.appliedCustomContext
-        contextTagBeforeCustom = previousSelection.contextTagBeforeCustom
     }
 
     private func triggerContextRetranslation(immediate: Bool) {
@@ -2077,7 +2053,7 @@ struct ContentView: View {
     }
 
     private var effectiveContextTag: String {
-        normalizedCustomContext.isEmpty ? normalizedContextTag : ""
+        normalizedContextTag
     }
 
     private var effectiveCustomContext: String {
@@ -2085,15 +2061,8 @@ struct ContentView: View {
     }
 
     private var appliedContextSummary: String? {
-        if !effectiveCustomContext.isEmpty {
-            return effectiveCustomContext
-        }
-
-        if !effectiveContextTag.isEmpty {
-            return effectiveContextTag
-        }
-
-        return nil
+        let parts = [effectiveContextTag, effectiveCustomContext].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " + ")
     }
 
     private func composedTranslationContext(contextTag: String, customContext: String) -> String {
@@ -2814,21 +2783,24 @@ struct TranslationHistoryView: View {
                 AppTheme.backgroundGradient(for: colorScheme)
                     .ignoresSafeArea()
 
-                if recentPhrases.phrases.isEmpty {
-                    emptyState(
-                        icon: "clock.arrow.circlepath",
-                        title: "No history yet",
-                        message: "Translations will appear here."
-                    )
-                } else if filteredPhrases.isEmpty {
-                    emptyState(
-                        icon: "magnifyingglass",
-                        title: "No matches",
-                        message: "Try another word or phrase."
-                    )
-                } else {
-                    historyList
+                Group {
+                    if recentPhrases.phrases.isEmpty {
+                        emptyState(
+                            icon: "clock.arrow.circlepath",
+                            title: "No history yet",
+                            message: "Translations will appear here."
+                        )
+                    } else if filteredPhrases.isEmpty {
+                        emptyState(
+                            icon: "magnifyingglass",
+                            title: "No matches",
+                            message: "Try another word or phrase."
+                        )
+                    } else {
+                        historyList
+                    }
                 }
+                .dictionaryAccess(isPresented: $showDictionarySheet)
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
@@ -2865,7 +2837,6 @@ struct TranslationHistoryView: View {
                 Text("This removes all saved translation history. Your current draft stays unchanged.")
             }
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private var historyList: some View {
@@ -3130,7 +3101,7 @@ private extension VerticalAlignment {
 
 // MARK: - Reply Coach Conversation
 
-private struct ReplyCoachSheetView: View {
+struct ReplyCoachSheetView: View {
     let messages: [ReplyCoachMessage]
     let isActive: Bool
     let isLoading: Bool
@@ -3164,6 +3135,7 @@ private struct ReplyCoachSheetView: View {
                 generateButton
             }
             .background(AppThemeBackground())
+            .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationTitle("Reply Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -3181,7 +3153,6 @@ private struct ReplyCoachSheetView: View {
             }
         }
         .onAppear(perform: onAppear)
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     private var generateButton: some View {
@@ -3202,6 +3173,9 @@ private struct ReplyCoachSheetView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .accessibilityLabel("Generate next conversation message")
+#if DEBUG
+        .dictionaryAccessLayoutFrame("bottom-action-button")
+#endif
     }
 
 }
