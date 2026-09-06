@@ -346,6 +346,7 @@ private struct FlashcardDecksTab: View {
     @State private var showImportSheet = false
     @State private var importError: String?
     @State private var importSummary: String?
+    @State private var deckPendingDeletion: FlashcardDeck?
 
     private var selectedDeck: FlashcardDeck? {
         guard let selectedDeckID else { return nil }
@@ -434,7 +435,26 @@ private struct FlashcardDecksTab: View {
         } message: {
             Text(importLimitWarningMessage)
         }
-
+        .confirmationDialog(
+            "Delete \(deckPendingDeletion?.name ?? "Deck")?",
+            isPresented: Binding(
+                get: { deckPendingDeletion != nil },
+                set: { if !$0 { deckPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Deck", role: .destructive) {
+                if let deck = deckPendingDeletion {
+                    store.deleteDeck(deck)
+                }
+                deckPendingDeletion = nil
+            }
+            Button("Cancel", role: .cancel) {
+                deckPendingDeletion = nil
+            }
+        } message: {
+            Text("This will permanently delete the deck and all of its cards. This action cannot be undone.")
+        }
     }
 
     private var deckList: some View {
@@ -498,9 +518,9 @@ private struct FlashcardDecksTab: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if deck.id != FavoritesStore.savedWordsDeckID {
-                                Button(role: .destructive) { store.deleteDeck(deck) } label: {
+                                Button(role: .destructive) { deckPendingDeletion = deck } label: {
                                     Image(systemName: "trash")
                                 }
                                 .accessibilityLabel("Delete deck")
