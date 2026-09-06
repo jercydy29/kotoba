@@ -1,0 +1,8 @@
+{
+  "fluid": true,
+  "functions": {
+    "api/translate.js": {
+      "includeFiles": "node_modules/sudachi/sudachi.js"
+    }
+  }
+}

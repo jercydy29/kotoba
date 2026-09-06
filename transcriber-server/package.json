@@ -1,0 +1,17 @@
+{
+  "name": "audiotranscriber-api",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.6.3",
+    "node-app-attest": "^1.0.1",
+    "openai": "^4",
+    "sudachi": "^0.1.5"
+  }
+}
