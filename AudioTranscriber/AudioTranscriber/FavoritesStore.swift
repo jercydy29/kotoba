@@ -164,6 +164,11 @@ struct FlashcardImportResult: Equatable {
     let skipped: Int
 }
 
+struct FlashcardImportParseResult: Equatable {
+    let rows: [FlashcardImportRow]
+    let excludedCardCount: Int
+}
+
 @MainActor
 class FavoritesStore: ObservableObject {
     static let shared = FavoritesStore()
@@ -488,8 +493,8 @@ class FavoritesStore: ObservableObject {
 }
 
 enum FlashcardCSVParser {
-    private static let japaneseExampleCharacterLimit = 50
-    private static let englishExampleCharacterLimit = 90
+    static let japaneseExampleCharacterLimit = 80
+    static let englishExampleCharacterLimit = 160
 
     enum ParseError: LocalizedError {
         case emptyFile
@@ -506,6 +511,10 @@ enum FlashcardCSVParser {
     }
 
     static func parse(_ text: String) throws -> [FlashcardImportRow] {
+        try parseResult(text).rows
+    }
+
+    static func parseResult(_ text: String) throws -> FlashcardImportParseResult {
         let delimiter: Character = text.contains("\t") && !text.contains(",") ? "\t" : ","
         let table = rows(in: text, delimiter: delimiter)
             .filter { $0.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -524,50 +533,40 @@ enum FlashcardCSVParser {
         let exampleIndex = index(of: ["example", "examplesentence"], in: header)
         let translationIndex = index(of: ["exampletranslation", "exampleenglish", "translation"], in: header)
 
-        return dataRows.compactMap { row in
+        var parsedRows: [FlashcardImportRow] = []
+        var excludedCardCount = 0
+
+        for row in dataRows {
             let word = value(at: wordIndex, in: row)
             let meaning = value(at: meaningIndex, in: row)
-            guard !word.isEmpty, !meaning.isEmpty else { return nil }
-            return FlashcardImportRow(
+            guard !word.isEmpty, !meaning.isEmpty else { continue }
+
+            let example = exampleIndex
+                .map { value(at: $0, in: row) }
+                .flatMap(\.nilIfEmpty)
+            let exampleTranslation = translationIndex
+                .map { value(at: $0, in: row) }
+                .flatMap(\.nilIfEmpty)
+
+            if (example?.count ?? 0) > japaneseExampleCharacterLimit
+                || (exampleTranslation?.count ?? 0) > englishExampleCharacterLimit {
+                excludedCardCount += 1
+                continue
+            }
+
+            parsedRows.append(FlashcardImportRow(
                 word: word,
                 reading: readingIndex.map { value(at: $0, in: row) } ?? "",
                 meaning: meaning,
-                example: exampleIndex
-                    .map { shortenedJapaneseExample(value(at: $0, in: row)) }
-                    .flatMap(\.nilIfEmpty),
-                exampleTranslation: translationIndex
-                    .map { shortenedEnglishExample(value(at: $0, in: row)) }
-                    .flatMap(\.nilIfEmpty)
-            )
-        }
-    }
-
-    private static func shortenedJapaneseExample(_ value: String) -> String {
-        guard value.count > japaneseExampleCharacterLimit else { return value }
-        return String(value.prefix(japaneseExampleCharacterLimit))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func shortenedEnglishExample(_ value: String) -> String {
-        guard value.count > englishExampleCharacterLimit else { return value }
-
-        let limitIndex = value.index(value.startIndex, offsetBy: englishExampleCharacterLimit)
-        let prefix = value[..<limitIndex]
-        let nextCharacter = value[limitIndex]
-
-        if nextCharacter.isWhitespace || prefix.last?.isWhitespace == true {
-            return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines)
+                example: example,
+                exampleTranslation: exampleTranslation
+            ))
         }
 
-        if let lastWhitespace = prefix.lastIndex(where: \.isWhitespace) {
-            let wholeWords = prefix[..<lastWhitespace]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !wholeWords.isEmpty {
-                return wholeWords
-            }
-        }
-
-        return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines)
+        return FlashcardImportParseResult(
+            rows: parsedRows,
+            excludedCardCount: excludedCardCount
+        )
     }
 
     private static func normalizeHeader(_ value: String) -> String {

@@ -845,58 +845,59 @@ final class FlashcardCSVParserTests: XCTestCase {
         XCTAssertEqual(rows.map(\.meaning), ["cat", "dog"])
     }
 
-    func testLimitsJapaneseExamplesToFiftyCharacters() throws {
-        let fortyNineCharacters = String(repeating: "日", count: 49)
-        let fiftyCharacters = String(repeating: "本", count: 50)
-        let fiftyOneCharacters = String(repeating: "語", count: 51)
+    func testExcludesJapaneseExamplesOverEightyCharacters() throws {
+        let seventyNineCharacters = String(repeating: "日", count: 79)
+        let eightyCharacters = String(repeating: "本", count: 80)
+        let eightyOneCharacters = String(repeating: "語", count: 81)
         let csv = """
         word,meaning,example
-        one,first,\(fortyNineCharacters)
-        two,second,\(fiftyCharacters)
-        three,third,\(fiftyOneCharacters)
+        one,first,\(seventyNineCharacters)
+        two,second,\(eightyCharacters)
+        three,third,\(eightyOneCharacters)
         """
 
-        let rows = try FlashcardCSVParser.parse(csv)
+        let result = try FlashcardCSVParser.parseResult(csv)
 
-        XCTAssertEqual(rows[0].example, fortyNineCharacters)
-        XCTAssertEqual(rows[1].example, fiftyCharacters)
-        XCTAssertEqual(rows[2].example, String(fiftyOneCharacters.prefix(50)))
-        XCTAssertEqual(rows[2].example?.count, 50)
+        XCTAssertEqual(result.rows.map(\.word), ["one", "two"])
+        XCTAssertEqual(result.rows[0].example, seventyNineCharacters)
+        XCTAssertEqual(result.rows[1].example, eightyCharacters)
+        XCTAssertEqual(result.excludedCardCount, 1)
     }
 
-    func testLimitsEnglishTranslationAtWholeWordBoundary() throws {
-        let completeWords = String(repeating: "123456789 ", count: 9)
-            .trimmingCharacters(in: .whitespaces)
-        let overlongTranslation = String(repeating: "123456789 ", count: 9) + "overflow"
+    func testExcludesEnglishTranslationsOverOneHundredSixtyCharacters() throws {
+        let withinLimit = String(repeating: "a", count: 160)
+        let overLimit = String(repeating: "b", count: 161)
         let csv = """
         word,meaning,example_translation
-        one,first,\(overlongTranslation)
+        one,first,\(withinLimit)
+        two,second,\(overLimit)
         """
 
-        let rows = try FlashcardCSVParser.parse(csv)
+        let result = try FlashcardCSVParser.parseResult(csv)
 
-        XCTAssertEqual(rows[0].exampleTranslation, completeWords)
-        XCTAssertLessThanOrEqual(rows[0].exampleTranslation?.count ?? .max, 90)
+        XCTAssertEqual(result.rows.map(\.word), ["one"])
+        XCTAssertEqual(result.rows[0].exampleTranslation, withinLimit)
+        XCTAssertEqual(result.excludedCardCount, 1)
     }
 
-    func testHardCutsSingleEnglishWordLongerThanLimit() throws {
-        let overlongWord = String(repeating: "a", count: 100)
-        let rows = try FlashcardCSVParser.parse(
-            "word,meaning,example_translation\none,first,\(overlongWord)"
+    func testCountsCardOnlyOnceWhenBothExamplesExceedLimits() throws {
+        let result = try FlashcardCSVParser.parseResult(
+            "word,meaning,example,example_translation\none,first,\(String(repeating: "日", count: 81)),\(String(repeating: "a", count: 161))"
         )
 
-        XCTAssertEqual(rows[0].exampleTranslation, String(repeating: "a", count: 90))
+        XCTAssertTrue(result.rows.isEmpty)
+        XCTAssertEqual(result.excludedCardCount, 1)
     }
 
     func testCountsExtendedGraphemeClustersAsSingleCharacters() throws {
         let familyEmoji = "👨‍👩‍👧‍👦"
-        let overlongExample = String(repeating: familyEmoji, count: 51)
-        let rows = try FlashcardCSVParser.parse(
+        let overlongExample = String(repeating: familyEmoji, count: 81)
+        let result = try FlashcardCSVParser.parseResult(
             "word,meaning,example\none,first,\(overlongExample)"
         )
 
-        XCTAssertEqual(rows[0].example?.count, 50)
-        XCTAssertEqual(rows[0].example, String(repeating: familyEmoji, count: 50))
+        XCTAssertTrue(result.rows.isEmpty)
+        XCTAssertEqual(result.excludedCardCount, 1)
     }
 }
 
@@ -945,31 +946,21 @@ final class FlashcardDeckStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testImportStoresShortenedCSVExamplesForAddsAndUpdates() throws {
+    func testImportStoresEligibleCSVExamplesWithoutChangingTheirContent() throws {
         let store = FavoritesStore(defaults: defaults)
         let deck = try XCTUnwrap(store.createDeck(named: "Imported"))
-        let longJapanese = String(repeating: "日", count: 51)
-        let longEnglish = String(repeating: "123456789 ", count: 9) + "overflow"
-        let rows = try FlashcardCSVParser.parse(
-            "word,meaning,example,example_translation\n猫,cat,\(longJapanese),\(longEnglish)"
+        let japanese = String(repeating: "日", count: 80)
+        let english = String(repeating: "word ", count: 32).trimmingCharacters(in: .whitespaces)
+        let parseResult = try FlashcardCSVParser.parseResult(
+            "word,meaning,example,example_translation\n猫,cat,\(japanese),\(english)\n犬,dog,\(String(repeating: "本", count: 81)),valid"
         )
 
-        XCTAssertEqual(store.importCards(rows, into: deck.id, duplicatePolicy: .skip).added, 1)
-        var importedCard = try XCTUnwrap(
+        XCTAssertEqual(parseResult.excludedCardCount, 1)
+        XCTAssertEqual(store.importCards(parseResult.rows, into: deck.id, duplicatePolicy: .skip).added, 1)
+        let importedCard = try XCTUnwrap(
             store.flashcardDecks.first { $0.id == deck.id }?.cards.first
         )
-        XCTAssertEqual(importedCard.example?.count, 50)
-        XCTAssertLessThanOrEqual(importedCard.exampleTranslation?.count ?? .max, 90)
-
-        let updatedRows = try FlashcardCSVParser.parse(
-            "word,meaning,example,example_translation\n猫,feline,\(String(repeating: "本", count: 55)),\(String(repeating: "word ", count: 25))"
-        )
-        XCTAssertEqual(store.importCards(updatedRows, into: deck.id, duplicatePolicy: .update).updated, 1)
-        importedCard = try XCTUnwrap(
-            store.flashcardDecks.first { $0.id == deck.id }?.cards.first
-        )
-        XCTAssertEqual(importedCard.meaning, "feline")
-        XCTAssertEqual(importedCard.example?.count, 50)
-        XCTAssertLessThanOrEqual(importedCard.exampleTranslation?.count ?? .max, 90)
+        XCTAssertEqual(importedCard.example, japanese)
+        XCTAssertEqual(importedCard.exampleTranslation, english)
     }
 }

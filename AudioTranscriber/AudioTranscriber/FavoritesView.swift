@@ -341,6 +341,8 @@ private struct FlashcardDecksTab: View {
     @State private var selectedDeckID: UUID?
     @State private var showFileImporter = false
     @State private var importRows: [FlashcardImportRow] = []
+    @State private var excludedImportCardCount = 0
+    @State private var showImportLimitWarning = false
     @State private var showImportSheet = false
     @State private var importError: String?
     @State private var importSummary: String?
@@ -396,6 +398,7 @@ private struct FlashcardDecksTab: View {
         .sheet(isPresented: $showImportSheet) {
             FlashcardImportSheet(
                 rows: importRows,
+                excludedCardCount: excludedImportCardCount,
                 store: store,
                 preferredDeckID: selectedDeckID
             ) { summary in
@@ -418,6 +421,20 @@ private struct FlashcardDecksTab: View {
         } message: {
             Text(importSummary ?? "")
         }
+        .alert("Some Cards Will Be Excluded", isPresented: $showImportLimitWarning) {
+            if !importRows.isEmpty {
+                Button("Continue") {
+                    showImportSheet = true
+                }
+            }
+            Button(importRows.isEmpty ? "OK" : "Cancel", role: .cancel) {
+                importRows = []
+                excludedImportCardCount = 0
+            }
+        } message: {
+            Text(importLimitWarningMessage)
+        }
+
     }
 
     private var deckList: some View {
@@ -507,13 +524,30 @@ private struct FlashcardDecksTab: View {
             guard let text = String(data: data, encoding: .utf8) else {
                 throw ImportFileError.unsupportedEncoding
             }
-            let rows = try FlashcardCSVParser.parse(text)
-            guard !rows.isEmpty else { throw ImportFileError.noValidRows }
-            importRows = rows
-            showImportSheet = true
+            let parseResult = try FlashcardCSVParser.parseResult(text)
+            guard !parseResult.rows.isEmpty || parseResult.excludedCardCount > 0 else {
+                throw ImportFileError.noValidRows
+            }
+            importRows = parseResult.rows
+            excludedImportCardCount = parseResult.excludedCardCount
+            if parseResult.excludedCardCount > 0 {
+                showImportLimitWarning = true
+            } else {
+                showImportSheet = true
+            }
         } catch {
             importError = error.localizedDescription
         }
+    }
+
+    private var importLimitWarningMessage: String {
+        let excluded = excludedImportCardCount
+        let noun = excluded == 1 ? "card exceeds" : "cards exceed"
+        let limits = "the \(FlashcardCSVParser.japaneseExampleCharacterLimit)-character Japanese example or \(FlashcardCSVParser.englishExampleCharacterLimit)-character English translation limit"
+        if importRows.isEmpty {
+            return "\(excluded) \(noun) \(limits). No cards can be imported."
+        }
+        return "\(excluded) \(noun) \(limits). Those cards will be excluded; \(importRows.count) remaining card\(importRows.count == 1 ? "" : "s") can be imported."
     }
 
     private enum ImportFileError: LocalizedError {
@@ -531,6 +565,7 @@ private struct FlashcardDecksTab: View {
 
 private struct FlashcardImportSheet: View {
     let rows: [FlashcardImportRow]
+    let excludedCardCount: Int
     @ObservedObject var store: FavoritesStore
     let preferredDeckID: UUID?
     let onImport: (String) -> Void
@@ -543,11 +578,13 @@ private struct FlashcardImportSheet: View {
 
     init(
         rows: [FlashcardImportRow],
+        excludedCardCount: Int,
         store: FavoritesStore,
         preferredDeckID: UUID?,
         onImport: @escaping (String) -> Void
     ) {
         self.rows = rows
+        self.excludedCardCount = excludedCardCount
         self.store = store
         self.preferredDeckID = preferredDeckID
         self.onImport = onImport
@@ -619,6 +656,7 @@ private struct FlashcardImportSheet: View {
         var parts = ["Added \(result.added)"]
         if result.updated > 0 { parts.append("updated \(result.updated)") }
         if result.skipped > 0 { parts.append("skipped \(result.skipped)") }
+        if excludedCardCount > 0 { parts.append("excluded \(excludedCardCount) over the length limit") }
         dismiss()
         onImport(parts.joined(separator: ", ") + ".")
     }
