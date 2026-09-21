@@ -58,15 +58,9 @@ class TranslationService: ObservableObject {
         request.timeoutInterval = 30
 
         do {
-            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(
-                for: ["warmup": true]
-            )
-            request.httpBody = authenticatedRequest.data
-            authenticatedRequest.headers.forEach { field, value in
-                request.setValue(value, forHTTPHeaderField: field)
-            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["warmup": true])
 
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (_, response) = try await AppAttestClient.shared.data(for: request, body: request.httpBody ?? Data())
             guard let httpResponse = response as? HTTPURLResponse,
                   (200..<300).contains(httpResponse.statusCode) else {
                 return
@@ -151,11 +145,7 @@ class TranslationService: ObservableObject {
         body["stream"] = true
 
         do {
-            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
-            request.httpBody = authenticatedRequest.data
-            authenticatedRequest.headers.forEach { field, value in
-                request.setValue(value, forHTTPHeaderField: field)
-            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -164,7 +154,7 @@ class TranslationService: ObservableObject {
         }
 
         do {
-            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            let (bytes, response) = try await AppAttestClient.shared.bytes(for: request, body: request.httpBody ?? Data())
 
             guard !Task.isCancelled, activeRequestID == requestID else { return }
 

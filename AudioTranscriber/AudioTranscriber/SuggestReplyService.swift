@@ -41,7 +41,7 @@ class SuggestReplyService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
     private var activeRequestID = UUID()
-    private var currentTask: Task<Void, Never>?
+    var currentTask: Task<Void, Never>?
 
     func cancel(clearOutput: Bool = true) {
         activeRequestID = UUID()
@@ -110,11 +110,7 @@ class SuggestReplyService: ObservableObject {
         }
 
         do {
-            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
-            request.httpBody = authenticatedRequest.data
-            authenticatedRequest.headers.forEach { field, value in
-                request.setValue(value, forHTTPHeaderField: field)
-            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -123,7 +119,7 @@ class SuggestReplyService: ObservableObject {
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await AppAttestClient.shared.data(for: request, body: request.httpBody ?? Data())
 
             guard !Task.isCancelled, activeRequestID == requestID else { return nil }
 
@@ -179,7 +175,7 @@ class ReplyCoachService: ObservableObject {
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
     private var activeRequestID = UUID()
-    private var currentTask: Task<Void, Never>?
+    var currentTask: Task<Void, Never>?
 
     func cancel(clearOutput: Bool = true) {
         activeRequestID = UUID()
@@ -266,11 +262,7 @@ class ReplyCoachService: ObservableObject {
         }
 
         do {
-            let authenticatedRequest = try await AppAttestClient.shared.authenticatedBody(for: body)
-            request.httpBody = authenticatedRequest.data
-            authenticatedRequest.headers.forEach { field, value in
-                request.setValue(value, forHTTPHeaderField: field)
-            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
         } catch {
             if activeRequestID == requestID {
                 errorMessage = error.localizedDescription
@@ -279,7 +271,7 @@ class ReplyCoachService: ObservableObject {
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await AppAttestClient.shared.data(for: request, body: request.httpBody ?? Data())
 
             guard !Task.isCancelled, activeRequestID == requestID else { return nil }
 

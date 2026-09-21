@@ -306,6 +306,7 @@ struct FuriganaSentenceText: View {
     var readingColor: Color
     var alignment: FuriganaSentenceAlignment = .leading
     @AppStorage("showFurigana") private var showFurigana = true
+    @ScaledMetric(relativeTo: .caption2) private var rubySlotHeight: CGFloat = 14
 
     init(
         text: String,
@@ -418,10 +419,10 @@ struct FuriganaSentenceText: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: true)
             }
-            .frame(height: 12, alignment: .top)
+            .frame(height: rubySlotHeight, alignment: .top)
         } else {
             Color.clear
-                .frame(height: 12)
+                .frame(height: rubySlotHeight)
         }
     }
 }

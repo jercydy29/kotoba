@@ -3,3 +3,15 @@ platform :ios, '16.0'
 target 'AudioTranscriber' do
   pod 'GoogleMLKit/DigitalInkRecognition', '8.0.0'
 end
+
+# Keep dependency targets compatible with the app and current Xcode SDKs.
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if current.nil? || Gem::Version.new(current) < Gem::Version.new('16.0')
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+      end
+    end
+  end
+end

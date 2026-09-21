@@ -26,21 +26,30 @@ The rate limiter also supports Vercel's legacy Redis env names:
 
 Prefer the `UPSTASH_REDIS_*` names for new setup.
 
-## Daily API Limits
+## Subscription and usage policy
 
-Defaults:
+Verified Pro subscriptions have **unlimited translations**, with a shared burst safeguard of 30 provider requests per minute across translation/reply endpoints and devices presenting the same subscription. There is no Pro daily allowance. HTTP 429 asks the client to retry after the returned `resetSeconds`.
 
-- `translate:standard`: 20 requests per day
-- `translate:mini`: 60 requests per day
-- `suggest-reply`: 40 requests per day
+Free devices have five successful translations per UTC day, shared across standard and mini model tiers. In-flight work reserves a slot atomically; errors and disconnects release it. A function terminated without cleanup leaves a reservation for at most ten minutes. Completion is charged before the successful response is emitted; a network failure after that commit may still consume a credit. Retrying the same signed `requestId` returns 409 after success or while in progress, preventing duplicate provider calls. Context changes that require another provider response count; cached responses do not.
 
-Override them in Vercel if needed:
+Additional free-user abuse limits count attempts: 20 standard requests/day, 60 mini requests/day, and 40 reply requests/day. Override these with `RATE_LIMIT_TRANSLATE_STANDARD`, `RATE_LIMIT_TRANSLATE_MINI`, and `RATE_LIMIT_SUGGEST_REPLY`. These attempt limits are separate from the five successful translations. Rewarded ads are not enabled: client-created mini credits do not grant extra server allowance.
 
-- `RATE_LIMIT_TRANSLATE_STANDARD`
-- `RATE_LIMIT_TRANSLATE_MINI`
-- `RATE_LIMIT_SUGGEST_REPLY`
+Quota identity comes only from verified App Attest. Shared-secret development callers share a development quota; require App Attest in production. Device quotas do not provide account-level enforcement across reinstalls or newly generated device keys.
 
-Limits reset at midnight UTC. Production should have Upstash Redis configured. If Redis env vars are configured but Redis is unavailable, API requests fail closed with `503` so OpenAI credits are not spent without quota tracking.
+### App Store verification configuration
+
+The iOS client puts StoreKit's verified transaction JWS inside the signed request. The server uses [Apple's official library](https://github.com/apple/app-store-server-library-node) to verify signatures, bundle/environment, and current subscription status. Active subscriptions and Apple-confirmed billing grace periods qualify. Refunded, revoked, expired, and unrelated products do not. Current Apple status is cached for at most 60 seconds, so revocation can take that long to propagate.
+
+Configure all of these before releasing this client:
+
+- `APP_STORE_ENVIRONMENT`: `Production` for production or `Sandbox` for a separate testing backend. Production deployments reject sandbox verification.
+- `APP_STORE_ROOT_CA_PATHS`: optional override with comma-separated deployed paths to trusted Apple root certificates. By default both functions package the pinned Apple Root CA G3 certificate from [Apple PKI](https://www.apple.com/certificateauthority/). Never accept roots supplied by clients.
+- `APP_STORE_APPLE_ID`: actual numeric App Store app ID; required in production. The StoreKit test configuration's placeholder is not this ID.
+- `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID`, `APP_STORE_PRIVATE_KEY`: App Store Server API credentials. Keep these in deployment secrets. The private key may contain literal newlines or escaped `\n`.
+
+Only `kotoba.pro.monthly` and `kotoba.pro.yearly` grant access. Missing configuration or Apple outages return 503 and never downgrade a presented Pro proof to free quota. Malformed proofs return 401; inactive subscriptions return 403. Apple proof is a bearer entitlement protected in transit by TLS and inside each device assertion. This application has no user account system; devices presenting the same legitimate purchase share its abuse allowance.
+
+No production credentials, purchases, Apple verification requests, or deployment changes were used during local regression testing. Configure and validate an actual sandbox purchase/refund/renewal before rollout. Deploy the compatible backend before releasing the version-2 client.
 
 ## Local Development
 
@@ -56,7 +65,9 @@ Run tests:
 npm test
 ```
 
-Without Redis env vars, local development and tests use an in-memory counter. This is only for local testing; it is not enough for production Vercel serverless functions.
+Without Redis env vars, local development and tests use in-memory storage. Production (`NODE_ENV=production` or `VERCEL_ENV=production`) requires one complete Redis URL/token pair and rejects absent or partial configuration. Configured Redis failures fail closed with `503`.
+
+`POST /api/translate` with `{ "warmup": true }` keeps response compatibility and warms only the local Japanese analyzer. It never calls a paid AI provider and does not consume translation quota.
 
 ## Translation Latency Logs
 
@@ -118,3 +129,5 @@ X-App-Attest: base64(json({ "keyId": "...", "assertion": "base64-assertion" }))
 ```
 
 During rollout, requests can still authenticate with `Authorization: Bearer ${APP_SECRET}`. Once Swift sends assertions reliably, set `APP_ATTEST_REQUIRED=true`; at that point the shared secret alone is no longer enough.
+
+Version 2 signs exact request bytes. Send `X-App-Attest-Version: 2` and an outer body containing only `signedPayload`, a UTF-8 JSON string of `{ "method": "POST", "path": "/api/translate", "body": { ... } }`. Sign that exact string without reserialization. The server limits it to 64 KiB, verifies method and URL path (excluding query), then exposes the inner `body` to the handler. Version 1 canonical body signing remains supported.

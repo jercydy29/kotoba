@@ -2,6 +2,11 @@ import Foundation
 
 struct FreeTranslationQuota {
     static let defaultLimit = 5
+    static var quotaCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
 
     struct State: Equatable {
         let count: Int
@@ -22,7 +27,7 @@ struct FreeTranslationQuota {
     init(
         limit: Int = Self.defaultLimit,
         defaults: UserDefaults = .standard,
-        calendar: Calendar = .autoupdatingCurrent,
+        calendar: Calendar = FreeTranslationQuota.quotaCalendar,
         countKey: String = "translationCount",
         dayKey: String = "translationCountDay"
     ) {
@@ -107,7 +112,7 @@ struct RewardedOverflow {
         creditsPerAd: Int = Self.creditsPerAd,
         adCap: Int = Self.dailyAdCap,
         defaults: UserDefaults = .standard,
-        calendar: Calendar = .autoupdatingCurrent,
+        calendar: Calendar = FreeTranslationQuota.quotaCalendar,
         creditsKey: String = "overflowCredits",
         adsWatchedKey: String = "overflowAdsWatched",
         dayKey: String = "overflowDay"
@@ -213,6 +218,31 @@ struct FeatureAccessGate {
     ) -> Decision {
         guard consumeUsage, !isSubscribed else { return .allowed }
         return quota.consume(on: date) ? .allowed : .paywall
+    }
+
+    /// Select a tier without charging. Charge only after a complete response.
+    func routeForTranslation(
+        quota: FreeTranslationQuota,
+        overflow: RewardedOverflow,
+        on date: Date = Date()
+    ) -> TranslationRoute {
+        if isSubscribed || quota.usesRemaining(on: date) > 0 { return .standard }
+        if overflow.creditsRemaining(on: date) > 0 { return .mini }
+        return overflow.canWatchAd(on: date) ? .needsReward : .paywall
+    }
+
+    func recordSuccessfulTranslation(
+        route: TranslationRoute,
+        quota: FreeTranslationQuota,
+        overflow: RewardedOverflow,
+        on date: Date = Date()
+    ) {
+        guard !isSubscribed else { return }
+        switch route {
+        case .standard: quota.consume(on: date)
+        case .mini: overflow.consumeCredit(on: date)
+        case .needsReward, .paywall: break
+        }
     }
 
     /// Pick the model tier for a free user's next translation and consume the

@@ -2,7 +2,10 @@
   "fluid": true,
   "functions": {
     "api/translate.js": {
-      "includeFiles": "node_modules/sudachi/sudachi.js"
+      "includeFiles": "{node_modules/sudachi/sudachi.js,certificates/AppleRootCA-G3.cer}"
+    },
+    "api/suggest-reply.js": {
+      "includeFiles": "certificates/AppleRootCA-G3.cer"
     }
   }
 }

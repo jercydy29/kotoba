@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C3100001 /* AppAttestClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3100002 /* AppAttestClientTests.swift */; };
 		5EE32A55D6E9AC7F222E4717 /* libPods-AudioTranscriber.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */; };
 		A1000001 /* AudioTranscriberApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000001 /* AudioTranscriberApp.swift */; };
 		A1000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000002 /* ContentView.swift */; };
@@ -54,6 +55,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C3100002 /* AppAttestClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClientTests.swift; sourceTree = "<group>"; };
 		176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-AudioTranscriber.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.debug.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.debug.xcconfig"; sourceTree = "<group>"; };
 		A2000001 /* AudioTranscriberApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTranscriberApp.swift; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 			children = (
 				T2000001 /* DictionaryDatabaseSearchTests.swift */,
 				T2000003 /* FreeTranslationQuotaTests.swift */,
+				C3100002 /* AppAttestClientTests.swift */,
 				T2000004 /* RecordingStartPolicyTests.swift */,
 				T2000005 /* DictionaryAccessLayoutTests.swift */,
 			);
@@ -393,6 +396,7 @@
 			files = (
 				T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */,
 				T1000003 /* FreeTranslationQuotaTests.swift in Sources */,
+				C3100001 /* AppAttestClientTests.swift in Sources */,
 				T1000004 /* RecordingStartPolicyTests.swift in Sources */,
 				T1000005 /* DictionaryAccessLayoutTests.swift in Sources */,
 			);

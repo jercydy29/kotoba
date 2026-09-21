@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import { AppStoreServerAPIClient, Environment, SignedDataVerifier, VerificationStatus } from "@apple/app-store-server-library";
+
+const PRODUCTS = new Set(["kotoba.pro.monthly", "kotoba.pro.yearly"]);
+const cache = new Map();
+let configured;
+
+function services() {
+  if (process.env.NODE_ENV === "test" && globalThis.__subscriptionTestServices) return globalThis.__subscriptionTestServices;
+  if (configured) return configured;
+  const required = ["APP_STORE_ENVIRONMENT", "APP_STORE_KEY_ID", "APP_STORE_ISSUER_ID", "APP_STORE_PRIVATE_KEY"];
+  if (required.some((key) => !process.env[key])) throw new Error("App Store verification is not configured");
+  const environment = process.env.APP_STORE_ENVIRONMENT;
+  if (![Environment.PRODUCTION, Environment.SANDBOX].includes(environment)) throw new Error("Invalid App Store environment");
+  const isProduction = process.env.VERCEL_ENV === "production"
+    || (!process.env.VERCEL_ENV && process.env.NODE_ENV === "production");
+  if (isProduction && environment !== Environment.PRODUCTION) throw new Error("Production must verify production subscriptions");
+  const appAppleId = Number(process.env.APP_STORE_APPLE_ID);
+  if (environment === Environment.PRODUCTION && (!Number.isSafeInteger(appAppleId) || appAppleId <= 0)) throw new Error("Production App Store app ID is required");
+  const roots = process.env.APP_STORE_ROOT_CA_PATHS
+    ? process.env.APP_STORE_ROOT_CA_PATHS.split(",").map((path) => readFileSync(path.trim()))
+    : [readFileSync(new URL("../certificates/AppleRootCA-G3.cer", import.meta.url))];
+  const bundleId = process.env.APP_ATTEST_BUNDLE_ID || "com.jercydy.kotoba";
+  configured = {
+    verifier: new SignedDataVerifier(roots, true, environment, bundleId, environment === Environment.PRODUCTION ? appAppleId : undefined),
+    client: new AppStoreServerAPIClient(process.env.APP_STORE_PRIVATE_KEY.replace(/\\n/g, "\n"), process.env.APP_STORE_KEY_ID, process.env.APP_STORE_ISSUER_ID, bundleId, environment),
+  };
+  return configured;
+}
+
+function eligibleProduct(transaction) {
+  return PRODUCTS.has(transaction.productId) && transaction.type === "Auto-Renewable Subscription"
+    && !transaction.revocationDate && !transaction.isUpgraded;
+}
+
+export async function authorizeSubscription(req, res) {
+  const proof = req.body?.subscriptionTransaction;
+  if (proof === undefined) return null;
+  if (typeof proof !== "string" || !proof || proof.length > 32_768 || !req.appAttestKeyId) {
+    return res.status(401).json({ error: "Subscription verification requires a verified device and signed transaction.", detail: "invalid_subscription" });
+  }
+  let verifier, client;
+  try { ({ verifier, client } = services()); }
+  catch { return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" }); }
+  let transaction;
+  try { transaction = await verifier.verifyAndDecodeTransaction(proof); }
+  catch (error) {
+    if (error?.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) {
+      return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
+    }
+    return res.status(401).json({ error: "Could not verify subscription.", detail: "invalid_subscription" });
+  }
+  if (!transaction.originalTransactionId || !eligibleProduct(transaction)) {
+    return res.status(403).json({ error: "This subscription is no longer active. Restore purchases or choose a plan.", detail: "subscription_inactive" });
+  }
+  const originalId = transaction.originalTransactionId;
+  const cached = cache.get(originalId);
+  let expiresAt = cached?.expiresAt;
+  if (!cached || cached.checkedUntil <= Date.now() || expiresAt <= Date.now()) {
+    try {
+      // Re-check current Apple status; a previously signed transaction may have been refunded.
+      const status = await client.getAllSubscriptionStatuses(originalId);
+      expiresAt = 0;
+      for (const group of status.data || []) {
+        for (const entry of group.lastTransactions || []) {
+          if (![1, 4].includes(entry.status) || !entry.signedTransactionInfo) continue;
+          const current = await verifier.verifyAndDecodeTransaction(entry.signedTransactionInfo);
+          if (current.originalTransactionId !== originalId || !eligibleProduct(current)) continue;
+          let currentExpiry = current.expiresDate;
+          if (entry.status === 4 && entry.signedRenewalInfo) {
+            const renewal = await verifier.verifyAndDecodeRenewalInfo(entry.signedRenewalInfo);
+            currentExpiry = renewal.originalTransactionId === originalId ? renewal.gracePeriodExpiresDate : 0;
+          }
+          if (Number.isFinite(currentExpiry) && currentExpiry > Date.now()) {
+            expiresAt = Math.max(expiresAt, currentExpiry);
+          }
+        }
+      }
+      if (!expiresAt) return res.status(403).json({ error: "This subscription is no longer active.", detail: "subscription_inactive" });
+      // Cache only a minute; all devices presenting one purchase share its abuse allowance.
+      if (cache.size >= 1000) cache.delete(cache.keys().next().value);
+      cache.set(originalId, { expiresAt, checkedUntil: Math.min(Date.now() + 60_000, expiresAt) });
+    } catch {
+      return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
+    }
+  }
+  req.subscription = { originalTransactionId: originalId, expiresAt };
+  return null;
+}
+
+export function resetSubscriptionForTesting() { cache.clear(); configured = undefined; }

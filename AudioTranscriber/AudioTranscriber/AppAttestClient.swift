@@ -1,6 +1,7 @@
 import CryptoKit
 import DeviceCheck
 import Foundation
+import StoreKit
 
 enum AppAttestClientError: LocalizedError {
     case unsupported
@@ -8,9 +9,12 @@ enum AppAttestClientError: LocalizedError {
     case invalidResponse
     case registrationFailed
     case assertionFailed
+    case serverRejected(String)
 
     var errorDescription: String? {
         switch self {
+        case .serverRejected(let message):
+            return message
         case .unsupported:
             return "Device verification is not available on this device."
         case .invalidChallenge:
@@ -25,48 +29,185 @@ enum AppAttestClientError: LocalizedError {
     }
 }
 
+protocol AppAttestServicing {
+    var isSupported: Bool { get }
+    func generateKey() async throws -> String
+    func attestKey(_ keyId: String, clientDataHash: Data) async throws -> Data
+    func generateAssertion(_ keyId: String, clientDataHash: Data) async throws -> Data
+}
+
+extension DCAppAttestService: AppAttestServicing {}
+
 actor AppAttestClient {
     static let shared = AppAttestClient()
 
-    private let baseURL = URL(string: "https://transcriber-gamma.vercel.app/api")!
+    private let baseURL: URL
     private let keyIDStorageKey = "appAttestKeyID"
-    private let service = DCAppAttestService.shared
+    private let service: AppAttestServicing
     private let session: URLSession
+    private let defaults: UserDefaults
+    private let useDebugAuthentication: Bool
+    private let subscriptionProvider: @Sendable () async -> String?
     private var registrationTask: Task<String, Error>?
+    private var requestInFlight = false
+    private var waitingRequests: [(UUID, CheckedContinuation<Void, Error>)] = []
 
-    init(session: URLSession = .shared) {
+    init(
+        session: URLSession = .shared,
+        service: AppAttestServicing = DCAppAttestService.shared,
+        defaults: UserDefaults = .standard,
+        baseURL: URL = URL(string: "https://transcriber-gamma.vercel.app/api")!,
+        useDebugAuthentication: Bool? = nil,
+        subscriptionProvider: @escaping @Sendable () async -> String? = { await AppAttestClient.currentSubscription() }
+    ) {
         self.session = session
-    }
-
-    func authenticatedBody(for body: [String: Any]) async throws -> (data: Data, headers: [String: String]) {
+        self.service = service
+        self.defaults = defaults
+        self.baseURL = baseURL
+        self.subscriptionProvider = subscriptionProvider
         #if DEBUG
-        let payload = try Self.canonicalJSONData(from: body)
-        let debugAppSecret = "transcriber-app-2026"
-        return (payload, ["Authorization": "Bearer \(debugAppSecret)"])
+        self.useDebugAuthentication = useDebugAuthentication ?? true
         #else
-        let signedRequest = try await signedBody(for: body)
-        return (signedRequest.data, ["X-App-Attest": signedRequest.authentication])
+        self.useDebugAuthentication = false
         #endif
     }
 
-    func signedBody(for body: [String: Any]) async throws -> (data: Data, authentication: String) {
-        guard service.isSupported else {
-            throw AppAttestClientError.unsupported
+    // Serialize signing through response headers. Actor isolation alone allows
+    // reentrancy at await points and can send App Attest counters out of order.
+    private func acquireRequest() async throws {
+        try Task.checkCancellation()
+        if !requestInFlight {
+            requestInFlight = true
+            return
         }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waitingRequests.append((id, continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelWaitingRequest(id) }
+        }
+    }
 
-        var signedBody = body
-        let challenge = try await requestChallenge()
-        signedBody["challenge"] = challenge
+    private func cancelWaitingRequest(_ id: UUID) {
+        guard let index = waitingRequests.firstIndex(where: { $0.0 == id }) else { return }
+        waitingRequests.remove(at: index).1.resume(throwing: CancellationError())
+    }
 
+    private func releaseRequest() {
+        if waitingRequests.isEmpty {
+            requestInFlight = false
+        } else {
+            waitingRequests.removeFirst().1.resume()
+        }
+    }
+
+    func data(for request: URLRequest, body: Data) async throws -> (Data, URLResponse) {
+        let body = try Self.bodyWithRequestID(body)
+        try await acquireRequest()
+        defer { releaseRequest() }
+        for attempt in 0...1 {
+            try Task.checkCancellation()
+            let (authenticated, keyID) = try await authenticate(request, body: body)
+            let result = try await session.data(for: authenticated)
+            if attempt == 0, isUnknownKey(data: result.0, response: result.1), let keyID {
+                invalidateKey(keyID)
+                continue
+            }
+            return result
+        }
+        throw AppAttestClientError.assertionFailed
+    }
+
+    func bytes(for request: URLRequest, body: Data) async throws -> (URLSession.AsyncBytes, URLResponse) {
+        let body = try Self.bodyWithRequestID(body)
+        try await acquireRequest()
+        defer { releaseRequest() }
+        for attempt in 0...1 {
+            try Task.checkCancellation()
+            let (authenticated, keyID) = try await authenticate(request, body: body)
+            let result = try await session.bytes(for: authenticated)
+            guard (result.1 as? HTTPURLResponse)?.statusCode == 401 else { return result }
+            var errorData = Data()
+            for try await byte in result.0 {
+                errorData.append(byte)
+                if errorData.count >= 16_384 { break }
+            }
+            if attempt == 0, isUnknownKey(data: errorData, response: result.1), let keyID {
+                invalidateKey(keyID)
+                continue
+            }
+            let json = try? JSONSerialization.jsonObject(with: errorData) as? [String: Any]
+            throw AppAttestClientError.serverRejected(json?["error"] as? String ?? "Device verification failed. Please try again.")
+        }
+        throw AppAttestClientError.assertionFailed
+    }
+
+    private func isUnknownKey(data: Data, response: URLResponse) -> Bool {
+        guard (response as? HTTPURLResponse)?.statusCode == 401,
+              let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return error["detail"] as? String == "unknown_app_attest_key"
+    }
+
+    private func invalidateKey(_ keyID: String) {
+        if defaults.string(forKey: keyIDStorageKey) == keyID {
+            defaults.removeObject(forKey: keyIDStorageKey)
+        }
+    }
+
+    private func authenticate(_ original: URLRequest, body: Data) async throws -> (URLRequest, String?) {
+        var request = original
+        #if DEBUG
+        if useDebugAuthentication {
+            request.httpBody = body
+            request.setValue("Bearer transcriber-app-2026", forHTTPHeaderField: "Authorization")
+            return (request, nil)
+        }
+        #endif
+        guard service.isSupported else { throw AppAttestClientError.unsupported }
+        guard var object = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+              request.httpMethod == "POST", let path = request.url?.path else {
+            throw AppAttestClientError.invalidResponse
+        }
+        if let proof = await subscriptionProvider() { object["subscriptionTransaction"] = proof }
         let keyID = try await registeredKeyID()
-        let payload = try Self.canonicalJSONData(from: signedBody)
+        object["challenge"] = try await requestChallenge()
+        let payload = try Self.signedPayload(path: path, body: object)
+        try Task.checkCancellation()
         let assertion = try await makeAssertion(keyID: keyID, payload: payload)
-        let authentication = try Self.authenticationHeader(keyID: keyID, assertion: assertion)
-        return (payload, authentication)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["signedPayload": String(decoding: payload, as: UTF8.self)])
+        request.setValue(try Self.authenticationHeader(keyID: keyID, assertion: assertion), forHTTPHeaderField: "X-App-Attest")
+        request.setValue("2", forHTTPHeaderField: "X-App-Attest-Version")
+        return (request, keyID)
+    }
+
+    nonisolated static func currentSubscription() async -> String? {
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result,
+               ["kotoba.pro.monthly", "kotoba.pro.yearly"].contains(transaction.productID),
+               transaction.revocationDate == nil, !transaction.isUpgraded {
+                return result.jwsRepresentation
+            }
+        }
+        return nil
+    }
+
+    private static func bodyWithRequestID(_ data: Data) throws -> Data {
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AppAttestClientError.invalidResponse
+        }
+        if object["requestId"] == nil { object["requestId"] = UUID().uuidString }
+        return try canonicalJSONData(from: object)
+    }
+
+    static func signedPayload(path: String, body: [String: Any]) throws -> Data {
+        // Send the exact bytes that were hashed; the server never reserializes them.
+        try canonicalJSONData(from: ["method": "POST", "path": path, "body": body])
     }
 
     private func registeredKeyID() async throws -> String {
-        if let existing = UserDefaults.standard.string(forKey: keyIDStorageKey), !existing.isEmpty {
+        if let existing = defaults.string(forKey: keyIDStorageKey), !existing.isEmpty {
             return existing
         }
 
@@ -103,11 +244,11 @@ actor AppAttestClient {
             throw AppAttestClientError.invalidResponse
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
-            UserDefaults.standard.removeObject(forKey: keyIDStorageKey)
+            defaults.removeObject(forKey: keyIDStorageKey)
             throw AppAttestClientError.registrationFailed
         }
 
-        UserDefaults.standard.set(keyID, forKey: keyIDStorageKey)
+        defaults.set(keyID, forKey: keyIDStorageKey)
         return keyID
     }
 
@@ -135,7 +276,8 @@ actor AppAttestClient {
         do {
             return try await service.generateAssertion(keyID, clientDataHash: payloadHash)
         } catch {
-            UserDefaults.standard.removeObject(forKey: keyIDStorageKey)
+            if (error as? DCError)?.code == .invalidKey { invalidateKey(keyID) }
+            if error is CancellationError { throw error }
             throw AppAttestClientError.assertionFailed
         }
     }

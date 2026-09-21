@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "artifact": "dictionary.db",
+  "bytes": 267022336,
+  "sha256": "ae7c4c04f2694e2894524cce63279e90542efec77f45a3e1dcbbb603f914d97a",
+  "sqliteUserVersion": 0,
+  "tables": [
+    "words",
+    "sqlite_sequence",
+    "senses",
+    "other_forms",
+    "related_words",
+    "kanji",
+    "kanji_svg",
+    "sentences",
+    "sentence_words",
+    "words_fts_data",
+    "words_fts_idx",
+    "words_fts_docsize",
+    "words_fts_config",
+    "sqlite_stat1",
+    "words_fts"
+  ]
+}

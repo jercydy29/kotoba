@@ -6,6 +6,7 @@ final class SpeechPlaybackService: NSObject, ObservableObject {
     @Published private(set) var activeText: String?
 
     private let synthesizer = AVSpeechSynthesizer()
+    private var activeUtterance: AVSpeechUtterance?
 
     override init() {
         super.init()
@@ -34,15 +35,16 @@ final class SpeechPlaybackService: NSObject, ObservableObject {
         utterance.pitchMultiplier = 1.0
         utterance.volume = 1.0
 
+        activeUtterance = utterance
         activeText = text
         isSpeaking = true
         synthesizer.speak(utterance)
     }
 
     func stop() {
-        guard synthesizer.isSpeaking || synthesizer.isPaused else { return }
-        synthesizer.stopSpeaking(at: .immediate)
+        guard activeUtterance != nil else { return }
         finishSpeech()
+        synthesizer.stopSpeaking(at: .immediate)
     }
 
     private func configureAudioSession() {
@@ -56,6 +58,7 @@ final class SpeechPlaybackService: NSObject, ObservableObject {
     }
 
     private func finishSpeech() {
+        activeUtterance = nil
         isSpeaking = false
         activeText = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -65,12 +68,14 @@ final class SpeechPlaybackService: NSObject, ObservableObject {
 extension SpeechPlaybackService: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            guard activeUtterance === utterance else { return }
             finishSpeech()
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            guard activeUtterance === utterance else { return }
             finishSpeech()
         }
     }

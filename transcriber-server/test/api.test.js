@@ -1,5 +1,8 @@
+import { EventEmitter } from "node:events";
+import { resetUsageForTesting } from "../api/_usage.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import challengeHandler from "../api/app-attest-challenge.js";
 import registerHandler from "../api/app-attest-register.js";
 import translateHandler, {
@@ -10,13 +13,53 @@ import suggestReplyHandler from "../api/suggest-reply.js";
 import { resetAppAttestMemory } from "../api/_app-attest.js";
 import { resetRateLimitMemory } from "../api/_rate-limit.js";
 
-function makeReq({ body = {}, headers = {}, ip = "203.0.113.10" } = {}) {
+const nativeFetch = globalThis.fetch;
+
+function makeReq({ body = {}, headers = {}, ip = "203.0.113.10", url = "/api/translate" } = {}) {
   return {
     method: "POST",
     body,
     headers,
+    url,
     socket: { remoteAddress: ip },
   };
+}
+
+function assertionFixture(payload, signCount = 1, keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" })) {
+  const { privateKey, publicKey } = keys;
+  const publicKeyPEM = publicKey.export({ type: "spki", format: "pem" });
+  const authenticatorData = Buffer.alloc(37);
+  createHash("sha256").update("M8UKN2S624.com.jercydy.kotoba").digest().copy(authenticatorData, 0);
+  authenticatorData.writeUInt32BE(signCount, 33);
+  const clientDataHash = createHash("sha256").update(payload).digest();
+  const nonce = createHash("sha256").update(Buffer.concat([authenticatorData, clientDataHash])).digest();
+  const signer = createSign("SHA256");
+  signer.update(nonce);
+  const signature = signer.sign(privateKey);
+  // Encode a CBOR map with two byte strings; verify with the real library.
+  const assertion = Buffer.concat([
+    Buffer.from([0xa2, 0x69]), Buffer.from("signature"),
+    Buffer.from([0x58, signature.length]), signature,
+    Buffer.from([0x60 + Buffer.byteLength("authenticatorData")]), Buffer.from("authenticatorData"),
+    Buffer.from([0x58, authenticatorData.length]), authenticatorData,
+  ]);
+  return { publicKey: publicKeyPEM, assertion: assertion.toString("base64") };
+}
+
+function appAttestHeader(keyId, assertion) {
+  return Buffer.from(JSON.stringify({ keyId, assertion })).toString("base64");
+}
+
+async function registerFixtureKey(keyId, publicKey) {
+  globalThis.__appAttestTestVerifier = {
+    verifyAttestation: () => ({ publicKey, environment: "production" }),
+  };
+  const challenge = await call(challengeHandler, makeReq());
+  const response = await call(registerHandler, makeReq({ body: {
+    keyId, challenge: challenge.payload.challenge, attestation: Buffer.from("attestation").toString("base64"),
+  } }));
+  assert.equal(response.statusCode, 200);
+  globalThis.__appAttestTestVerifier = {};
 }
 
 function makeRes() {
@@ -74,10 +117,13 @@ function setTestEnv() {
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
   delete process.env.KV_REST_API_URL;
   delete process.env.KV_REST_API_TOKEN;
+  delete process.env.NODE_ENV;
+  delete process.env.VERCEL_ENV;
   delete process.env.RATE_LIMIT_TRANSLATE_STANDARD;
   delete process.env.RATE_LIMIT_TRANSLATE_MINI;
   delete process.env.RATE_LIMIT_SUGGEST_REPLY;
   resetRateLimitMemory();
+  resetUsageForTesting();
   resetAppAttestMemory();
 }
 
@@ -93,7 +139,7 @@ function installTranslationMock(calls, translation = {}) {
                 message: {
                   content: JSON.stringify({
                     correctedEnglish: "Hello",
-                    japanese: "",
+                    japanese: "こんにちは",
                     reading: "",
                     vocabulary: [],
                     ...translation,
@@ -152,6 +198,7 @@ test.afterEach(() => {
   delete globalThis.__apiTimingTestSink;
   delete globalThis.__waitUntilTestSink;
   delete globalThis.__sudachiTestTokenizer;
+  globalThis.fetch = nativeFetch;
   delete process.env.AI_PROVIDER;
   delete process.env.OPENAI_MODEL;
   delete process.env.OPENAI_TRANSLATION_MODEL;
@@ -160,7 +207,14 @@ test.afterEach(() => {
   delete process.env.DEEPSEEK_MODEL;
   delete process.env.DEEPSEEK_MINI_MODEL;
   delete process.env.DEEPSEEK_BASE_URL;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  delete process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_TOKEN;
+  delete process.env.NODE_ENV;
+  delete process.env.VERCEL_ENV;
   resetRateLimitMemory();
+  resetUsageForTesting();
   resetAppAttestMemory();
 });
 
@@ -280,7 +334,7 @@ test("cold vocabulary translation returns before Sudachi warmup completes", { ti
   await backgroundTasks[0];
 });
 
-test("translate warmup initializes Sudachi and OpenAI without quota usage", async () => {
+test("translate warmup initializes Sudachi without provider or quota usage", async () => {
   setTestEnv();
   resetSudachiWarmupForTesting();
   process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
@@ -304,68 +358,27 @@ test("translate warmup initializes Sudachi and OpenAI without quota usage", asyn
   assert.deepEqual(warmup.payload, { ready: true, sudachiReady: true });
   assert.equal(warmup.headers["RateLimit-Limit"], undefined);
   assert.equal(translation.statusCode, 200);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].max_completion_tokens, 128);
-  assert.equal(calls[0].reasoning_effort, "low");
-  assert.deepEqual(calls[0].response_format, calls[1].response_format);
-  assert.match(calls[0].messages[0].content, /Vocabulary is required/);
+  assert.equal(calls.length, 1);
   assert.equal(metrics[0].warmup, true);
   assert.equal(typeof metrics[0].timings.furigana_ms, "number");
-  assert.equal(typeof metrics[0].timings.openai_warmup_ms, "number");
+  assert.equal(metrics[0].provider, "none");
 });
 
-test("translate warmup fails when OpenAI warmup fails", async () => {
+test("repeated warmup after exhausted quota makes no provider calls", async () => {
   setTestEnv();
   resetSudachiWarmupForTesting();
-  globalThis.__openAITestClient = {
-    chat: {
-      completions: {
-        create: async () => {
-          throw new Error("test OpenAI warmup failure");
-        },
-      },
-    },
-  };
-
-  const res = await call(
-    translateHandler,
-    makeReq({
-      body: { warmup: true },
-      headers: { authorization: "Bearer test-secret" },
-    })
-  );
-
-  assert.equal(res.statusCode, 503);
-  assert.equal(res.payload.detail, "openai_warmup_failed");
-});
-
-test("translate warmup reports a missing OpenAI configuration", async () => {
-  setTestEnv();
   process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
-  delete process.env.OPENAI_API_KEY;
   const calls = [];
   installTranslationMock(calls);
   const headers = { authorization: "Bearer test-secret" };
-  const metrics = [];
-  globalThis.__apiTimingTestSink = (metric) => metrics.push(metric);
-
-  const warmup = await call(
-    translateHandler,
-    makeReq({ body: { warmup: true }, headers })
-  );
-
-  process.env.OPENAI_API_KEY = "test-openai-key";
-  const translation = await call(
-    translateHandler,
-    makeReq({ body: { text: "hello" }, headers })
-  );
-
-  assert.equal(warmup.statusCode, 503);
-  assert.equal(warmup.payload.detail, "missing_openai_api_key");
-  assert.equal(warmup.headers["RateLimit-Limit"], undefined);
-  assert.equal(translation.statusCode, 200);
+  await call(translateHandler, makeReq({ body: { text: "hello" }, headers }));
+  const limited = await call(translateHandler, makeReq({ body: { text: "again" }, headers }));
+  const firstWarmup = await call(translateHandler, makeReq({ body: { warmup: true }, headers }));
+  const secondWarmup = await call(translateHandler, makeReq({ body: { warmup: true }, headers }));
+  assert.equal(limited.statusCode, 429);
+  assert.equal(firstWarmup.statusCode, 200);
+  assert.equal(secondWarmup.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.equal(metrics[0].warmup, true);
 });
 
 test("translate allows a standard request", async () => {
@@ -1027,6 +1040,22 @@ test("translate rate limits standard requests separately", async () => {
   assert.equal(calls.length, 1);
 });
 
+test("unverified app attest key headers cannot reset IP quota", async () => {
+  setTestEnv();
+  process.env.RATE_LIMIT_TRANSLATE_STANDARD = "1";
+  installTranslationMock([]);
+  const first = await call(translateHandler, makeReq({
+    body: { text: "hello" },
+    headers: { authorization: "Bearer test-secret", "x-app-attest-key-id": "fake-one" },
+  }));
+  const second = await call(translateHandler, makeReq({
+    body: { text: "again" },
+    headers: { authorization: "Bearer test-secret", "x-app-attest-key-id": "fake-two" },
+  }));
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 429);
+});
+
 test("translate rate limits mini requests separately", async () => {
   setTestEnv();
   process.env.RATE_LIMIT_TRANSLATE_MINI = "1";
@@ -1164,6 +1193,46 @@ test("app attest required rejects unsigned translate requests", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("authentication Redis outage returns controlled 503", async () => {
+  setTestEnv();
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  const authentication = Buffer.from(JSON.stringify({
+    keyId: "device-key",
+    assertion: Buffer.from("assertion").toString("base64"),
+  })).toString("base64");
+  const res = await call(translateHandler, makeReq({
+    body: { text: "hello", challenge: "challenge" },
+    headers: { "x-app-attest": authentication },
+  }));
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.payload.detail, "authentication_storage_unavailable");
+});
+
+test("registration Redis outage returns controlled 503", async () => {
+  setTestEnv();
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+  globalThis.__appAttestTestVerifier = {
+    verifyAttestation: () => ({ publicKey: "test-key", environment: "production" }),
+  };
+  let callIndex = 0;
+  globalThis.fetch = async () => {
+    callIndex += 1;
+    if (callIndex === 1) return { ok: true, json: async () => ({ result: JSON.stringify({ challenge: "challenge" }) }) };
+    if (callIndex === 2) return { ok: true, json: async () => ({ result: 1 }) };
+    throw new Error("offline");
+  };
+  const res = await call(registerHandler, makeReq({ body: {
+    keyId: "device-key",
+    challenge: "challenge",
+    attestation: Buffer.from("attestation").toString("base64"),
+  } }));
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.payload.detail, "app_attest_storage_unavailable");
+});
+
 test("translate accepts a valid app attest assertion without shared secret", async () => {
   setTestEnv();
   process.env.APP_ATTEST_REQUIRED = "true";
@@ -1216,6 +1285,89 @@ test("translate accepts a valid app attest assertion without shared secret", asy
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
 
+test("App Attest v2 verifies exact UTF-8 signed payload bytes with the real assertion verifier", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const challenge = await call(challengeHandler, makeReq());
+  const signedPayload = `{"method":"POST", "path":"/api/translate", "body":{"text":"slash / 雪\\nline","nested":{"value":"✓"},"challenge":"${challenge.payload.challenge}"}}`;
+  const fixture = assertionFixture(signedPayload);
+  await registerFixtureKey("real-v2-key", fixture.publicKey);
+  const calls = [];
+  installTranslationMock(calls);
+  const res = await call(translateHandler, makeReq({
+    url: "/api/translate?ignored=query",
+    body: { signedPayload },
+    headers: { "x-app-attest-version": "2", "x-app-attest": appAttestHeader("real-v2-key", fixture.assertion) },
+  }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(parseTranslationUserPayload(calls[0]).text, "slash / 雪\nline");
+});
+
+test("App Attest v2 rejects endpoint and signed-payload tampering", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const challenge = await call(challengeHandler, makeReq());
+  const signedPayload = JSON.stringify({ method: "POST", path: "/api/translate", body: { text: "safe", challenge: challenge.payload.challenge } });
+  const fixture = assertionFixture(signedPayload);
+  await registerFixtureKey("tamper-key", fixture.publicKey);
+  const headers = { "x-app-attest-version": "2", "x-app-attest": appAttestHeader("tamper-key", fixture.assertion) };
+  const endpoint = await call(translateHandler, makeReq({ url: "/api/other", body: { signedPayload }, headers }));
+  assert.equal(endpoint.statusCode, 401);
+  const payload = await call(translateHandler, makeReq({ body: { signedPayload: signedPayload.replace("safe", "changed") }, headers }));
+  assert.equal(payload.statusCode, 401);
+});
+
+test("concurrent identical App Attest assertions accept only one request", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const challenge = await call(challengeHandler, makeReq());
+  const signedPayload = JSON.stringify({ method: "POST", path: "/api/translate", body: { text: "once", challenge: challenge.payload.challenge } });
+  const fixture = assertionFixture(signedPayload);
+  await registerFixtureKey("replay-key", fixture.publicKey);
+  installTranslationMock([]);
+  const headers = { "x-app-attest-version": "2", "x-app-attest": appAttestHeader("replay-key", fixture.assertion) };
+  const responses = await Promise.all([
+    call(translateHandler, makeReq({ body: { signedPayload }, headers })),
+    call(translateHandler, makeReq({ body: { signedPayload }, headers })),
+  ]);
+  assert.deepEqual(responses.map((response) => response.statusCode).sort(), [200, 401]);
+});
+
+test("App Attest Redis counter write failure returns 503 and uses GETDEL plus CAS", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+  globalThis.__appAttestTestVerifier = { verifyAssertion: () => ({ signCount: 1 }) };
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    if (url.includes("/getdel/")) return { ok: true, json: async () => ({ result: JSON.stringify({ challenge: "redis-challenge" }) }) };
+    if (url.includes("/get/")) return { ok: true, json: async () => ({ result: JSON.stringify({ keyId: "redis-key", publicKey: "public", signCount: 0 }) }) };
+    return { ok: true, json: async () => ({ result: "malformed" }) };
+  };
+  const response = await call(translateHandler, makeReq({
+    body: { text: "hello", challenge: "redis-challenge" },
+    headers: { "x-app-attest": appAttestHeader("redis-key", Buffer.from("assertion").toString("base64")) },
+  }));
+  assert.equal(response.statusCode, 503);
+  assert.ok(urls.some((url) => url.includes("/getdel/")));
+  assert.ok(urls.some((url) => url.includes("/eval/")));
+});
+
+test("missing App Attest registration returns unknown_app_attest_key", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const challenge = await call(challengeHandler, makeReq());
+  const response = await call(translateHandler, makeReq({
+    body: { text: "hello", challenge: challenge.payload.challenge },
+    headers: { "x-app-attest": appAttestHeader("missing", Buffer.from("assertion").toString("base64")) },
+  }));
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.payload.detail, "unknown_app_attest_key");
+});
+
 test("translate emits structured timing without request content", async () => {
   setTestEnv();
   const metrics = [];
@@ -1260,7 +1412,7 @@ test("streaming translate records OpenAI first-token timing", async () => {
                 delta: {
                   content: JSON.stringify({
                     correctedEnglish: "Hello",
-                    japanese: "",
+                    japanese: "こんにちは",
                     reading: "",
                     vocabulary: [],
                   }),
@@ -1288,4 +1440,79 @@ test("streaming translate records OpenAI first-token timing", async () => {
   assert.equal(typeof metrics[0].timings.openai_connect_ms, "number");
   assert.equal(typeof metrics[0].timings.openai_first_token_ms, "number");
   assert.equal(typeof metrics[0].timings.openai_total_ms, "number");
+});
+
+test("different challenges with the same App Attest counter cannot both succeed", async () => {
+  setTestEnv();
+  process.env.APP_ATTEST_REQUIRED = "true";
+  const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  await registerFixtureKey("counter-key", keys.publicKey.export({ type: "spki", format: "pem" }));
+  const requests = [];
+  for (let index = 0; index < 2; index++) {
+    const challenge = await call(challengeHandler, makeReq());
+    const signedPayload = JSON.stringify({ method: "POST", path: "/api/translate", body: { text: "counter", challenge: challenge.payload.challenge } });
+    requests.push(makeReq({ body: { signedPayload }, headers: {
+      "x-app-attest-version": "2", "x-app-attest": appAttestHeader("counter-key", assertionFixture(signedPayload, 1, keys).assertion),
+    } }));
+  }
+  installTranslationMock([]);
+  const responses = await Promise.all(requests.map((request) => call(translateHandler, request)));
+  assert.deepEqual(responses.map((response) => response.statusCode).sort(), [200, 401]);
+  await registerFixtureKey("counter-key", keys.publicKey.export({ type: "spki", format: "pem" }));
+  const challenge = await call(challengeHandler, makeReq());
+  const signedPayload = JSON.stringify({ method: "POST", path: "/api/translate", body: { text: "counter", challenge: challenge.payload.challenge } });
+  const replay = await call(translateHandler, makeReq({ body: { signedPayload }, headers: {
+    "x-app-attest-version": "2", "x-app-attest": appAttestHeader("counter-key", assertionFixture(signedPayload, 1, keys).assertion),
+  } }));
+  assert.equal(replay.statusCode, 401, "registration must not reset the accepted counter");
+});
+
+test("unsigned or unsupported signed envelopes cannot use shared-secret fallback", async () => {
+  setTestEnv();
+  for (const version of [undefined, "2", "3"]) {
+    const headers = { authorization: "Bearer test-secret" };
+    if (version) headers["x-app-attest-version"] = version;
+    const response = await call(translateHandler, makeReq({ body: { signedPayload: JSON.stringify({ method: "POST", path: "/api/translate", body: { text: "bypass" } }) }, headers }));
+    assert.equal(response.statusCode, 401);
+  }
+});
+
+test("malformed model responses never become successful translation or reply output", async () => {
+  setTestEnv();
+  for (const raw of ["{}", "[]", "plain text", '{"correctedEnglish":"ok","japanese":"","reading":"","vocabulary":[]}']) {
+    globalThis.__openAITestClient = { chat: { completions: { create: async () => ({ choices: [{ message: { content: raw } }] }) } } };
+    const response = await call(translateHandler, makeReq({ body: { text: "hello" }, headers: { authorization: "Bearer test-secret" } }));
+    assert.equal(response.statusCode, 500);
+    const reply = await call(suggestReplyHandler, makeReq({ body: { japanese: "こんにちは" }, headers: { authorization: "Bearer test-secret" } }));
+    assert.equal(reply.statusCode, 502);
+  }
+});
+
+test("disconnect aborts the provider stream and releases its free translation reservation", async () => {
+  setTestEnv();
+  let signal;
+  let started;
+  const ready = new Promise((resolve) => { started = resolve; });
+  globalThis.__openAITestClient = { chat: { completions: { create: async (_request, options) => {
+    signal = options.signal;
+    started();
+    return { async *[Symbol.asyncIterator]() {
+      await new Promise((resolve, reject) => {
+        if (signal.aborted) reject(new Error("aborted"));
+        else signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      });
+    } };
+  } } } };
+  const req = Object.assign(new EventEmitter(), makeReq({ body: { text: "cancel", stream: true, requestId: "cancelled-request" }, headers: { authorization: "Bearer test-secret" } }));
+  const res = Object.assign(new EventEmitter(), makeRes());
+  const pending = translateHandler(req, res);
+  await ready;
+  res.emit("close");
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.equal(res.chunks.length, 0);
+  assert.equal(res.listenerCount("close"), 0);
+  installTranslationMock([]);
+  const retried = await call(translateHandler, makeReq({ body: { text: "retry", requestId: "cancelled-request" }, headers: { authorization: "Bearer test-secret" } }));
+  assert.equal(retried.statusCode, 200);
 });

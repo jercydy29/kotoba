@@ -1,3 +1,5 @@
+import { authorizeSubscription } from "./_subscription.js";
+import { bindRequestCancellation } from "./_request-lifecycle.js";
 import {
   completionOptionsForProvider,
   createOpenAIClient,
@@ -76,7 +78,7 @@ function openAIErrorPayload(err, provider, model) {
   };
 }
 
-export default async function handler(req, res) {
+async function handleSuggestion(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -123,6 +125,8 @@ export default async function handler(req, res) {
       detail: missingAIProviderKeyDetail(provider),
     });
   }
+  const subscriptionResponse = await authorizeSubscription(req, res);
+  if (subscriptionResponse) return subscriptionResponse;
   const rateLimit = await checkRateLimit(req, "suggest-reply");
   sendRateLimitHeaders(res, rateLimit);
   if (rateLimit.unavailable) {
@@ -133,7 +137,7 @@ export default async function handler(req, res) {
   }
   if (!rateLimit.allowed) {
     return res.status(429).json({
-      error: "Daily suggestion limit reached. Please try again tomorrow.",
+      error: req.subscription ? "Too many requests. Please try again shortly." : "Daily suggestion limit reached. Please try again tomorrow.",
       detail: "rate_limited",
       limit: rateLimit.limit,
       resetSeconds: rateLimit.resetSeconds,
@@ -178,11 +182,11 @@ export default async function handler(req, res) {
         type: "json_schema",
         json_schema: { name: "reply", strict: true, schema: REPLY_SCHEMA },
       },
-    }));
+    }), { signal: req.apiAbortSignal });
 
     const raw = completion.choices[0]?.message?.content?.trim();
     if (!raw) {
-      return res.status(500).json({ error: "No response from AI" });
+      return res.status(502).json({ error: "Suggestion response was malformed. Please try again." });
     }
 
     let reply = "";
@@ -195,16 +199,16 @@ export default async function handler(req, res) {
       reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
       translation = typeof parsed.translation === "string" ? parsed.translation.trim() : "";
     } catch {
-      reply = raw;
-      translation = "";
+      return res.status(502).json({ error: "Suggestion response was malformed. Please try again." });
     }
 
-    if (!reply) {
-      return res.status(500).json({ error: "No response from AI" });
+    if (!reply || !translation) {
+      return res.status(502).json({ error: "Suggestion response was malformed. Please try again." });
     }
 
     return res.status(200).json({ reply, translation });
   } catch (err) {
+    if (req.apiAbortSignal?.aborted) return;
     console.error("OpenAI error:", {
       message: err?.message,
       status: err?.status,
@@ -215,4 +219,10 @@ export default async function handler(req, res) {
     });
     return res.status(500).json(openAIErrorPayload(err, provider, model));
   }
+}
+
+export default async function handler(req, res) {
+  const disposeCancellation = bindRequestCancellation(req, res);
+  try { return await handleSuggestion(req, res); }
+  finally { disposeCancellation(); }
 }

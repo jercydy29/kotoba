@@ -1,10 +1,11 @@
 import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 import { randomUUID } from "crypto";
 import { verifyAssertion, verifyAttestation } from "node-app-attest";
-import { redisCommand, redisConfig } from "./_redis.js";
+import { redisCommand, redisConfig, RedisStorageError } from "./_redis.js";
 
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const APP_ATTEST_RECORD_TTL_SECONDS = 60 * 60 * 24 * 120;
+const MAX_SIGNED_PAYLOAD_BYTES = 64 * 1024;
 const memoryChallenges = new Map();
 const memoryKeys = new Map();
 
@@ -46,10 +47,27 @@ async function setJSON(key, value, ttlSeconds) {
   store.set(key, { value, expiresAt: nowMs() + ttlSeconds * 1000 });
 }
 
+async function setJSONIfAbsent(key, value, ttlSeconds) {
+  const serialized = JSON.stringify(value);
+  if (redisConfig()) {
+    return (await redisCommand("set", key, serialized, "EX", ttlSeconds, "NX")) === "OK";
+  }
+  const existing = memoryKeys.get(key);
+  if (existing?.expiresAt > nowMs()) return false;
+  if (existing) memoryKeys.delete(key);
+  memoryKeys.set(key, { value, expiresAt: nowMs() + ttlSeconds * 1000 });
+  return true;
+}
+
 async function getJSON(key) {
   if (redisConfig()) {
     const raw = await redisCommand("get", key);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (error) {
+      throw new RedisStorageError("Redis stored invalid JSON", { cause: error });
+    }
   }
   const store = key.startsWith("app-attest:challenge:") ? memoryChallenges : memoryKeys;
   const entry = store.get(key);
@@ -59,15 +77,6 @@ async function getJSON(key) {
     return null;
   }
   return entry.value;
-}
-
-async function deleteKey(key) {
-  if (redisConfig()) {
-    await redisCommand("del", key);
-    return;
-  }
-  memoryChallenges.delete(key);
-  memoryKeys.delete(key);
 }
 
 export async function createAppAttestChallenge(req) {
@@ -82,14 +91,21 @@ export async function createAppAttestChallenge(req) {
 async function consumeChallenge(challenge, req) {
   if (!challenge || typeof challenge !== "string") return false;
   const key = challengeKey(challenge);
-  const getStartedAt = startTiming();
-  const record = await getJSON(key);
-  recordTiming(req, "app_attest_challenge_get_ms", getStartedAt);
-  if (!record) return false;
-  const deleteStartedAt = startTiming();
-  await deleteKey(key);
-  recordTiming(req, "app_attest_challenge_delete_ms", deleteStartedAt);
-  return true;
+  const consumeStartedAt = startTiming();
+  let record;
+  if (redisConfig()) {
+    const raw = await redisCommand("getdel", key);
+    if (raw !== null) {
+      try { record = JSON.parse(raw); }
+      catch (error) { throw new RedisStorageError("Redis stored invalid JSON", { cause: error }); }
+    }
+  } else {
+    const entry = memoryChallenges.get(key);
+    memoryChallenges.delete(key);
+    if (entry?.expiresAt > nowMs()) record = entry.value;
+  }
+  recordTiming(req, "app_attest_challenge_consume_ms", consumeStartedAt);
+  return Boolean(record);
 }
 
 export async function registerAppAttestKey({ keyId, challenge, attestation }) {
@@ -113,7 +129,7 @@ export async function registerAppAttestKey({ keyId, challenge, attestation }) {
     allowDevelopmentEnvironment: allowDevelopmentEnvironment(),
   });
 
-  await setJSON(
+  await setJSONIfAbsent(
     keyRecordKey(keyId),
     {
       keyId,
@@ -127,6 +143,44 @@ export async function registerAppAttestKey({ keyId, challenge, attestation }) {
   );
 
   return { keyId, environment: result.environment || "unknown" };
+}
+
+function plainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function version2Request(req) {
+  const version = req.headers["x-app-attest-version"];
+  const hasEnvelope = plainObject(req.body) && Object.hasOwn(req.body, "signedPayload");
+  if (version !== "2") return hasEnvelope || version !== undefined ? { error: "invalid_app_attest" } : null;
+  if (!plainObject(req.body) || Object.keys(req.body).length !== 1 || typeof req.body.signedPayload !== "string") {
+    return { error: "invalid_app_attest" };
+  }
+  const signedPayload = req.body.signedPayload;
+  if (Buffer.byteLength(signedPayload, "utf8") > MAX_SIGNED_PAYLOAD_BYTES) return { error: "invalid_app_attest" };
+  let envelope;
+  try { envelope = JSON.parse(signedPayload); } catch { return { error: "invalid_app_attest" }; }
+  if (!plainObject(envelope) || envelope.method !== "POST" || typeof envelope.path !== "string" || !plainObject(envelope.body)) {
+    return { error: "invalid_app_attest" };
+  }
+  let actualPath;
+  try { actualPath = new URL(req.url || "", "https://app-attest.local").pathname; }
+  catch { return { error: "invalid_app_attest" }; }
+  if (req.method !== envelope.method || envelope.path !== actualPath) return { error: "invalid_app_attest" };
+  return { payload: signedPayload, body: envelope.body };
+}
+
+async function compareAndSetKeyRecord(key, expectedSignCount, nextRecord) {
+  if (redisConfig()) {
+    const script = "local current = redis.call('GET', KEYS[1]); if not current then return 0 end; local record = cjson.decode(current); if tonumber(record.signCount or 0) ~= tonumber(ARGV[1]) then return 0 end; redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]); return 1";
+    const result = await redisCommand("eval", script, 1, key, expectedSignCount, JSON.stringify(nextRecord), APP_ATTEST_RECORD_TTL_SECONDS);
+    if (result !== 0 && result !== 1) throw new RedisStorageError("Redis App Attest CAS returned an invalid result");
+    return result === 1;
+  }
+  const entry = memoryKeys.get(key);
+  if (!entry || entry.expiresAt <= nowMs() || Number(entry.value.signCount) !== expectedSignCount) return false;
+  memoryKeys.set(key, { value: nextRecord, expiresAt: nowMs() + APP_ATTEST_RECORD_TTL_SECONDS * 1000 });
+  return true;
 }
 
 function canonicalJSONStringify(value) {
@@ -156,7 +210,10 @@ function parseAuthenticationHeader(req) {
 
 export async function verifyAppAttestRequest(req) {
   const authentication = parseAuthenticationHeader(req);
+  const v2 = version2Request(req);
+  if (v2?.error) return { ok: false, error: v2.error };
   if (!authentication) {
+    if (v2 || req.headers["x-app-attest"] !== undefined) return { ok: false, error: "invalid_app_attest" };
     setTimingMetadata(req, {
       appAttest: "skipped",
       redisConfigured: Boolean(redisConfig()),
@@ -169,8 +226,10 @@ export async function verifyAppAttestRequest(req) {
     redisConfigured: Boolean(redisConfig()),
   });
   const { keyId, assertion } = authentication;
-  const challenge = req.body?.challenge;
-  if (!keyId || !assertion || !(await consumeChallenge(challenge, req))) {
+  const verifiedBody = v2?.body || req.body;
+  const signedPayload = v2?.payload || canonicalJSONStringify(req.body);
+  const challenge = verifiedBody?.challenge;
+  if (typeof keyId !== "string" || !keyId || typeof assertion !== "string" || !assertion || !(await consumeChallenge(challenge, req))) {
     setTimingMetadata(req, { appAttest: "invalid" });
     return { ok: false, error: "invalid_app_attest" };
   }
@@ -188,7 +247,7 @@ export async function verifyAppAttestRequest(req) {
     const verificationStartedAt = startTiming();
     const result = verifier({
       assertion: Buffer.from(assertion, "base64"),
-      payload: canonicalJSONStringify(req.body),
+      payload: signedPayload,
       publicKey: record.publicKey,
       bundleIdentifier: bundleIdentifier(),
       teamIdentifier: teamIdentifier(),
@@ -197,31 +256,35 @@ export async function verifyAppAttestRequest(req) {
     recordTiming(req, "app_attest_verify_ms", verificationStartedAt);
 
     const keyUpdateStartedAt = startTiming();
-    await setJSON(
-      keyRecordKey(keyId),
-      {
+    if (!Number.isSafeInteger(result.signCount) || result.signCount <= Number(record.signCount || 0)) {
+      throw new Error("invalid signCount");
+    }
+    const updatedRecord = {
         ...record,
         signCount: result.signCount,
         updatedAt: new Date().toISOString(),
-      },
-      APP_ATTEST_RECORD_TTL_SECONDS
-    );
+      };
+    if (!(await compareAndSetKeyRecord(keyRecordKey(keyId), Number(record.signCount) || 0, updatedRecord))) {
+      throw new Error("App Attest counter changed concurrently");
+    }
     recordTiming(req, "app_attest_key_update_ms", keyUpdateStartedAt);
     setTimingMetadata(req, {
       appAttest: "verified",
       redisConfigured: Boolean(redisConfig()),
     });
 
+    if (v2) req.body = verifiedBody;
     return { ok: true, keyId };
   } catch (err) {
+    if (err instanceof RedisStorageError) throw err;
     setTimingMetadata(req, { appAttest: "invalid" });
     console.error("App Attest assertion failed:", err?.message);
     return { ok: false, error: "invalid_app_attest" };
   }
 }
 
-export function sendAppAttestUnauthorized(res) {
-  return res.status(401).json({ error: "Unauthorized", detail: "invalid_app_attest" });
+export function sendAppAttestUnauthorized(res, detail = "invalid_app_attest") {
+  return res.status(401).json({ error: "Unauthorized", detail });
 }
 
 export function resetAppAttestMemory() {

@@ -141,7 +141,6 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showRateAlert = false
     @State private var showPaywall = false
-    @State private var showDictionarySheet = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -149,7 +148,8 @@ struct SettingsView: View {
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+            .font(.headline)
+            .foregroundStyle(.secondary)
     }
 
     private var rowBackground: some View {
@@ -207,9 +207,9 @@ struct SettingsView: View {
                                 .foregroundStyle(AppTheme.heroFill(for: colorScheme))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Kotoba")
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                                    .font(.title3.bold())
                                 Text("Speech to Japanese Translation")
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundColor(.secondary)
                             }
                         }
@@ -422,7 +422,6 @@ struct SettingsView: View {
                         sectionHeader("About", systemImage: "info.circle")
                     }
                 }
-                .dictionaryAccess(isPresented: $showDictionarySheet)
                 .scrollContentBackground(.hidden)
                 .background(Color.clear)
                 }

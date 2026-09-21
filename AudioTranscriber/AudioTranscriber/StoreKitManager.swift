@@ -15,6 +15,8 @@ final class StoreKitManager: ObservableObject {
     @Published private(set) var isEntitled: Bool = false
     @Published private(set) var isLoadingProducts: Bool = false
     @Published private(set) var purchaseInFlight: Bool = false
+    @Published private(set) var yearlyTrialEligible = false
+    @Published private(set) var productLoadError: String?
     @Published var lastErrorMessage: String?
 
     #if DEBUG
@@ -48,10 +50,15 @@ final class StoreKitManager: ObservableObject {
     // MARK: - Public
 
     func loadProducts() async {
+        guard !isLoadingProducts else { return }
         isLoadingProducts = true
+        productLoadError = nil
+        yearlyTrialEligible = false
         defer { isLoadingProducts = false }
         do {
             let products = try await Product.products(for: Self.allProductIDs)
+            monthlyProduct = nil
+            yearlyProduct = nil
             for product in products {
                 switch product.id {
                 case Self.monthlyProductID: monthlyProduct = product
@@ -59,8 +66,15 @@ final class StoreKitManager: ObservableObject {
                 default: break
                 }
             }
+            if let subscription = yearlyProduct?.subscription,
+               subscription.introductoryOffer?.paymentMode == .freeTrial {
+                yearlyTrialEligible = await subscription.isEligibleForIntroOffer
+            }
+            if monthlyProduct == nil || yearlyProduct == nil {
+                productLoadError = "Some subscription options are unavailable. Please try again."
+            }
         } catch {
-            lastErrorMessage = "Could not load subscription options. Check your connection."
+            productLoadError = "Could not load subscription options. Check your connection."
         }
     }
 
@@ -111,12 +125,17 @@ final class StoreKitManager: ObservableObject {
                Self.allProductIDs.contains(transaction.productID),
                transaction.revocationDate == nil,
                !(transaction.isUpgraded) {
-                if let expiry = transaction.expirationDate, expiry < Date() { continue }
                 entitled = true
             }
         }
         isEntitled = entitled
         syncFlag()
+        if let subscription = yearlyProduct?.subscription,
+           subscription.introductoryOffer?.paymentMode == .freeTrial {
+            yearlyTrialEligible = await subscription.isEligibleForIntroOffer
+        } else {
+            yearlyTrialEligible = false
+        }
     }
 
     // MARK: - Private

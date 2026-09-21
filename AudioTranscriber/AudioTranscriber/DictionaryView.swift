@@ -286,6 +286,7 @@ struct DictionaryView: View {
             onDetailPresentationChanged(showDetail)
         }
         .onDisappear {
+            activeSearchID = UUID()
             liveSearchTask?.cancel()
             resultTapSuppressionResetTask?.cancel()
             exampleWarmupTask?.cancel()
@@ -791,6 +792,7 @@ struct DictionaryView: View {
     }
 
     private func dismissDictionary() {
+        activeSearchID = UUID()
         isSearchFocused = false
         liveSearchTask?.cancel()
         onDismiss()
@@ -1578,6 +1580,8 @@ struct DictionaryView: View {
     }
 
     private func resetSearchState() {
+        activeSearchID = UUID()
+        liveSearchTask?.cancel()
         exampleWarmupTask?.cancel()
         searchResults = .empty
         isSearching = false
@@ -1605,7 +1609,8 @@ struct DictionaryView: View {
     }
 
     private func applySearchResults(_ words: DictionarySearchResults, for query: String, searchID: UUID, addToHistory: Bool) {
-        guard activeSearchID == searchID else { return }
+        guard activeSearchID == searchID,
+              self.query.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
 
         isSearching = false
         lastVisibleSearchQuery = query
@@ -2053,7 +2058,9 @@ private actor MLKitJapaneseHandwritingRecognizer {
 
     private let model: DigitalInkRecognitionModel?
     private let recognizer: DigitalInkRecognizer?
-    private var didRequestDownload = false
+    private var downloadInProgress = false
+    private var downloadFailed = false
+    private var downloadObservers: [NSObjectProtocol] = []
 
     private init() {
         guard let modelIdentifier = DigitalInkRecognitionModelIdentifier(forLanguageTag: "ja") else {
@@ -2076,8 +2083,11 @@ private actor MLKitJapaneseHandwritingRecognizer {
 
         let modelManager = ModelManager.modelManager()
         guard modelManager.isModelDownloaded(model) else {
+            let retrying = downloadFailed
             requestModelDownloadIfNeeded(model, modelManager: modelManager)
-            return .failure("Downloading Japanese handwriting model...")
+            return .failure(retrying
+                ? "Retrying Japanese handwriting download. Check your connection."
+                : "Downloading Japanese handwriting model...")
         }
 
         let ink = Self.ink(from: drawing)
@@ -2102,14 +2112,33 @@ private actor MLKitJapaneseHandwritingRecognizer {
         _ model: DigitalInkRecognitionModel,
         modelManager: ModelManager
     ) {
-        guard !didRequestDownload else { return }
-        didRequestDownload = true
+        guard !downloadInProgress else { return }
+        downloadInProgress = true
+        downloadFailed = false
+
+        let modelName = model.name
+        for name in [Notification.Name.mlkitModelDownloadDidSucceed, .mlkitModelDownloadDidFail] {
+            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
+                guard let completedModel = notification.userInfo?[ModelDownloadUserInfoKey.remoteModel] as? RemoteModel,
+                      completedModel.name == modelName else { return }
+                let failed = notification.name == .mlkitModelDownloadDidFail
+                Task { await self?.finishModelDownload(failed: failed) }
+            }
+            downloadObservers.append(observer)
+        }
 
         let conditions = ModelDownloadConditions(
             allowsCellularAccess: true,
             allowsBackgroundDownloading: true
         )
         _ = modelManager.download(model, conditions: conditions)
+    }
+
+    private func finishModelDownload(failed: Bool) {
+        downloadInProgress = false
+        downloadFailed = failed
+        downloadObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        downloadObservers.removeAll()
     }
 
     private static func ink(from drawing: PKDrawing) -> Ink {

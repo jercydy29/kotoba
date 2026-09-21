@@ -1,4 +1,5 @@
 import { sendAppAttestUnauthorized, verifyAppAttestRequest } from "./_app-attest.js";
+import { isRedisStorageError } from "./_redis.js";
 import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 
 function sharedSecretAuthorized(req) {
@@ -12,7 +13,20 @@ function hasAppAttestHeader(req) {
 
 export async function authorizeRequest(req, res) {
   const startedAt = startTiming();
-  const appAttest = await verifyAppAttestRequest(req);
+  let appAttest;
+  try {
+    appAttest = await verifyAppAttestRequest(req);
+  } catch (error) {
+    recordTiming(req, "auth_ms", startedAt);
+    if (isRedisStorageError(error)) {
+      console.error("Authentication storage error:", error.message);
+      return res.status(503).json({
+        error: "Authentication is temporarily unavailable. Please try again shortly.",
+        detail: "authentication_storage_unavailable",
+      });
+    }
+    throw error;
+  }
   recordTiming(req, "auth_ms", startedAt);
   setTimingMetadata(req, {
     authMethod: appAttest.keyId ? "app_attest" : sharedSecretAuthorized(req) ? "shared_secret" : "none",
@@ -21,8 +35,8 @@ export async function authorizeRequest(req, res) {
     req.appAttestKeyId = appAttest.keyId;
   }
 
-  if (!appAttest.ok && (process.env.APP_ATTEST_REQUIRED === "true" || hasAppAttestHeader(req))) {
-    return sendAppAttestUnauthorized(res);
+  if (!appAttest.ok && (appAttest.error || process.env.APP_ATTEST_REQUIRED === "true" || hasAppAttestHeader(req))) {
+    return sendAppAttestUnauthorized(res, appAttest.error);
   }
 
   if (sharedSecretAuthorized(req) || appAttest.keyId) {

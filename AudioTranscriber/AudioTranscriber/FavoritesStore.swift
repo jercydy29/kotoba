@@ -140,7 +140,7 @@ enum FlashcardDuplicatePolicy {
     case update
 }
 
-struct FlashcardImportRow: Equatable {
+struct FlashcardImportRow: Equatable, Sendable {
     let word: String
     let reading: String
     let meaning: String
@@ -164,7 +164,7 @@ struct FlashcardImportResult: Equatable {
     let skipped: Int
 }
 
-struct FlashcardImportParseResult: Equatable {
+struct FlashcardImportParseResult: Equatable, Sendable {
     let rows: [FlashcardImportRow]
     let excludedCardCount: Int
 }
@@ -177,6 +177,9 @@ class FavoritesStore: ObservableObject {
     @Published var translations: [SavedTranslation] = []
     @Published var words: [SavedWord] = []
     @Published var flashcardDecks: [FlashcardDeck] = []
+    @Published private(set) var storageError: String?
+
+    private var blockedStorageKeys = Set<String>()
 
     private let defaults: UserDefaults
     private let translationsKey: String
@@ -441,34 +444,46 @@ class FavoritesStore: ObservableObject {
     // MARK: - Persistence
 
     private func saveTranslations() {
-        if let data = try? JSONEncoder().encode(translations) {
-            defaults.set(data, forKey: translationsKey)
-        }
+        save(translations, forKey: translationsKey)
     }
 
     private func saveWords() {
-        if let data = try? JSONEncoder().encode(words) {
-            defaults.set(data, forKey: wordsKey)
-        }
+        save(words, forKey: wordsKey)
     }
 
     private func saveDecks() {
-        if let data = try? JSONEncoder().encode(flashcardDecks) {
-            defaults.set(data, forKey: decksKey)
+        save(flashcardDecks, forKey: decksKey)
+    }
+
+    private func save<Value: Encodable>(_ value: Value, forKey key: String) {
+        guard !blockedStorageKeys.contains(key) else { return }
+        do {
+            defaults.set(try JSONEncoder().encode(value), forKey: key)
+        } catch {
+            storageError = "Your learning data could not be saved. Existing saved data has been preserved."
+        }
+    }
+
+    private func load<Value: Decodable>(_ type: Value.Type, forKey key: String) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            // Never overwrite data from a damaged or newer-format collection.
+            blockedStorageKeys.insert(key)
+            storageError = "Some learning data could not be opened. The original data is preserved; changes to that collection cannot be saved."
+            return nil
         }
     }
 
     private func load() {
-        if let data = defaults.data(forKey: translationsKey),
-           let decoded = try? JSONDecoder().decode([SavedTranslation].self, from: data) {
+        if let decoded = load([SavedTranslation].self, forKey: translationsKey) {
             translations = decoded
         }
-        if let data = defaults.data(forKey: wordsKey),
-           let decoded = try? JSONDecoder().decode([SavedWord].self, from: data) {
+        if let decoded = load([SavedWord].self, forKey: wordsKey) {
             words = decoded
         }
-        if let data = defaults.data(forKey: decksKey),
-           let decoded = try? JSONDecoder().decode([FlashcardDeck].self, from: data) {
+        if let decoded = load([FlashcardDeck].self, forKey: decksKey) {
             flashcardDecks = decoded
         }
         syncSavedWordsDeck()
@@ -493,12 +508,16 @@ class FavoritesStore: ObservableObject {
 }
 
 enum FlashcardCSVParser {
+    static let maximumFileBytes = 2 * 1024 * 1024
+    static let maximumRows = 10_000
     static let japaneseExampleCharacterLimit = 80
     static let englishExampleCharacterLimit = 160
 
     enum ParseError: LocalizedError {
         case emptyFile
         case missingRequiredColumns
+        case fileTooLarge
+        case tooManyRows
 
         var errorDescription: String? {
             switch self {
@@ -506,6 +525,10 @@ enum FlashcardCSVParser {
                 return "The selected file is empty."
             case .missingRequiredColumns:
                 return "The file needs word and meaning columns."
+            case .fileTooLarge:
+                return "Choose a file smaller than 2 MB."
+            case .tooManyRows:
+                return "Import no more than 10,000 cards at a time."
             }
         }
     }
@@ -515,6 +538,7 @@ enum FlashcardCSVParser {
     }
 
     static func parseResult(_ text: String) throws -> FlashcardImportParseResult {
+        guard text.utf8.count <= maximumFileBytes else { throw ParseError.fileTooLarge }
         let delimiter: Character = text.contains("\t") && !text.contains(",") ? "\t" : ","
         let table = rows(in: text, delimiter: delimiter)
             .filter { $0.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -524,6 +548,7 @@ enum FlashcardCSVParser {
         let hasHeader = normalizedHeader.contains(where: { ["word", "japanese", "front"].contains($0) })
         let header = hasHeader ? normalizedHeader : ["word", "reading", "meaning", "example", "exampletranslation"]
         let dataRows = hasHeader ? Array(table.dropFirst()) : table
+        guard dataRows.count <= maximumRows else { throw ParseError.tooManyRows }
 
         guard let wordIndex = index(of: ["word", "japanese", "front"], in: header),
               let meaningIndex = index(of: ["meaning", "english", "definition", "back"], in: header) else {

@@ -1,4 +1,4 @@
-import { redisCommand, redisConfig } from "./_redis.js";
+import { redisCommand, redisConfig, RedisStorageError } from "./_redis.js";
 import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 
 const DEFAULT_LIMITS = {
@@ -40,30 +40,24 @@ function clientIp(req) {
 }
 
 function clientIdentifier(req) {
+  if (req.subscription) return `subscription:${req.subscription.originalTransactionId}`;
   if (req.appAttestKeyId) {
     return `device:${req.appAttestKeyId}`;
-  }
-  const attestedKey = req.headers["x-app-attest-key-id"];
-  if (typeof attestedKey === "string" && attestedKey.trim()) {
-    return `device:${attestedKey.trim()}`;
   }
   return `ip:${clientIp(req)}`;
 }
 
 async function incrementRedis(key, ttlSeconds) {
-  const result = await redisCommand("incr", key);
-  if (result == null) return null;
-  const count = Number(result);
-  if (!Number.isFinite(count)) return null;
-
-  if (count === 1) {
-    await redisCommand("expire", key, ttlSeconds);
+  const script = "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return count";
+  const count = await redisCommand("eval", script, 1, key, ttlSeconds);
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    throw new RedisStorageError("Redis rate limit returned an invalid count");
   }
-
   return count;
 }
 
 async function incrementMemory(key, ttlSeconds, now = Date.now()) {
+  for (const [storedKey, value] of memoryStore) if (value.expiresAt <= now) memoryStore.delete(storedKey);
   const existing = memoryStore.get(key);
   if (!existing || existing.expiresAt <= now) {
     memoryStore.set(key, { count: 1, expiresAt: now + ttlSeconds * 1000 });
@@ -74,11 +68,23 @@ async function incrementMemory(key, ttlSeconds, now = Date.now()) {
 }
 
 export async function checkRateLimit(req, kind) {
-  const limit = limitForKind(kind);
-  const ttlSeconds = secondsUntilTomorrow();
+  const isPro = Boolean(req.subscription);
+  const limit = isPro ? 30 : limitForKind(kind);
+  // Pro has no daily allowance. A shared one-minute burst window limits automation.
+  const ttlSeconds = isPro ? 60 - Math.floor(Date.now() / 1000) % 60 : secondsUntilTomorrow();
   const identifier = clientIdentifier(req);
-  const key = dailyKey(kind, identifier);
-  const hasRedis = Boolean(redisConfig());
+  const key = isPro ? `abuse:${Math.floor(Date.now() / 60_000)}:${identifier}` : dailyKey(kind, identifier);
+  let hasRedis;
+  try {
+    hasRedis = Boolean(redisConfig());
+  } catch (err) {
+    console.error("Rate limit Redis configuration error:", err?.message);
+    return {
+      allowed: false, unavailable: true, count: 0, limit, remaining: 0,
+      resetSeconds: ttlSeconds,
+      identifierType: identifier.startsWith("device:") ? "device" : "ip",
+    };
+  }
   setTimingMetadata(req, {
     rateLimitKind: kind,
     rateLimitStore: hasRedis ? "redis" : "memory",
@@ -87,7 +93,7 @@ export async function checkRateLimit(req, kind) {
   let count;
   const storeStartedAt = startTiming();
   try {
-    count = await incrementRedis(key, ttlSeconds);
+    count = hasRedis ? await incrementRedis(key, ttlSeconds) : null;
   } catch (err) {
     console.error("Rate limit Redis error:", err?.message);
     if (hasRedis) {

@@ -124,6 +124,7 @@ struct ContentView: View {
     @StateObject private var replyCoachService = ReplyCoachService()
     @StateObject private var recentPhrases = RecentPhraseStore.shared
     @StateObject private var favorites = FavoritesStore.shared
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var showTranslationHistory = false
@@ -158,6 +159,7 @@ struct ContentView: View {
     @State private var translationParsingTask: Task<Void, Never>?
     @State private var recentTranslationPrewarmTask: Task<Void, Never>?
     @State private var parsedTranslationSections: [TranslationSection] = []
+    @State private var isToneExpanded = false
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
     @State private var freeTranslationUsageCount = 0
@@ -184,6 +186,7 @@ struct ContentView: View {
     private let rootCoordinateSpace = "content-view-root"
     private let contextScrollID = "context-card"
     private let transcriptionScrollID = "transcription-card"
+    private let translationScrollID = "translation-card"
 
     private var selectedLanguage: SupportedLanguage {
         SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
@@ -253,11 +256,11 @@ struct ContentView: View {
                                     recentChips
                                 }
 
-                                contextCard
-                                    .id(contextScrollID)
-
                                 sourceCard
                                     .id(transcriptionScrollID)
+
+                                contextCard
+                                    .id(contextScrollID)
 
                                 if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
                                     errorBanner(error)
@@ -265,12 +268,13 @@ struct ContentView: View {
 
                                 if translationService.isTranslating || !translationService.translatedText.isEmpty {
                                     translationCards
+                                        .id(translationScrollID)
                                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                                 }
                             }
                             .padding(.horizontal, 20)
                             .padding(.top, 8)
-                            .padding(.bottom, 180)
+                            .padding(.bottom, 16)
                         }
                         .scrollDismissesKeyboard(.interactively)
                         .onChange(of: isTranscriptionFocused) { isFocused in
@@ -281,14 +285,20 @@ struct ContentView: View {
                             guard isFocused else { return }
                             revealCard(with: scrollProxy, id: contextScrollID)
                         }
+                        .onChange(of: translationService.isTranslating) { isTranslating in
+                            guard !isTranslating,
+                                  !translationService.translatedText.isEmpty,
+                                  !isTranscriptionFocused,
+                                  !isContextFocused else { return }
+                            withAnimation(.easeOut(duration: 0.3)) {
+                                scrollProxy.scrollTo(translationScrollID, anchor: .top)
+                            }
+                        }
                     }
-                }
-                .contentShape(Rectangle())
 
-                VStack {
-                    Spacer()
                     bottomBar
                 }
+                .contentShape(Rectangle())
             }
             .coordinateSpace(name: rootCoordinateSpace)
             .simultaneousGesture(
@@ -483,39 +493,57 @@ struct ContentView: View {
     // MARK: - Header
 
     private var headerBar: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Kotoba")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                Text("SPEAK  ·  TRANSLATE  ·  LEARN")
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(3)
-                    .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary)
-            }
-            Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    headerTitle
+                    Spacer()
+                    quotaButton
+                }
 
-            if !isSubscribed {
-                Button {
-                    showPaywall = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("\(freeUsesRemaining)")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundColor(freeUsesRemaining <= 1 ? .red : (colorScheme == .dark ? AppTheme.highlight : .brandPrimary))
-                        Text("free")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(cardMaterial, in: Capsule())
-                    .minimumTapTarget()
+                VStack(alignment: .leading, spacing: 8) {
+                    headerTitle
+                    quotaButton
                 }
             }
+
+            Text("SPEAK  ·  TRANSLATE  ·  LEARN")
+                .font(.caption.weight(.bold))
+                .tracking(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1.5)
+                .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+
+    private var headerTitle: some View {
+        Text("Kotoba")
+            .font(.largeTitle.bold())
+            .foregroundColor(.primary)
+    }
+
+    @ViewBuilder
+    private var quotaButton: some View {
+        if !isSubscribed {
+            Button {
+                showPaywall = true
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(freeUsesRemaining)")
+                        .font(.caption.bold())
+                        .foregroundColor(freeUsesRemaining <= 1 ? .red : (colorScheme == .dark ? AppTheme.highlight : .brandPrimary))
+                    Text("remaining today")
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(cardMaterial, in: Capsule())
+                .minimumTapTarget()
+            }
+        }
     }
 
     // MARK: - Recent Phrases
@@ -591,9 +619,29 @@ struct ContentView: View {
 
     private var contextCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("Context / Tone", systemImage: "text.quote")
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isToneExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    sectionHeader("Tone", systemImage: "text.quote")
+                    Text(appliedContextSummary ?? "Neutral")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .rotationEffect(.degrees(isToneExpanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4)
+
+            if isToneExpanded {
 
             FlowLayout(spacing: 8) {
                 ForEach(contextTags, id: \.self) { tag in
@@ -610,7 +658,7 @@ struct ContentView: View {
                         triggerContextRetranslation(immediate: true)
                     } label: {
                         Text(tag.isEmpty ? "Neutral" : tag)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundColor(effectiveContextTag == tag ? .white : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -649,15 +697,28 @@ struct ContentView: View {
                 .padding(.horizontal, 4)
             } else {
                 Text("Applied: Neutral / default")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary.opacity(0.8))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
                     .padding(.horizontal, 4)
             }
 
             HStack(spacing: 8) {
-                ZStack(alignment: .trailing) {
-                    TextField("Custom context...", text: $translationContext, axis: .vertical)
-                        .font(.system(size: 14))
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text("Custom context")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                        Text("PRO")
+                            .font(.caption2.bold())
+                            .foregroundColor(colorScheme == .dark ? .brandHighlight : .brandPrimary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(cardMaterial, in: Capsule())
+                    }
+
+                    ZStack(alignment: .trailing) {
+                    TextField("Add guidance", text: $translationContext, axis: .vertical)
+                        .font(.body)
                         .padding(12)
                         .padding(.trailing, translationContext.isEmpty ? 0 : 28)
                         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
@@ -706,6 +767,7 @@ struct ContentView: View {
                         }
                         .padding(.trailing, 10)
                     }
+                    }
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 24))
                 .background(
@@ -752,6 +814,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
             }
+            }
         }
     }
 
@@ -760,7 +823,7 @@ struct ContentView: View {
     private var sourceCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                sectionHeader("Transcription", systemImage: "waveform")
+                sectionHeader("What would you like to say?", systemImage: "waveform")
 
                 if speechRecognizer.isRecording {
                     HStack(spacing: 4) {
@@ -780,8 +843,8 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
             ZStack(alignment: .trailing) {
-                TextField("Tap to type or hold mic to speak...", text: $speechRecognizer.transcribedText, axis: .vertical)
-                    .font(.custom("FiraCode-Regular", size: 15))
+                TextField("Type a phrase", text: $speechRecognizer.transcribedText, axis: .vertical)
+                    .font(.body.monospaced())
                     .focused($isTranscriptionFocused)
                     .textInputAutocapitalization(.never)
                     .lineLimit(1...6)
@@ -928,73 +991,86 @@ struct ContentView: View {
                 .padding(.top, -4)
             }
 
+            Text("Type above, or hold the microphone to speak. Slide away to cancel.")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+
         }
     }
 
     // MARK: - Translation Cards
 
     private var translationCards: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                sectionHeader("Translation", systemImage: "translate")
+        let headerLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
 
-                if !translationService.translatedText.isEmpty && translationService.isTranslating {
-                    ProgressView()
-                        .scaleEffect(0.6)
-                        .tint(.secondary)
-                } else if showCompletionCheck {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundColor(AppTheme.success)
-                        .transition(.scale.combined(with: .opacity))
+        return VStack(alignment: .leading, spacing: 8) {
+            headerLayout {
+                HStack(spacing: 8) {
+                    sectionHeader("Translation", systemImage: "translate")
+
+                    if !translationService.translatedText.isEmpty && translationService.isTranslating {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .tint(.secondary)
+                    } else if showCompletionCheck {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(AppTheme.success)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
 
-                Spacer()
+                HStack(spacing: 8) {
+                    if !translationService.translatedText.isEmpty {
+                        translationSectionCopyButton(text: translationService.translatedText, id: "all")
 
-                if !translationService.translatedText.isEmpty {
-                    translationSectionCopyButton(text: translationService.translatedText, id: "all")
-
-                    Button {
-                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        guard featureGate.proFeatureDecision() == .allowed else {
-                            showPaywall = true
-                            return
-                        }
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                            favorites.toggleTranslation(
-                                sourceText: speechRecognizer.transcribedText,
-                                translatedText: translationService.translatedText,
-                                sourceLanguage: selectedLanguageRaw,
-                                contextTag: effectiveContextTag,
-                                customContext: effectiveCustomContext
-                            )
-                            heartScale["translation"] = 1.3
-                        }
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                                heartScale["translation"] = 1.0
+                        Button {
+                            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                            guard featureGate.proFeatureDecision() == .allowed else {
+                                showPaywall = true
+                                return
                             }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                                favorites.toggleTranslation(
+                                    sourceText: speechRecognizer.transcribedText,
+                                    translatedText: translationService.translatedText,
+                                    sourceLanguage: selectedLanguageRaw,
+                                    contextTag: effectiveContextTag,
+                                    customContext: effectiveCustomContext
+                                )
+                                heartScale["translation"] = 1.3
+                            }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                                    heartScale["translation"] = 1.0
+                                }
+                            }
+                        } label: {
+                            translationSectionActionIcon(
+                                systemName: isCurrentTranslationSaved ? "heart.fill" : "heart",
+                                isActive: isCurrentTranslationSaved,
+                                scale: heartScale["translation"] ?? 1.0,
+                                activeForeground: Color.white.opacity(0.98),
+                                inactiveForeground: AppTheme.secondaryIconColor(for: colorScheme),
+                                activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18),
+                                activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22),
+                                activeBackground: AppTheme.selectedFill(for: colorScheme)
+                            )
                         }
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: isCurrentTranslationSaved ? "heart.fill" : "heart",
-                            isActive: isCurrentTranslationSaved,
-                            scale: heartScale["translation"] ?? 1.0,
-                            activeForeground: Color.white.opacity(0.98),
-                            inactiveForeground: AppTheme.secondaryIconColor(for: colorScheme),
-                            activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18),
-                            activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22),
-                            activeBackground: AppTheme.selectedFill(for: colorScheme)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            isCurrentTranslationSaved
+                                ? "Remove translation from favorites"
+                                : "Save translation to favorites"
                         )
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        isCurrentTranslationSaved
-                            ? "Remove translation from favorites"
-                            : "Save translation to favorites"
-                    )
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, 4)
 
@@ -1033,30 +1109,30 @@ struct ContentView: View {
 
     private func translationCard(for section: TranslationSection, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.kind.eyebrow)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                         .tracking(1.3)
                         .foregroundColor(.secondary)
 
                     Text(section.kind.displayTitle)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.headline)
                         .foregroundColor(.primary)
                 }
 
-                Spacer()
-
-                if section.kind == .japanese {
-                    if !hasSuggestedReply(for: section.content) {
-                        suggestReplyButton(japanese: section.content)
+                HStack(spacing: 8) {
+                    Spacer()
+                    if section.kind == .japanese {
+                        if !hasSuggestedReply(for: section.content) {
+                            suggestReplyButton(japanese: section.content)
+                        }
+                        replyCoachButton(japanese: section.content)
+                        speechPlaybackButton(for: section.content)
                     }
-                    replyCoachButton(japanese: section.content)
-                    speechPlaybackButton(for: section.content)
-                }
 
-                translationSectionCopyButton(text: section.content, id: section.id)
-                    .padding(.trailing, -12)
+                    translationSectionCopyButton(text: section.content, id: section.id)
+                }
             }
 
             if section.kind == .vocabulary {
@@ -1066,7 +1142,7 @@ struct ContentView: View {
                     text: section.content,
                     tokens: section.furiganaTokens,
                     baseFont: section.kind.bodyFont,
-                    readingFont: .system(size: 10, weight: .semibold),
+                    readingFont: .caption2.weight(.semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)
@@ -1312,7 +1388,7 @@ struct ContentView: View {
         let previousReplies = suggestedReplyHistory[trimmed] ?? []
         suggestReplyService.cancel()
         isSuggestedReplyVisible = true
-        Task { @MainActor in
+        suggestReplyService.currentTask = Task { @MainActor in
             let reply = await suggestReplyService.suggest(
                 japanese: trimmed,
                 tone: contextTag,
@@ -1454,7 +1530,7 @@ struct ContentView: View {
         replyCoachService.cancel()
         let nextSpeaker = nextReplyCoachSpeaker(for: trimmed)
 
-        Task { @MainActor in
+        replyCoachService.currentTask = Task { @MainActor in
             guard let suggestion = await replyCoachService.suggest(
                 thread: replyCoachMessages(for: trimmed),
                 nextSpeaker: nextSpeaker,
@@ -1776,8 +1852,9 @@ struct ContentView: View {
         }
 
         let tier: String
+        let requestGate = featureGate
         if consumeUsage {
-            switch featureGate.consumeForTranslation(quota: freeTranslationQuota, overflow: rewardedOverflow) {
+            switch requestGate.routeForTranslation(quota: freeTranslationQuota, overflow: rewardedOverflow) {
             case .standard:
                 tier = "standard"
             case .mini:
@@ -1812,6 +1889,14 @@ struct ContentView: View {
             guard translationService.errorMessage == nil else { return }
             guard !translationService.translatedText.isEmpty else { return }
 
+            if consumeUsage {
+                requestGate.recordSuccessfulTranslation(
+                    route: tier == "mini" ? .mini : .standard,
+                    quota: freeTranslationQuota,
+                    overflow: rewardedOverflow
+                )
+                refreshFreeTranslationQuota()
+            }
             translationCache[cacheKey] = translationService.translatedText
 
             if recordRecent {
@@ -2031,7 +2116,7 @@ struct ContentView: View {
         contextRetranslationTask?.cancel()
 
         if immediate {
-            requestTranslation(for: currentText, consumeUsage: false, resetOutput: false, recordRecent: false)
+            requestTranslation(for: currentText, consumeUsage: true, resetOutput: false, recordRecent: false)
             return
         }
 
@@ -2039,7 +2124,7 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                requestTranslation(for: currentText, consumeUsage: false, resetOutput: false, recordRecent: false)
+                requestTranslation(for: currentText, consumeUsage: true, resetOutput: false, recordRecent: false)
             }
         }
     }
@@ -2128,8 +2213,8 @@ struct ContentView: View {
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
     }
 
     private var sourceLanguageSelector: some View {
@@ -2707,7 +2792,7 @@ struct ContentView: View {
     }
 
     private var filteredSections: [TranslationSection] {
-        parsedTranslationSections.filter { section in
+        let visibleSections = parsedTranslationSections.filter { section in
             switch section.kind {
             case .correctedEnglish:
                 return showCorrectedEnglish
@@ -2719,6 +2804,13 @@ struct ContentView: View {
                 return true
             }
         }
+
+        // Keep parser and cached response order intact; prioritize Japanese only for display.
+        return visibleSections.enumerated().sorted { lhs, rhs in
+            let leftPriority = lhs.element.kind == .japanese ? 0 : 1
+            let rightPriority = rhs.element.kind == .japanese ? 0 : 1
+            return leftPriority == rightPriority ? lhs.offset < rhs.offset : leftPriority < rightPriority
+        }.map(\.element)
     }
 }
 
@@ -3071,9 +3163,9 @@ enum TranslationSectionKind: String, Sendable {
     var bodyFont: Font {
         switch self {
         case .japanese:
-            return .system(size: 21, weight: .medium, design: .rounded)
+            return .title3.weight(.medium)
         case .furigana, .reading, .correctedEnglish, .plain, .vocabulary:
-            return .custom("FiraCode-Regular", size: 16)
+            return .body.monospaced()
         }
     }
 

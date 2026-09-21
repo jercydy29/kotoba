@@ -40,10 +40,10 @@ struct PaywallView: View {
                             .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
                         Text("Kotoba Pro")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.title2.bold())
 
                         Text("Unlock the full experience")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.body.weight(.medium))
                             .foregroundColor(.secondary)
                     }
                     .padding(.bottom, 2)
@@ -61,47 +61,66 @@ struct PaywallView: View {
                     if storeKit.isLoadingProducts && storeKit.monthlyProduct == nil && storeKit.yearlyProduct == nil {
                         ProgressView()
                             .padding(.vertical, 12)
-                    } else {
+                    } else if storeKit.monthlyProduct != nil || storeKit.yearlyProduct != nil {
                         VStack(spacing: 10) {
                             pricingOption(plan: .yearly,
                                           product: storeKit.yearlyProduct,
-                                          fallbackPrice: "$39.99",
-                                          fallbackPeriod: "/year",
                                           detail: yearlyDetail,
                                           recommended: true)
 
                             pricingOption(plan: .monthly,
                                           product: storeKit.monthlyProduct,
-                                          fallbackPrice: "$6.99",
-                                          fallbackPeriod: "/month",
                                           detail: nil,
                                           recommended: false)
                         }
                     }
 
-                    Button {
-                        Task { await runPurchase() }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if storeKit.purchaseInFlight {
-                                ProgressView()
-                                    .progressViewStyle(.circular)
-                                    .tint(.white)
-                            }
-                            Text(continueLabel)
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(
-                            AppTheme.heroFill(for: colorScheme),
-                            in: RoundedRectangle(cornerRadius: 14)
-                        )
-                        .opacity(canPurchase ? 1 : 0.6)
+                    if let message = storeKit.productLoadError {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .disabled(!canPurchase)
-                    .padding(.top, 2)
+
+                    if selectedProduct != nil {
+                        Button {
+                            Task { await runPurchase() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if storeKit.purchaseInFlight {
+                                    ProgressView()
+                                        .progressViewStyle(.circular)
+                                        .tint(.white)
+                                }
+                                Text(continueLabel)
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(
+                                AppTheme.heroFill(for: colorScheme),
+                                in: RoundedRectangle(cornerRadius: 14)
+                            )
+                            .opacity(canPurchase ? 1 : 0.6)
+                        }
+                        .disabled(!canPurchase)
+                        .padding(.top, 2)
+                    } else if !storeKit.isLoadingProducts {
+                        Button {
+                            Task { await storeKit.loadProducts() }
+                        } label: {
+                            Text("Retry loading plans")
+                                .font(.headline)
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(
+                                    AppTheme.heroFill(for: colorScheme),
+                                    in: RoundedRectangle(cornerRadius: 14)
+                                )
+                        }
+                    }
 
                     Text("Subscription auto-renews until cancelled. Manage in Settings › Apple ID.")
                         .font(.system(size: 11))
@@ -193,7 +212,7 @@ struct PaywallView: View {
 
     private var continueLabel: String {
         if storeKit.purchaseInFlight { return "Working…" }
-        if selectedPlan == .yearly, let yearly = storeKit.yearlyProduct,
+        if selectedPlan == .yearly, storeKit.yearlyTrialEligible, let yearly = storeKit.yearlyProduct,
            yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
             return "Start free trial"
         }
@@ -204,14 +223,14 @@ struct PaywallView: View {
         if let yearly = storeKit.yearlyProduct {
             let perMonth = yearly.price / 12
             let formatted = yearly.priceFormatStyle.format(perMonth)
-            if let trial = yearly.subscription?.introductoryOffer,
+            if storeKit.yearlyTrialEligible, let trial = yearly.subscription?.introductoryOffer,
                trial.paymentMode == .freeTrial {
                 let days = trial.period.value * trial.period.unit.dayMultiplier
                 return "\(days)-day free trial · then \(formatted)/month"
             }
             return "Just \(formatted)/month"
         }
-        return "Just $3.33/month"
+        return nil
     }
 
     // MARK: - Feature Data
@@ -223,7 +242,7 @@ struct PaywallView: View {
     }
 
     private let features: [Feature] = [
-        Feature(icon: "infinity", title: "Unlimited translations", subtitle: "No daily limits or restrictions"),
+        Feature(icon: "infinity", title: "Unlimited translations", subtitle: "No daily translation limit"),
         Feature(icon: "heart", title: "Save favorites & words", subtitle: "Build your personal phrase collection"),
         Feature(icon: "rectangle.stack", title: "Flashcards", subtitle: "Review saved words with custom study cards"),
         Feature(icon: "slider.horizontal.3", title: "Custom context", subtitle: "Guide tone, setting, and phrasing"),
@@ -242,11 +261,12 @@ struct PaywallView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.headline)
 
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()
@@ -257,13 +277,11 @@ struct PaywallView: View {
 
     private func pricingOption(plan: Plan,
                                product: Product?,
-                               fallbackPrice: String,
-                               fallbackPeriod: String,
                                detail: String?,
                                recommended: Bool) -> some View {
         let isSelected = selectedPlan == plan
-        let priceText = product?.displayPrice ?? fallbackPrice
-        let periodText = product.map { periodLabel(for: $0) } ?? fallbackPeriod
+        let priceText = product?.displayPrice ?? "Unavailable"
+        let periodText = product.map { periodLabel(for: $0) } ?? ""
         let labelText: String = {
             switch plan {
             case .monthly: return "Monthly"
@@ -328,6 +346,7 @@ struct PaywallView: View {
                     .stroke(isSelected ? .brandPrimary : surfaceBorder, lineWidth: isSelected ? 1.5 : 1)
             )
         }
+        .disabled(product == nil)
     }
 
     private func periodLabel(for product: Product) -> String {

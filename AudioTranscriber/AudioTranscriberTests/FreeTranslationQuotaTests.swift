@@ -1,6 +1,34 @@
 import XCTest
 @testable import AudioTranscriber
 
+@MainActor
+final class LearningDataRecoveryTests: XCTestCase {
+    func testUnreadableDeckDataSurvivesLoadAndSubsequentWrites() throws {
+        let name = "LearningDataRecoveryTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let original = Data("{unreadable custom decks}".utf8)
+        defaults.set(original, forKey: "flashcardDecks")
+        let store = FavoritesStore(defaults: defaults)
+        XCTAssertNotNil(store.storageError)
+        XCTAssertEqual(defaults.data(forKey: "flashcardDecks"), original)
+        _ = store.createDeck(named: "New deck")
+        store.saveWord(word: "猫", reading: "ねこ", meaning: "cat")
+        XCTAssertEqual(defaults.data(forKey: "flashcardDecks"), original)
+        XCTAssertNotNil(defaults.data(forKey: "savedWords"))
+    }
+
+    func testCSVImportRejectsOversizedFilesAndTooManyRows() {
+        XCTAssertThrowsError(try FlashcardCSVParser.parseResult(
+            String(repeating: "a", count: FlashcardCSVParser.maximumFileBytes + 1)
+        ))
+        XCTAssertThrowsError(try FlashcardCSVParser.parseResult(
+            "word,meaning\n" + String(repeating: "猫,cat\n", count: FlashcardCSVParser.maximumRows + 1)
+        ))
+        XCTAssertNoThrow(try FlashcardCSVParser.parseResult("word,meaning\n猫,cat"))
+    }
+}
+
 final class TranslationServerWarmupPolicyTests: XCTestCase {
     func testSuccessfulWarmupIsSkippedUntilRefreshIntervalExpires() {
         let start = Date(timeIntervalSince1970: 1_000)
@@ -247,6 +275,24 @@ final class FeatureAccessGateTests: XCTestCase {
         XCTAssertEqual(gate.consumeForTranslation(quota: quota, overflow: overflow, on: today), .standard)
         XCTAssertEqual(overflow.creditsRemaining(on: today), 0)
         XCTAssertTrue(overflow.canWatchAd(on: today)) // no ad spent
+    }
+
+    func testSelectionDoesNotSpendCreditsUntilSuccess() {
+        let gate = FeatureAccessGate(isSubscribed: false)
+        let quota = makeQuota(limit: 1)
+        let overflow = makeOverflow(creditsPerAd: 1, adCap: 1)
+        let today = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(gate.routeForTranslation(quota: quota, overflow: overflow, on: today), .standard)
+        // A failed or cancelled request has no success callback.
+        XCTAssertEqual(quota.count(on: today), 0)
+        XCTAssertEqual(gate.routeForTranslation(quota: quota, overflow: overflow, on: today), .standard)
+        gate.recordSuccessfulTranslation(route: .standard, quota: quota, overflow: overflow, on: today)
+        XCTAssertEqual(quota.count(on: today), 1)
+        overflow.grantAdReward(on: today)
+        XCTAssertEqual(gate.routeForTranslation(quota: quota, overflow: overflow, on: today), .mini)
+        XCTAssertEqual(overflow.creditsRemaining(on: today), 1)
+        gate.recordSuccessfulTranslation(route: .mini, quota: quota, overflow: overflow, on: today)
+        XCTAssertEqual(overflow.creditsRemaining(on: today), 0)
     }
 
     private func makeQuota(limit: Int) -> FreeTranslationQuota {

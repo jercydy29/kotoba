@@ -69,6 +69,14 @@ struct FavoritesView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
 
+                    if let error = store.storageError {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 8)
+                    }
+
                     if selectedTab == 0 {
                         sentencesTab
                     } else if selectedTab == 1 {
@@ -172,7 +180,8 @@ struct FavoritesView: View {
             if store.translations.isEmpty {
                 emptyState(
                     icon: "heart.text.square",
-                    message: "No saved sentences yet"
+                    title: "No saved sentences yet",
+                    message: "Save a translation with the heart button to find it here."
                 )
             } else {
                 List {
@@ -212,7 +221,8 @@ struct FavoritesView: View {
             if store.words.isEmpty {
                 emptyState(
                     icon: "character.book.closed",
-                    message: "No saved words yet"
+                    title: "No saved words yet",
+                    message: "Save a word from Key Vocabulary to build your list."
                 )
             } else {
                 List {
@@ -314,17 +324,28 @@ struct FavoritesView: View {
 
     // MARK: - Empty State
 
-    private func emptyState(icon: String, message: String) -> some View {
+    private func emptyState(icon: String, title: String, message: String) -> some View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: icon)
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(tertiaryIconColor)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.primary)
             Text(message)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(secondaryIconColor)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Back to translation") {
+                dismiss()
+            }
+            .font(.headline)
+            .buttonStyle(.borderedProminent)
             Spacer()
         }
+        .padding(.horizontal, 32)
         .frame(maxWidth: .infinity)
     }
 }
@@ -345,6 +366,7 @@ private struct FlashcardDecksTab: View {
     @State private var showImportLimitWarning = false
     @State private var showImportSheet = false
     @State private var importError: String?
+    @State private var importTask: Task<Void, Never>?
     @State private var importSummary: String?
     @State private var deckPendingDeletion: FlashcardDeck?
 
@@ -396,6 +418,7 @@ private struct FlashcardDecksTab: View {
         ) { result in
             handleFileImport(result)
         }
+        .onDisappear { importTask?.cancel() }
         .sheet(isPresented: $showImportSheet) {
             FlashcardImportSheet(
                 rows: importRows,
@@ -538,22 +561,38 @@ private struct FlashcardDecksTab: View {
     private func handleFileImport(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else { return }
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            guard let text = String(data: data, encoding: .utf8) else {
-                throw ImportFileError.unsupportedEncoding
-            }
-            let parseResult = try FlashcardCSVParser.parseResult(text)
-            guard !parseResult.rows.isEmpty || parseResult.excludedCardCount > 0 else {
-                throw ImportFileError.noValidRows
-            }
-            importRows = parseResult.rows
-            excludedImportCardCount = parseResult.excludedCardCount
-            if parseResult.excludedCardCount > 0 {
-                showImportLimitWarning = true
-            } else {
-                showImportSheet = true
+            importTask?.cancel()
+            importTask = Task { @MainActor in
+                do {
+                    let parseResult = try await Task.detached(priority: .userInitiated) {
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                        let file = try FileHandle(forReadingFrom: url)
+                        defer { try? file.close() }
+                        let data = try file.read(upToCount: FlashcardCSVParser.maximumFileBytes + 1) ?? Data()
+                        guard data.count <= FlashcardCSVParser.maximumFileBytes else {
+                            throw FlashcardCSVParser.ParseError.fileTooLarge
+                        }
+                        guard let text = String(data: data, encoding: .utf8) else {
+                            throw ImportFileError.unsupportedEncoding
+                        }
+                        return try FlashcardCSVParser.parseResult(text)
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    guard !parseResult.rows.isEmpty || parseResult.excludedCardCount > 0 else {
+                        throw ImportFileError.noValidRows
+                    }
+                    importRows = parseResult.rows
+                    excludedImportCardCount = parseResult.excludedCardCount
+                    if parseResult.excludedCardCount > 0 {
+                        showImportLimitWarning = true
+                    } else {
+                        showImportSheet = true
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    importError = error.localizedDescription
+                }
             }
         } catch {
             importError = error.localizedDescription
