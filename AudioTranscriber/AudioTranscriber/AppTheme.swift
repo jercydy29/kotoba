@@ -1,6 +1,60 @@
 import SwiftUI
 import UIKit
 
+enum JapaneseFont {
+    enum Weight {
+        case thin
+        case extraLight
+        case light
+        case regular
+        case medium
+        case semibold
+        case bold
+        case extraBold
+        case black
+    }
+
+    static func font(size: CGFloat, weight: Weight = .regular) -> Font {
+        .custom(postScriptName(for: weight), size: size)
+    }
+
+    static func font(size: CGFloat, relativeTo textStyle: Font.TextStyle, weight: Weight = .regular) -> Font {
+        .custom(postScriptName(for: weight), size: size, relativeTo: textStyle)
+    }
+
+    static func font(for text: String, size: CGFloat, weight: Weight, fallback: Font) -> Font {
+        containsJapanese(in: text) ? font(size: size, weight: weight) : fallback
+    }
+
+    static func containsJapanese(in text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let value = scalar.value
+            return (0x3000...0x303F).contains(value)
+                || (0x3040...0x30FF).contains(value)
+                || (0x31F0...0x31FF).contains(value)
+                || (0x3400...0x4DBF).contains(value)
+                || (0x4E00...0x9FFF).contains(value)
+                || (0xF900...0xFAFF).contains(value)
+                || (0x20000...0x323AF).contains(value)
+                || (0xFF66...0xFF9D).contains(value)
+        }
+    }
+
+    private static func postScriptName(for weight: Weight) -> String {
+        switch weight {
+        case .thin: "NotoSansJP-Thin"
+        case .extraLight: "NotoSansJP-Thin_ExtraLight"
+        case .light: "NotoSansJP-Thin_Light"
+        case .regular: "NotoSansJP-Thin_Regular"
+        case .medium: "NotoSansJP-Thin_Medium"
+        case .semibold: "NotoSansJP-Thin_SemiBold"
+        case .bold: "NotoSansJP-Thin_Bold"
+        case .extraBold: "NotoSansJP-Thin_ExtraBold"
+        case .black: "NotoSansJP-Thin_Black"
+        }
+    }
+}
+
 enum AppTheme {
     static let primary = Color(hex: 0x355872)
     static let secondary = Color(hex: 0x7AAACE)
@@ -300,8 +354,8 @@ extension View {
 struct FuriganaSentenceText: View {
     let text: String
     let tokens: [ExampleSentence.FuriganaToken]?
-    var baseFont: Font = .system(size: 18, weight: .medium)
-    var readingFont: Font = .system(size: 10, weight: .semibold)
+    var baseFont: Font = JapaneseFont.font(size: 18, weight: .medium)
+    var readingFont: Font = JapaneseFont.font(size: 10, weight: .semibold)
     var baseColor: Color = .primary
     var readingColor: Color
     var alignment: FuriganaSentenceAlignment = .leading
@@ -311,8 +365,8 @@ struct FuriganaSentenceText: View {
     init(
         text: String,
         tokens: [ExampleSentence.FuriganaToken]? = nil,
-        baseFont: Font = .system(size: 18, weight: .medium),
-        readingFont: Font = .system(size: 10, weight: .semibold),
+        baseFont: Font = JapaneseFont.font(size: 18, weight: .medium),
+        readingFont: Font = JapaneseFont.font(size: 10, weight: .semibold),
         baseColor: Color = .primary,
         readingColor: Color,
         alignment: FuriganaSentenceAlignment = .leading

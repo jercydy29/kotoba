@@ -336,7 +336,12 @@ struct WordDetailView: View {
             Spacer()
 
             Text(currentSearchWord.isEmpty ? initialWord : currentSearchWord)
-                .font(.system(size: 20, weight: .semibold))
+                .font(JapaneseFont.font(
+                    for: currentSearchWord.isEmpty ? initialWord : currentSearchWord,
+                    size: 20,
+                    weight: .semibold,
+                    fallback: .system(size: 20, weight: .semibold)
+                ))
                 .lineLimit(1)
 
             Spacer()
@@ -536,8 +541,11 @@ struct WordDetailView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .scaleEffect(1.2)
-            Text("Looking up \(currentSearchWord)...")
-                .font(.system(size: 16, weight: .medium))
+            (
+                Text("Looking up ").font(.system(size: 16, weight: .medium))
+                + Text(currentSearchWord).font(JapaneseFont.font(size: 16, weight: .medium))
+                + Text("...").font(.system(size: 16, weight: .medium))
+            )
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -552,7 +560,12 @@ struct WordDetailView: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(secondaryIconColor)
             Text(currentSearchWord)
-                .font(.system(size: 16, weight: .medium))
+                .font(JapaneseFont.font(
+                    for: currentSearchWord,
+                    size: 16,
+                    weight: .medium,
+                    fallback: .system(size: 16, weight: .medium)
+                ))
                 .foregroundStyle(secondaryIconColor)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -642,13 +655,13 @@ struct WordDetailView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.reading.isEmpty ? context.word : context.reading)
-                        .font(.system(size: 34, weight: .semibold))
+                        .font(JapaneseFont.font(size: 34, weight: .semibold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if !context.reading.isEmpty && context.reading != context.word {
                         Text("【\(context.word)】")
-                            .font(.system(size: 22, weight: .medium))
+                            .font(JapaneseFont.font(size: 22, weight: .medium))
                             .foregroundStyle(Color.brandSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -712,12 +725,12 @@ struct WordDetailView: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(word.reading.isEmpty ? word.word : word.reading)
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(JapaneseFont.font(size: 18, weight: .semibold))
                             .foregroundStyle(.primary)
 
                         if !word.reading.isEmpty && word.reading != word.word {
                             Text("【\(word.word)】")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(JapaneseFont.font(size: 15, weight: .medium))
                                 .foregroundStyle(Color.brandSecondary)
                         }
 
@@ -837,10 +850,10 @@ struct WordDetailView: View {
     private func headerTitle(_ word: JishoWord) -> some View {
         let displayWord = headerDisplayWord(for: word)
         let primaryText = Text(word.reading.isEmpty ? displayWord : word.reading)
-            .font(.system(size: 34, weight: .semibold))
+            .font(JapaneseFont.font(size: 34, weight: .semibold))
             .foregroundStyle(.primary)
         let bracketedWord = Text("【\(displayWord)】")
-            .font(.system(size: 22, weight: .medium))
+            .font(JapaneseFont.font(size: 22, weight: .medium))
             .foregroundStyle(Color.brandSecondary)
 
         if !word.reading.isEmpty && word.reading != displayWord {
@@ -1008,11 +1021,11 @@ struct WordDetailView: View {
                 ForEach(Array(word.otherForms.enumerated()), id: \.offset) { _, form in
                     HStack(spacing: 6) {
                         Text(form.reading.isEmpty ? form.word : form.reading)
-                            .font(.system(size: 16, weight: .medium))
+                            .font(JapaneseFont.font(size: 16, weight: .medium))
                             .foregroundColor(.primary)
                         if !form.reading.isEmpty && form.reading != form.word {
                             Text("【\(form.word)】")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(JapaneseFont.font(size: 15, weight: .medium))
                                 .foregroundColor(Color.brandSecondary)
                         }
                     }
@@ -1038,7 +1051,12 @@ struct WordDetailView: View {
                         fetchWord(related)
                     } label: {
                         Text(related)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(JapaneseFont.font(
+                                for: related,
+                                size: 15,
+                                weight: .medium,
+                                fallback: .system(size: 15, weight: .medium)
+                            ))
                             .foregroundColor(relatedWordTextColor)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 7)
@@ -1072,7 +1090,7 @@ struct WordDetailView: View {
                 } label: {
                     HStack(alignment: .top, spacing: 14) {
                         Text(kanji.kanji)
-                            .font(.system(size: 44, weight: .medium))
+                            .font(JapaneseFont.font(size: 44, weight: .medium))
                             .frame(width: 56)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -1089,15 +1107,21 @@ struct WordDetailView: View {
                             }
 
                             if !kanji.kunReadings.isEmpty {
-                                Text("Kun: \(kanji.kunReadings.joined(separator: ", "))")
-                                    .font(.system(size: 15, weight: .medium))
+                                (
+                                    Text("Kun: ").font(.system(size: 15, weight: .medium))
+                                    + Text(kanji.kunReadings.joined(separator: ", "))
+                                        .font(JapaneseFont.font(size: 15, weight: .medium))
+                                )
                                     .foregroundColor(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
 
                             if !kanji.onReadings.isEmpty {
-                                Text("On: \(kanji.onReadings.joined(separator: ", "))")
-                                    .font(.system(size: 15, weight: .medium))
+                                (
+                                    Text("On: ").font(.system(size: 15, weight: .medium))
+                                    + Text(kanji.onReadings.joined(separator: ", "))
+                                        .font(JapaneseFont.font(size: 15, weight: .medium))
+                                )
                                     .foregroundColor(.secondary.opacity(0.7))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -1139,12 +1163,17 @@ struct WordDetailView: View {
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(form.value)
-                                    .font(.system(size: 17, weight: .medium))
+                                    .font(JapaneseFont.font(size: 17, weight: .medium))
                                     .foregroundColor(.primary)
 
                                 if let alt = form.alternateValue {
                                     Text("(\(alt))")
-                                        .font(.system(size: 15, weight: .medium))
+                                        .font(JapaneseFont.font(
+                                            for: alt,
+                                            size: 15,
+                                            weight: .medium,
+                                            fallback: .system(size: 15, weight: .medium)
+                                        ))
                                         .foregroundColor(conjugationAlternateColor)
                                 }
                             }
@@ -1421,7 +1450,7 @@ struct KanjiCharacterDetailScreen: View {
             Spacer()
 
             Text(displayedDetail.kanji)
-                .font(.system(size: 20, weight: .semibold))
+                .font(JapaneseFont.font(size: 20, weight: .semibold))
                 .lineLimit(1)
 
             Spacer()
@@ -1579,7 +1608,7 @@ struct KanjiCharacterDetailScreen: View {
 
                     VStack(spacing: 0) {
                         Text(detail.kanji)
-                            .font(.system(size: 86, weight: .medium, design: .serif))
+                            .font(JapaneseFont.font(size: 86, weight: .medium))
                             .foregroundStyle(.primary)
                         Text("Kanji")
                             .font(.system(size: 13, weight: .semibold))
@@ -1690,12 +1719,12 @@ struct KanjiCharacterDetailScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(compound.word)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(JapaneseFont.font(size: 20, weight: .semibold))
                             .foregroundStyle(.primary)
 
                         if !compound.reading.isEmpty {
                             Text(compound.reading)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(JapaneseFont.font(size: 15, weight: .medium))
                                 .foregroundStyle(secondaryIconColor)
                         }
                     }
@@ -1713,13 +1742,20 @@ struct KanjiCharacterDetailScreen: View {
     }
 
     private func readingRow(title: String, values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let displayValue = values.isEmpty ? "None listed" : values.joined(separator: ", ")
+
+        return VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.brandSecondary)
 
-            Text(values.isEmpty ? "None listed" : values.joined(separator: ", "))
-                .font(.system(size: 17, weight: .medium))
+            Text(displayValue)
+                .font(JapaneseFont.font(
+                    for: displayValue,
+                    size: 17,
+                    weight: .medium,
+                    fallback: .system(size: 17, weight: .medium)
+                ))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1771,7 +1807,7 @@ struct KanjiCharacterDetailScreen: View {
                 .padding(6)
 
             Text(kanji)
-                .font(.system(size: 32, weight: .medium, design: .serif))
+                .font(JapaneseFont.font(size: 32, weight: .medium))
                 .foregroundStyle(.primary.opacity(max(opacity, 0.18)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 

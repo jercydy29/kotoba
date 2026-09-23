@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kotoba · Pre-release design directions</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif; color: #17222a; background: #e9edf0 }
+    body { margin: 0 }
+    .intro { max-width: 1300px; margin: auto; padding: 54px 30px 28px }
+    .eyebrow { margin: 0 0 12px; font-size: 11px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase }
+    h1 { margin: 0; font-size: clamp(34px, 5vw, 60px); letter-spacing: -.055em; line-height: 1.06 }
+    .intro p:last-child { max-width: 710px; line-height: 1.55; color: #586772 }
+    main { max-width: 1370px; margin: auto; padding: 0 30px 50px }
+    .direction { margin: 26px 0; padding: 32px; border-radius: 32px; background: #fff; box-shadow: 0 20px 55px #23303b0d }
+    .direction-head { display: flex; align-items: start; justify-content: space-between; gap: 30px; margin-bottom: 28px }
+    .direction h2 { margin: 3px 0 8px; font-size: 30px; letter-spacing: -.04em }
+    .direction-head p { max-width: 600px; margin: 0; line-height: 1.45; color: #64717a }
+    .tag { white-space: nowrap; border-radius: 100px; padding: 9px 13px; background: #eff3f5; color: #52646e; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase }
+    .showcase { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap }
+    .sample { width: 340px }
+    .sample-label { margin: 0 0 10px 5px; font-size: 12px; font-weight: 700; color: #65717c; text-transform: uppercase; letter-spacing: .12em }
+    .phone { position: relative; width: 340px; height: 716px; border: 8px solid #1c252c; border-radius: 45px; overflow: hidden; box-shadow: 0 18px 37px #11212a26; background: var(--bg); color: var(--ink) }
+    .phone::before { content: ""; position: absolute; z-index: 8; top: 9px; left: 117px; width: 90px; height: 22px; border-radius: 20px; background: #1c252c }
+    .status { display: flex; justify-content: space-between; padding: 17px 25px 7px; height: 50px; font-size: 12px; font-weight: 750; position: relative; z-index: 2 }
+    .screen { height: 574px; padding: 14px 20px 0; overflow: hidden }
+    .topline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 25px }
+    .brand { font-size: 27px; font-weight: 800; letter-spacing: -.065em }
+    .small-mark { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase }
+    .quota { font-size: 11px; font-weight: 650; padding: 9px 12px; border-radius: 40px; background: var(--soft); color: var(--secondary) }
+    .kicker { margin: 0 0 10px; color: var(--secondary); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase }
+    .hero { margin: 0; font-size: 27px; line-height: 1.17; letter-spacing: -.05em; font-weight: 760 }
+    .muted { color: var(--secondary) }
+    .body-copy { font-size: 13px; line-height: 1.5 }
+    .input { margin-top: 26px; min-height: 128px; border-radius: 23px; padding: 19px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--card-shadow); display: flex; flex-direction: column; justify-content: space-between }
+    .input-copy { font-size: 16px; line-height: 1.4 }
+    .input-bottom { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--secondary) }
+    .mini-action { width: 31px; height: 31px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-size: 18px; font-weight: 700 }
+    .tone-row { margin-top: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+    .chip { padding: 9px 13px; border-radius: 50px; background: var(--surface); border: 1px solid var(--border); font-size: 11px; font-weight: 700; color: var(--secondary) }
+    .chip.active { background: var(--accent); color: var(--accent-text); border-color: transparent }
+    .section-title { display: flex; justify-content: space-between; align-items: center; margin: 30px 0 12px; font-size: 14px; font-weight: 780 }
+    .section-title span { color: var(--secondary); font-size: 11px; font-weight: 550 }
+    .recent { padding: 13px 15px; border-radius: 17px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; display: flex; justify-content: space-between; gap: 12px }
+    .recent + .recent { margin-top: 8px }
+    .recent strong { color: var(--secondary); font-size: 11px }
+    .bottom { position: absolute; bottom: 0; left: 0; right: 0; height: 84px; padding: 10px 20px 18px; display: flex; justify-content: space-between; align-items: center; background: var(--bar); border-top: 1px solid var(--border); backdrop-filter: blur(20px) }
+    .nav-item { min-width: 49px; text-align: center; font-size: 10px; font-weight: 650; color: var(--secondary) }
+    .nav-icon { display: block; font-size: 19px; margin-bottom: 3px; height: 25px }
+    .nav-item.selected { color: var(--accent) }
+    .mic { position: relative; width: 57px; height: 57px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); box-shadow: 0 8px 20px var(--accent-shadow); font-size: 0; margin-top: -22px }
+    .mic::before { content: ""; width: 12px; height: 22px; border-radius: 9px; background: currentColor; transform: translateY(-4px) }
+    .mic::after { content: ""; position: absolute; width: 23px; height: 15px; top: 26px; border: 2px solid currentColor; border-top: 0; border-radius: 0 0 14px 14px; box-shadow: 0 7px 0 -5px currentColor }
+    .back { font-size: 14px; font-weight: 700; color: var(--secondary); margin-bottom: 25px }
+    .source { margin: 0 0 16px; padding: 13px 15px; border-radius: 15px; background: var(--soft); color: var(--secondary); font-size: 12px; line-height: 1.4 }
+    .output { background: var(--surface); border: 1px solid var(--border); border-radius: 23px; padding: 18px; box-shadow: var(--card-shadow) }
+    .reading { color: var(--secondary); font-size: 12px; margin: 12px 0 2px }
+    .japanese { font-size: 24px; line-height: 1.55; font-weight: 700; letter-spacing: -.045em; margin: 0 0 15px }
+    .output-actions { display: flex; gap: 8px; border-top: 1px solid var(--border); padding-top: 13px }
+    .action { min-width: 33px; height: 32px; padding: 0 10px; display: inline-grid; place-items: center; border-radius: 30px; background: var(--soft); font-size: 14px; font-weight: 700; color: var(--ink) }
+    .meaning { margin: 20px 0 7px; font-size: 13px; line-height: 1.45 }
+    .study-card { padding: 14px 15px; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; display: flex; justify-content: space-between; align-items: center }
+    .study-card strong { font-size: 16px }
+    .study-card small { display: block; color: var(--secondary); font-size: 10px; margin-top: 3px }
+    .clear { --bg: linear-gradient(165deg,#f6fbff 4%,#e6f3fb 75%,#daedfa); --ink:#233c50; --secondary:#647d8f; --surface:#ffffffd9; --soft:#dceefa; --border:#c7dce9; --accent:#315b79; --accent-text:#fff; --accent-shadow:#6b9abc6b; --bar:#f2f9fbd9; --card-shadow:0 10px 26px #4885a214 }
+    .clear .feature { margin-top: 24px; padding: 19px; border-radius: 22px; background: #d9ebf7; min-height: 95px; display: flex; align-items: center; gap: 13px }
+    .clear .feature-icon { font-size: 30px; width: 55px; height: 55px; background: white; border-radius: 17px; display: grid; place-items: center }
+    .clear .feature strong { display: block; font-size: 14px }
+    .clear .feature span { display: block; font-size: 11px; margin-top: 4px; line-height: 1.3; color: #58778a }
+    .paper { --bg:#f8f6f1; --ink:#222d2b; --secondary:#6b7973; --surface:#fffefa; --soft:#e9ebe4; --border:#dce0d6; --accent:#286b5d; --accent-text:#fff; --accent-shadow:#3475604f; --bar:#f7f7f0e8; --card-shadow:0 5px 18px #324f3c0b }
+    .paper .brand { font-family: Georgia, "Hiragino Mincho ProN", serif; font-weight: 700; letter-spacing: -.055em }
+    .paper .hero { font-family: Georgia, "Hiragino Mincho ProN", serif; font-weight: 650; letter-spacing: -.04em }
+    .paper .japanese { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600 }
+    .paper .notebook { border-left: 3px solid #8bb1a1; margin-top: 26px; padding: 2px 0 2px 14px }
+    .paper .notebook strong { font-size: 12px }
+    .paper .notebook p { margin: 5px 0 0; color: var(--secondary); font-size: 11px; line-height: 1.5 }
+    .paper .number { width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 14px; display: grid; place-items: center; font-family: Georgia,serif; font-size: 20px; color: var(--accent) }
+    .signal { --bg:radial-gradient(circle at 80% 5%,#253e47,#101e25 42%,#0c171d); --ink:#eef9f4; --secondary:#a6bcb7; --surface:#203139; --soft:#29424a; --border:#365159; --accent:#b4f6d3; --accent-text:#17392d; --accent-shadow:#91f2ba45; --bar:#14262bde; --card-shadow:0 10px 30px #050e1340 }
+    .signal .brand { font-size: 25px; letter-spacing: -.04em }
+    .signal .quota { color:#cef3db }
+    .signal .input { background:linear-gradient(145deg,#263c43,#1c3036) }
+    .signal .wave { height: 77px; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 21px; border-radius: 19px; background:#192e34 }
+    .signal .wave i { width: 4px; height: var(--h); border-radius: 5px; background:#a7edca }
+    .signal .live { display: flex; align-items: center; gap: 7px; margin: 18px 0 0; font-size: 11px; color:#a7edca; font-weight: 700 }
+    .signal .live b { width: 7px; height: 7px; border-radius: 50%; background:#a7edca }
+    .signal .result-panel { background:#18362e; border:1px solid #3f735e; border-radius:18px; padding:14px 15px; margin-top:17px; font-size:12px; line-height:1.45 }
+    .signal .result-panel strong { display:block; color:#b4f6d3; font-size:10px; margin-bottom:5px; letter-spacing:.08em; text-transform:uppercase }
+    .signal .output { background:linear-gradient(155deg,#29443b,#203438) }
+    .editorial { --bg:#fff; --ink:#202225; --secondary:#74777c; --surface:#fff; --soft:#f4f5f6; --border:#e6e8ea; --accent:#202225; --accent-text:#fff; --accent-shadow:#20222527; --bar:#fffffff0; --card-shadow:none }
+    .editorial, .editorial .brand, .editorial .hero, .editorial .japanese, .editorial .input-copy, .editorial .body-copy { font-family:"myriad-pro","Myriad Pro","Helvetica Neue",Arial,sans-serif }
+    .editorial .brand { font-size:25px; font-weight:400; letter-spacing:-.05em }
+    .editorial .hero { font-size:32px; font-weight:300; letter-spacing:-.045em; line-height:1.13 }
+    .editorial .kicker, .editorial .small-mark, .editorial .sample-label, .editorial .nav-item { font-family:"Roboto Condensed","Arial Narrow",Arial,sans-serif; font-weight:400; letter-spacing:.08em }
+    .editorial .quota { font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif; font-size:12px; font-weight:400; border:1px solid var(--border); background:#fff; color:var(--ink); letter-spacing:.04em }
+    .editorial .input { min-height:150px; margin-top:31px; border-radius:11px; box-shadow:none; background:#fafafa }
+    .editorial .chip { border:0; border-radius:4px; background:#f3f4f4; padding:8px 12px; font-family:"Roboto Condensed","Arial Narrow",Arial,sans-serif; font-size:12px; font-weight:400 }
+    .editorial .chip.active { background:#272a2d; color:#fff }
+    .editorial .section-title { border-top:1px solid var(--border); padding-top:15px; font-size:13px; font-weight:400 }
+    .editorial .recent { border-radius:4px; border:0; border-bottom:1px solid var(--border); padding-left:0; padding-right:0; font-size:13px }
+    .editorial .output { border-radius:11px; background:#f6f8fa; border-color:#f0f1f2 }
+    .editorial .japanese { font-family:"Hiragino Sans","Yu Gothic",sans-serif; font-size:24px; font-weight:500; letter-spacing:-.035em }
+    .editorial .output-actions .action { background:#fff; border:1px solid #e5e6e7; border-radius:5px; font-size:12px; font-weight:400 }
+    .editorial .mic { border-radius:13px; box-shadow:none }
+    .editorial .feature-line { margin-top:18px; padding:12px 0; border-top:1px solid var(--border); border-bottom:1px solid var(--border); font-size:12px; color:var(--secondary); line-height:1.5 }
+    .editorial .study-card { border-radius:6px; background:#fafafa }
+    .editorial .small-meta { font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--secondary) }
+    .notionish { --bg:#fff; --ink:#1a1a1a; --secondary:#787671; --surface:#fff; --soft:#f6f5f4; --border:#e5e3df; --accent:#5645d4; --accent-text:#fff; --accent-shadow:#5645d43d; --bar:#fffffff0; --card-shadow:none; font-family:"Notion Sans",Inter,-apple-system,BlinkMacSystemFont,sans-serif }
+    .notionish .brand { font-size:24px; font-weight:700; letter-spacing:-.065em }
+    .notionish .quota { border-radius:6px; background:#f6f5f4; color:#5d5b54; font-size:10px }
+    .notionish .navy-panel { background:#0a1530; color:#fff; border-radius:14px; padding:18px 17px 20px; margin-bottom:18px; position:relative; overflow:hidden }
+    .notionish .navy-panel::after { content:""; position:absolute; right:-17px; top:15px; width:80px; height:80px; border:1px solid #56678b; border-radius:14px; transform:rotate(-23deg); opacity:.55 }
+    .notionish .navy-panel .kicker { color:#aebbd8 }
+    .notionish .navy-panel .hero { font-size:24px; font-weight:600; line-height:1.12; max-width:245px; position:relative; z-index:1 }
+    .notionish .navy-panel .body-copy { margin:10px 0 0; color:#c9d1e1; max-width:225px; font-size:11px; position:relative; z-index:1 }
+    .notionish .input { margin-top:0; min-height:113px; border-radius:10px; box-shadow:none; border-color:#c8c4be }
+    .notionish .chip { border-radius:6px; background:#f6f5f4; padding:8px 11px }
+    .notionish .chip.active { background:#1a1a1a; color:#fff }
+    .notionish .mic { border-radius:11px }
+    .notionish .section-title { font-size:13px; margin-top:20px }
+    .notionish .study-strip { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:9px }
+    .notionish .study-tile { border-radius:10px; min-height:72px; padding:11px 12px; font-size:11px; line-height:1.35; font-weight:650 }
+    .notionish .study-tile small { display:block; font-size:10px; font-weight:400; margin-top:5px }
+    .notionish .study-tile.yellow { background:#fef7d6 }
+    .notionish .study-tile.mint { background:#d9f3e1 }
+    .notionish .study-tile.lavender { background:#e6e0f5 }
+    .notionish .study-tile.sky { background:#dcecfa }
+    .notionish .output { border-radius:12px; background:#fafaf9 }
+    .notionish .japanese { font-size:23px; line-height:1.45 }
+    .notionish .action { border-radius:6px; background:#fff; border:1px solid #e5e3df; font-size:12px }
+    .notionish .action.primary { background:#5645d4; border-color:#5645d4; color:#fff }
+    .notionish .section-title span { color:#5645d4 }
+    .notionish .back { margin-bottom:19px }
+    .note { max-width: 735px; margin: 19px auto 0; font-size: 13px; color:#627078; line-height:1.45; text-align:center }
+    .refs { max-width: 1300px; margin: auto; padding: 0 30px 55px; font-size: 13px; line-height: 1.55; color:#57656f }
+    .refs a { color:#245e77 }
+    @media (max-width:760px) { .intro { padding-top:32px } main { padding:0 12px 30px } .direction { padding:24px 12px } .direction-head { display:block; padding:0 9px } .tag { display:inline-block; margin-top:14px } }
+  </style>
+</head>
+<body>
+  <header class="intro">
+    <p class="eyebrow">Kotoba / design exploration / September 2026</p>
+    <h1>Speak, translate, learn.<br>Five ways it could feel.</h1>
+    <p>Review these as visual and flow concepts. Each pair shows the first screen and a Japanese result. Content, controls, and Pro boundaries follow the current app.</p>
+  </header>
+  <main>
+    <section class="direction" id="clear-studio">
+      <div class="direction-head"><div><span class="eyebrow">01 / Evolution</span><h2>Clear Studio</h2><p>Keep Kotoba's blue identity. Give input and Japanese output firmer hierarchy, fewer floating controls, and one clear recording action.</p></div><span class="tag">Lowest change cost</span></div>
+      <div class="showcase">
+        <div class="sample"><p class="sample-label">Start</p><div class="phone clear"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="topline"><div class="brand">Kotoba</div><span class="quota">5 left today</span></div><p class="kicker">Your voice, in Japanese</p><h3 class="hero">What would you<br>like to say?</h3><div class="input"><span class="input-copy muted">Type a phrase or start speaking...</span><div class="input-bottom"><span>English to Japanese</span><span class="mini-action">↑</span></div></div><div class="tone-row"><span class="chip active">Neutral</span><span class="chip">Polite</span><span class="chip">Casual</span><span class="chip">More ···</span></div><div class="feature"><span class="feature-icon">◉</span><div><strong>Hold mic to speak</strong><span>Release to translate. Slide away to cancel.</span></div></div><div class="section-title">Recently translated <span>See all</span></div><div class="recent">Could I have a cup of coffee? <strong>↗</strong></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Translate</span><span class="nav-item"><span class="nav-icon">▤</span>Library</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+        <div class="sample"><p class="sample-label">Result</p><div class="phone clear"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="back">‹ &nbsp; New translation</div><p class="kicker">English</p><div class="source">Could I have a cup of coffee, please?</div><p class="kicker">Your Japanese</p><div class="output"><p class="reading">いっぱい</p><p class="japanese">コーヒーを一杯<br>いただけますか。</p><div class="output-actions"><span class="action">▶</span><span class="action">Copy</span><span class="action">♡</span><span class="action">↗</span></div></div><p class="meaning">A natural, polite way to ask for coffee.</p><div class="section-title">Learn from this phrase <span>2 words</span></div><div class="study-card"><div><strong>一杯 <small>いっぱい · one cup</small></strong></div><span>›</span></div><div class="notebook"></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Translate</span><span class="nav-item"><span class="nav-icon">▤</span>Library</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+      </div><p class="note">Best if release timing favors a measured redesign. Existing theme tokens remain useful.</p>
+    </section>
+    <section class="direction" id="paper-study">
+      <div class="direction-head"><div><span class="eyebrow">02 / Study first</span><h2>Paper Study</h2><p>A quiet reading surface gives Japanese type and vocabulary more space. Green marks actions and progress; the layout feels like a personal phrase notebook.</p></div><span class="tag">Distinct new brand</span></div>
+      <div class="showcase">
+        <div class="sample"><p class="sample-label">Start</p><div class="phone paper"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="topline"><div class="brand">kotoba.</div><span class="quota">05 / 05 today</span></div><p class="kicker">Your language notebook</p><h3 class="hero">Say what you mean.<br>Learn how it sounds.</h3><div class="input"><span class="input-copy muted">What's on your mind?</span><div class="input-bottom"><span>Speak or type in English</span><span class="mini-action">↑</span></div></div><div class="tone-row"><span class="chip active">Everyday</span><span class="chip">Polite</span><span class="chip">Casual</span></div><div class="notebook"><strong>A little practice, every day</strong><p>Useful phrases become saved words and flashcards when you need them.</p></div><div class="section-title">Your phrases <span>View library</span></div><div class="recent"><span>コーヒーを一杯いただけますか。</span><strong>›</strong></div><div class="recent"><span>駅はどこですか。</span><strong>›</strong></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Speak</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Words</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+        <div class="sample"><p class="sample-label">Result</p><div class="phone paper"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="back">‹ &nbsp; Back to speaking</div><p class="kicker">A phrase for today / 01</p><div class="output"><p class="reading">いっぱい</p><p class="japanese">コーヒーを一杯<br>いただけますか。</p><div class="output-actions"><span class="action">▶</span><span class="action">Copy</span><span class="action">♡ Save</span></div></div><p class="kicker" style="margin-top:25px">Meaning</p><p class="body-copy" style="margin-top:0">Could I have a cup of coffee, please?</p><div class="notebook"><strong>Why this works</strong><p>いただけますか is a polite request. Use it when asking staff for something.</p></div><div class="section-title">Words to keep <span>See all</span></div><div class="study-card"><div><strong>一杯 <small>いっぱい · one cup</small></strong></div><span class="number">1</span></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Speak</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Words</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+      </div><p class="note">Best if Kotoba should feel more like a learning companion. Requires a deliberate brand reset across app and store assets.</p>
+    </section>
+    <section class="direction" id="night-signal">
+      <div class="direction-head"><div><span class="eyebrow">03 / Voice first</span><h2>Night Signal</h2><p>Dark, compact, and recording focused. Speech gets a clear state, while the result keeps reading and listening actions close to the Japanese.</p></div><span class="tag">Boldest direction</span></div>
+      <div class="showcase">
+        <div class="sample"><p class="sample-label">Start</p><div class="phone signal"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="topline"><div class="brand">KOTOBA<span style="color:#b4f6d3">●</span></div><span class="quota">5 remaining</span></div><p class="kicker">Speak naturally</p><h3 class="hero">A thought in English.<br>A phrase in Japanese.</h3><div class="wave"><i style="--h:18px"></i><i style="--h:28px"></i><i style="--h:45px"></i><i style="--h:34px"></i><i style="--h:55px"></i><i style="--h:31px"></i><i style="--h:64px"></i><i style="--h:40px"></i><i style="--h:22px"></i><i style="--h:46px"></i><i style="--h:26px"></i></div><p class="live"><b></b> Ready when you are</p><div class="input"><span class="input-copy muted">Or type your phrase here</span><div class="input-bottom"><span>English to Japanese</span><span class="mini-action">↑</span></div></div><div class="tone-row"><span class="chip active">Neutral</span><span class="chip">Polite</span><span class="chip">Casual</span></div><div class="section-title">Continue learning <span>Saved phrases</span></div><div class="recent">Could I have a cup of coffee? <strong>↗</strong></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Speak</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+        <div class="sample"><p class="sample-label">Result</p><div class="phone signal"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="back">‹ &nbsp; Speak again</div><p class="kicker">Translation ready</p><div class="output"><p class="reading">いっぱい</p><p class="japanese">コーヒーを一杯<br>いただけますか。</p><div class="output-actions"><span class="action">▶ Listen</span><span class="action">Copy</span><span class="action">♡</span></div></div><div class="result-panel"><strong>Natural and polite</strong>Use this when ordering from a café or restaurant.</div><p class="kicker" style="margin-top:25px">You said</p><div class="source">Could I have a cup of coffee, please?</div><div class="section-title">Explore this phrase <span>2 words</span></div><div class="study-card"><div><strong>一杯 <small>いっぱい · one cup</small></strong></div><span>›</span></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Speak</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+      </div><p class="note">Best if voice interaction should be the strongest brand signal. Needs careful light-mode and contrast work before release.</p>
+    </section>
+    <section class="direction" id="gallery-quiet">
+      <div class="direction-head"><div><span class="eyebrow">04 / Your reference</span><h2>Gallery Quiet</h2><p>Inspired by Basic Apple Guy's white canvas, light type, narrow navigation labels, editorial spacing, and restrained borders. Uses the site's exact named font families in CSS.</p></div><span class="tag">Myriad Pro license needed</span></div>
+      <div class="showcase">
+        <div class="sample"><p class="sample-label">Start</p><div class="phone editorial"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="topline"><div class="brand">kotoba</div><span class="quota">05 TRANSLATIONS TODAY</span></div><p class="kicker">SPEAK · TRANSLATE · LEARN</p><h3 class="hero">Find the right words<br>in Japanese.</h3><div class="input"><span class="input-copy muted">What would you like to say?</span><div class="input-bottom"><span>Type in English</span><span class="mini-action">↑</span></div></div><div class="tone-row"><span class="chip active">NEUTRAL</span><span class="chip">POLITE</span><span class="chip">CASUAL</span><span class="chip">MORE</span></div><div class="feature-line">Hold the microphone to speak. Release to translate.</div><div class="section-title">Recent phrases <span>VIEW ALL</span></div><div class="recent"><span>Could I have a cup of coffee?</span><span>↗</span></div><div class="recent"><span>Where is the station?</span><span>↗</span></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>TRANSLATE</span><span class="nav-item"><span class="nav-icon">▤</span>SAVED</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>DICTIONARY</span><span class="nav-item"><span class="nav-icon">⚙</span>SETTINGS</span></div></div></div>
+        <div class="sample"><p class="sample-label">Result</p><div class="phone editorial"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="back">‹ &nbsp; Translate</div><p class="small-meta">01 / TRANSLATION</p><h3 class="hero" style="font-size:27px;margin:7px 0 24px">Your words, made natural.</h3><div class="output"><p class="small-meta">JAPANESE</p><p class="reading">いっぱい</p><p class="japanese">コーヒーを一杯<br>いただけますか。</p><div class="output-actions"><span class="action">▶ LISTEN</span><span class="action">COPY</span><span class="action">♡ SAVE</span></div></div><p class="small-meta" style="margin:25px 0 8px">YOU SAID</p><p class="body-copy" style="margin:0">Could I have a cup of coffee, please?</p><div class="section-title">Learn the phrase <span>2 WORDS</span></div><div class="study-card"><div><strong>一杯 <small>いっぱい · one cup</small></strong></div><span>›</span></div><p class="body-copy muted" style="margin-top:20px">A polite way to ask when ordering at a café or restaurant.</p></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>TRANSLATE</span><span class="nav-item"><span class="nav-icon">▤</span>SAVED</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>DICTIONARY</span><span class="nav-item"><span class="nav-icon">⚙</span>SETTINGS</span></div></div></div>
+      </div><p class="note">Typography: Myriad Pro 300/400 for English content; Roboto Condensed for navigation; Barlow Condensed for metadata. Japanese uses the system Japanese font for legibility.</p>
+    </section>
+    <section class="direction" id="notion-inspired">
+      <div class="direction-head"><div><span class="eyebrow">05 / Your design analysis</span><h2>Workspace Calm</h2><p>Notion-inspired structure for Kotoba: confident navy introduction, compact purple action, clear white workspace, and pastel study cues. The translation still leads the learning content.</p></div><span class="tag">More playful study layer</span></div>
+      <div class="showcase">
+        <div class="sample"><p class="sample-label">Start</p><div class="phone notionish"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="topline" style="margin-bottom:14px"><div class="brand">Kotoba<span style="color:#5645d4">.</span></div><span class="quota">5 LEFT TODAY</span></div><div class="navy-panel"><p class="kicker">SPEAK · TRANSLATE · LEARN</p><h3 class="hero">Turn everyday thoughts into Japanese.</h3><p class="body-copy">Say it your way. We’ll help you make it sound natural.</p></div><div class="input"><span class="input-copy muted">What would you like to say?</span><div class="input-bottom"><span>Type a phrase or hold the mic</span><span class="mini-action">↑</span></div></div><div class="tone-row"><span class="chip active">Neutral</span><span class="chip">Polite</span><span class="chip">Casual</span><span class="chip">More</span></div><div class="section-title">Keep learning <span>SEE SAVED ›</span></div><div class="study-strip"><div class="study-tile yellow">Useful phrases<small>Return to words you saved</small></div><div class="study-tile mint">Flashcards<small>Practice at your pace</small></div></div><div class="section-title">Recent <span>VIEW ALL</span></div><div class="recent">Could I have a cup of coffee? <strong>↗</strong></div></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Translate</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+        <div class="sample"><p class="sample-label">Result</p><div class="phone notionish"><div class="status"><span>9:41</span><span>●●●  ▰</span></div><div class="screen"><div class="back">‹ &nbsp; New translation</div><p class="kicker">JAPANESE</p><div class="output"><p class="reading">いっぱい</p><p class="japanese">コーヒーを一杯<br>いただけますか。</p><div class="output-actions"><span class="action primary">▶ Listen</span><span class="action">Copy</span><span class="action">♡ Save</span></div></div><p class="kicker" style="margin-top:22px">YOUR WORDS</p><p class="body-copy" style="margin-top:0">Could I have a cup of coffee, please?</p><div class="section-title">Make it yours <span>EXPLORE ›</span></div><div class="study-strip"><div class="study-tile lavender">一杯 <small>いっぱい · one cup</small></div><div class="study-tile sky">Polite tone<small>Good for a café order</small></div></div><div class="section-title">Try another way <span>RETRANSLATE ›</span></div><p class="body-copy muted" style="font-size:11px">Change tone without losing your original phrase.</p></div><div class="bottom"><span class="nav-item selected"><span class="nav-icon">⌂</span>Translate</span><span class="nav-item"><span class="nav-icon">▤</span>Saved</span><span class="mic">♩</span><span class="nav-item"><span class="nav-icon">▧</span>Dictionary</span><span class="nav-item"><span class="nav-icon">⚙</span>Settings</span></div></div></div>
+      </div><p class="note">Uses the provided Notion analysis as a direction. It adapts color, geometry, and hierarchy to a native voice app rather than copying a marketing page.</p>
+    </section>
+  </main>
+  <footer class="refs"><strong>References:</strong> <a href="https://www.pinterest.com/search/pins/?q=japanese%20language%20learning%20app%20ui">Pinterest exploration</a> · <a href="https://www.pinterest.com/pin/624030092105327920/">Kana study layout</a> · <a href="https://www.pinterest.com/pin/535013630805233893/">language app layout</a> · <a href="https://basicappleguy.com/">Basic Apple Guy</a> · <a href="https://github.com/wei18/designmd-swift/blob/main/docs/DESIGN-apple-swiftui.md">Apple DESIGN.md format</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/typography">Apple typography guidance</a>. Concepts are original Kotoba layouts, not copies of these references.</footer>
+</body>
+</html>

@@ -17,6 +17,8 @@
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
 		A1000007 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000008 /* FiraCode-Regular.ttf */; };
 		A1000008 /* FiraCode-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FiraCode-Bold.ttf */; };
+		B1000001 /* NotoSansJP[wght].ttf in Resources */ = {isa = PBXBuildFile; fileRef = B2000001 /* NotoSansJP[wght].ttf */; };
+		B1000002 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = B2000002 /* OFL.txt */; };
 		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
@@ -67,6 +69,8 @@
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
 		A2000008 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Regular.ttf"; sourceTree = "<group>"; };
 		A2000009 /* FiraCode-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "FiraCode-Bold.ttf"; sourceTree = "<group>"; };
+		B2000001 /* NotoSansJP[wght].ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoSansJP[wght].ttf"; sourceTree = "<group>"; };
+		B2000002 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A200000C /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
@@ -196,6 +200,8 @@
 			children = (
 				A2000008 /* FiraCode-Regular.ttf */,
 				A2000009 /* FiraCode-Bold.ttf */,
+				B2000001 /* NotoSansJP[wght].ttf */,
+				B2000002 /* OFL.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -302,6 +308,8 @@
 			files = (
 				A1000007 /* FiraCode-Regular.ttf in Resources */,
 				A1000008 /* FiraCode-Bold.ttf in Resources */,
+				B1000001 /* NotoSansJP[wght].ttf in Resources */,
+				B1000002 /* OFL.txt in Resources */,
 				A100001A /* Assets.xcassets in Resources */,
 				E1000007 /* dictionary.db in Resources */,
 			);

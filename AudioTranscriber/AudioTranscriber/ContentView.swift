@@ -1142,7 +1142,7 @@ struct ContentView: View {
                     text: section.content,
                     tokens: section.furiganaTokens,
                     baseFont: section.kind.bodyFont,
-                    readingFont: .caption2.weight(.semibold),
+                    readingFont: JapaneseFont.font(size: 11, relativeTo: .caption2, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)
@@ -1280,8 +1280,8 @@ struct ContentView: View {
                 }
                 FuriganaSentenceText(
                     text: suggestReplyService.suggestedReply,
-                    baseFont: .system(size: 19, weight: .medium, design: .rounded),
-                    readingFont: .system(size: 10, weight: .semibold),
+                    baseFont: JapaneseFont.font(size: 19, weight: .medium),
+                    readingFont: JapaneseFont.font(size: 10, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)
@@ -1589,7 +1589,12 @@ struct ContentView: View {
                     presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
                 } label: {
                     Text(parsed.word)
-                        .font(.custom("FiraCode-Bold", size: 16))
+                        .font(JapaneseFont.font(
+                            for: parsed.word,
+                            size: 16,
+                            weight: .bold,
+                            fallback: .custom("FiraCode-Bold", size: 16)
+                        ))
                         .foregroundColor(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
@@ -1667,7 +1672,7 @@ struct ContentView: View {
                     presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
                 } label: {
                     Text(parsed.reading)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(JapaneseFont.font(size: 13, weight: .medium))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
@@ -2969,7 +2974,12 @@ struct TranslationHistoryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(phrase.sourceText)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(JapaneseFont.font(
+                            for: phrase.sourceText,
+                            size: 15,
+                            weight: .semibold,
+                            fallback: .system(size: 15, weight: .semibold)
+                        ))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -2985,7 +2995,7 @@ struct TranslationHistoryView: View {
                 let preview = japanesePreview(from: phrase.translatedText)
                 if !preview.isEmpty {
                     Text(preview)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(JapaneseFont.font(size: 14, weight: .medium))
                         .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -3163,8 +3173,10 @@ enum TranslationSectionKind: String, Sendable {
     var bodyFont: Font {
         switch self {
         case .japanese:
-            return .title3.weight(.medium)
-        case .furigana, .reading, .correctedEnglish, .plain, .vocabulary:
+            return JapaneseFont.font(size: 20, relativeTo: .title3, weight: .medium)
+        case .furigana:
+            return JapaneseFont.font(size: 17, relativeTo: .body)
+        case .reading, .correctedEnglish, .plain, .vocabulary:
             return .body.monospaced()
         }
     }
@@ -3373,8 +3385,8 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
 
                 FuriganaSentenceText(
                     text: message.japanese,
-                    baseFont: .system(size: 16, weight: .medium, design: .rounded),
-                    readingFont: .system(size: 9, weight: .semibold),
+                    baseFont: JapaneseFont.font(size: 16, weight: .medium),
+                    readingFont: JapaneseFont.font(size: 9, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)

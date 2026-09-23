@@ -4,8 +4,9 @@
 <dict>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Fonts/FiraCode-Regular.ttf</string>
-		<string>Fonts/FiraCode-Bold.ttf</string>
+		<string>FiraCode-Regular.ttf</string>
+		<string>FiraCode-Bold.ttf</string>
+		<string>NotoSansJP[wght].ttf</string>
 	</array>
 </dict>
 </plist>

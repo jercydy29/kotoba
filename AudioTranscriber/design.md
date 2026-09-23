@@ -146,7 +146,7 @@ Fallbacks should keep the same visual hierarchy using theme fills and borders.
 
 ## Typography
 
-The app currently uses system typography, mostly SF Pro with rounded design for brand moments.
+Japanese text uses bundled Noto Sans JP; the rest of the app uses system typography, mostly SF Pro with rounded design for brand moments.
 
 Use:
 

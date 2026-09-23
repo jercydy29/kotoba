@@ -256,12 +256,17 @@ struct FavoritesView: View {
     private func wordRow(_ savedWord: SavedWord) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(savedWord.word)
-                .font(.custom("FiraCode-Bold", size: 16))
+                .font(JapaneseFont.font(
+                    for: savedWord.word,
+                    size: 16,
+                    weight: .bold,
+                    fallback: .custom("FiraCode-Bold", size: 16)
+                ))
                 .foregroundColor(.primary)
 
             if !savedWord.reading.isEmpty {
                 Text("  \(savedWord.reading)")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(JapaneseFont.font(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
             }
 
@@ -522,7 +527,12 @@ private struct FlashcardDecksTab: View {
                                     .background(AppTheme.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(deck.name)
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .font(JapaneseFont.font(
+                                            for: deck.name,
+                                            size: 16,
+                                            weight: .semibold,
+                                            fallback: .system(size: 16, weight: .semibold)
+                                        ))
                                         .foregroundStyle(.primary)
                                     Text("\(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s")")
                                         .font(.system(size: 12, weight: .medium))
@@ -658,7 +668,12 @@ private struct FlashcardImportSheet: View {
                     ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { _, row in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.word)
-                                .font(.headline)
+                                .font(JapaneseFont.font(
+                                    for: row.word,
+                                    size: 17,
+                                    weight: .semibold,
+                                    fallback: .headline
+                                ))
                             Text(row.meaning)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -1076,7 +1091,12 @@ private struct FlashcardsTab: View {
     private func promptContent(for card: Flashcard) -> some View {
         VStack(spacing: 10) {
             Text(card.word)
-                .font(.custom("FiraCode-Bold", size: 38))
+                .font(JapaneseFont.font(
+                    for: card.word,
+                    size: 38,
+                    weight: .bold,
+                    fallback: .custom("FiraCode-Bold", size: 38)
+                ))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.55)
@@ -1115,8 +1135,8 @@ private struct FlashcardsTab: View {
                     FuriganaSentenceText(
                         text: exampleSentence.japanese,
                         tokens: exampleSentence.furiganaTokens,
-                        baseFont: .system(size: 16, weight: .semibold),
-                        readingFont: .system(size: 9, weight: .semibold),
+                        baseFont: JapaneseFont.font(size: 16, weight: .semibold),
+                        readingFont: JapaneseFont.font(size: 9, weight: .semibold),
                         readingColor: colorScheme == .dark
                             ? Color.brandHighlight.opacity(0.90)
                             : Color.brandPrimary.opacity(0.68),
@@ -1140,7 +1160,7 @@ private struct FlashcardsTab: View {
 
     private func readingText(_ reading: String) -> some View {
         Text(reading)
-            .font(.system(size: 18, weight: .semibold))
+            .font(JapaneseFont.font(size: 18, weight: .semibold))
             .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
             .multilineTextAlignment(.center)
     }
@@ -1592,7 +1612,12 @@ private struct SentenceCardRow: View {
             // Header — always visible
             VStack(alignment: .leading, spacing: 4) {
                 Text(translation.sourceText)
-                    .font(.custom("FiraCode-Regular", size: 14))
+                    .font(JapaneseFont.font(
+                        for: translation.sourceText,
+                        size: 14,
+                        weight: .regular,
+                        fallback: .custom("FiraCode-Regular", size: 14)
+                    ))
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1604,7 +1629,7 @@ private struct SentenceCardRow: View {
 
                 if !isExpanded {
                     Text(japanesePreview)
-                        .font(.custom("FiraCode-Regular", size: 13))
+                        .font(JapaneseFont.font(size: 13, weight: .regular))
                         .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -1688,7 +1713,7 @@ private struct SentenceCardRow: View {
                 FuriganaSentenceText(
                     text: section.content,
                     baseFont: section.kind.bodyFont,
-                    readingFont: .system(size: 10, weight: .semibold),
+                    readingFont: JapaneseFont.font(size: 10, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)
@@ -1728,13 +1753,18 @@ private struct SentenceCardRow: View {
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(parsed.word)
-                    .font(.custom("FiraCode-Bold", size: 16))
+                    .font(JapaneseFont.font(
+                        for: parsed.word,
+                        size: 16,
+                        weight: .bold,
+                        fallback: .custom("FiraCode-Bold", size: 16)
+                    ))
                     .foregroundColor(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !parsed.reading.isEmpty {
                     Text(parsed.reading)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(JapaneseFont.font(size: 13, weight: .medium))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

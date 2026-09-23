@@ -340,7 +340,12 @@ struct DictionaryView: View {
                 .foregroundStyle(secondaryIconColor)
 
             TextField("Search word or phrase...", text: $query)
-                .font(.system(size: 15))
+                .font(JapaneseFont.font(
+                    for: query,
+                    size: 15,
+                    weight: .regular,
+                    fallback: .system(size: 15)
+                ))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focused($isSearchFocused)
                 .textInputAutocapitalization(.never)
@@ -941,7 +946,7 @@ struct DictionaryView: View {
         } label: {
             HStack(alignment: .top, spacing: 14) {
                 Text(kanji.kanji)
-                    .font(.system(size: 40, weight: .medium))
+                    .font(JapaneseFont.font(size: 40, weight: .medium))
                     .foregroundStyle(.primary)
                     .frame(width: 52)
 
@@ -955,15 +960,21 @@ struct DictionaryView: View {
                     }
 
                     if !kanji.kunReadings.isEmpty {
-                        Text("Kun: \(kanji.kunReadings.joined(separator: ", "))")
-                            .font(.system(size: 14, weight: .medium))
+                        (
+                            Text("Kun: ").font(.system(size: 14, weight: .medium))
+                            + Text(kanji.kunReadings.joined(separator: ", "))
+                                .font(JapaneseFont.font(size: 14, weight: .medium))
+                        )
                             .foregroundStyle(secondaryIconColor)
                             .lineLimit(1)
                     }
 
                     if !kanji.onReadings.isEmpty {
-                        Text("On: \(kanji.onReadings.joined(separator: ", "))")
-                            .font(.system(size: 14, weight: .medium))
+                        (
+                            Text("On: ").font(.system(size: 14, weight: .medium))
+                            + Text(kanji.onReadings.joined(separator: ", "))
+                                .font(JapaneseFont.font(size: 14, weight: .medium))
+                        )
                             .foregroundStyle(secondaryIconColor)
                             .lineLimit(1)
                     }
@@ -1075,13 +1086,13 @@ struct DictionaryView: View {
     private func primaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(displayWord))
-                .font(.system(size: 18, weight: .semibold))
+                .font(JapaneseFont.font(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(.system(size: 17, weight: .medium))
+                    .font(JapaneseFont.font(size: 17, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
                 }
@@ -1092,13 +1103,13 @@ struct DictionaryView: View {
     private func secondaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(displayWord))
-                .font(.system(size: 16, weight: .medium))
+                .font(JapaneseFont.font(size: 16, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(JapaneseFont.font(size: 15, weight: .medium))
                     .foregroundStyle(secondaryIconColor)
                     .lineLimit(1)
             }
@@ -1109,13 +1120,13 @@ struct DictionaryView: View {
     private func primaryKanaJapaneseLine(primaryText: String, variantForms: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(primaryText))
-                .font(.system(size: 18, weight: .semibold))
+                .font(JapaneseFont.font(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !variantForms.isEmpty {
                 Text(highlightedReading(variantForms.joined(separator: ", ")))
-                    .font(.system(size: 17, weight: .medium))
+                    .font(JapaneseFont.font(size: 17, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
             }
@@ -1481,7 +1492,12 @@ struct DictionaryView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(secondaryIconColor)
             Text(entry.query)
-                .font(.system(size: 16, weight: .semibold))
+                .font(JapaneseFont.font(
+                    for: entry.query,
+                    size: 16,
+                    weight: .semibold,
+                    fallback: .system(size: 16, weight: .semibold)
+                ))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer()
@@ -1849,7 +1865,7 @@ private struct DictionaryHandwritingInputPanel: View {
                                 onCandidateSelected(candidate)
                             } label: {
                                 Text(candidate)
-                                    .font(.system(size: 24, weight: .semibold))
+                                    .font(JapaneseFont.font(size: 24, weight: .semibold))
                                     .foregroundStyle(.primary)
                                     .frame(minWidth: 46, minHeight: 44)
                                     .padding(.horizontal, 6)
