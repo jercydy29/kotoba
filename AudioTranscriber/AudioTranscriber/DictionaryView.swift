@@ -210,12 +210,12 @@ struct DictionaryView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("Dictionary")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(AppTypography.ui(size: 20, weight: .semibold))
 
                     Spacer()
 
                     Button("Done", action: dismissDictionary)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 17, weight: .semibold))
                         .foregroundStyle(primaryIconColor)
                     .buttonStyle(.plain)
                 }
@@ -331,6 +331,7 @@ struct DictionaryView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: inputMode)
+        .font(AppTypography.ui(size: 17, relativeTo: .body))
     }
 
     private var searchBar: some View {
@@ -344,7 +345,7 @@ struct DictionaryView: View {
                     for: query,
                     size: 15,
                     weight: .regular,
-                    fallback: .system(size: 15)
+                    fallback: AppTypography.ui(size: 15)
                 ))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focused($isSearchFocused)
@@ -672,7 +673,7 @@ struct DictionaryView: View {
                             .font(.system(size: 28, weight: .light))
                             .foregroundStyle(tertiaryIconColor)
                         Text(error)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(AppTypography.content(for: error, size: 14, weight: .medium))
                             .foregroundStyle(secondaryIconColor)
                     }
                     .frame(maxWidth: .infinity)
@@ -746,7 +747,7 @@ struct DictionaryView: View {
                 .fill(resultsSectionHeaderBackground)
 
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTypography.ui(size: 13, weight: .semibold))
                 .foregroundStyle(resultsSectionHeaderText)
                 .padding(.horizontal, 12)
         }
@@ -937,7 +938,9 @@ struct DictionaryView: View {
     // MARK: - Kanji Row
 
     private func kanjiRow(_ kanji: KanjiDetail) -> some View {
-        Button {
+        let meanings = kanji.meanings.joined(separator: ", ")
+
+        return Button {
             guard !isRowSelectionBlocked else { return }
             isSearchFocused = false
             retractHandwritingForDetailPresentation()
@@ -952,8 +955,8 @@ struct DictionaryView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     if !kanji.meanings.isEmpty {
-                        Text(kanji.meanings.joined(separator: ", "))
-                            .font(.system(size: 16, weight: .semibold))
+                        Text(meanings)
+                            .font(AppTypography.content(for: meanings, size: 16, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -961,7 +964,7 @@ struct DictionaryView: View {
 
                     if !kanji.kunReadings.isEmpty {
                         (
-                            Text("Kun: ").font(.system(size: 14, weight: .medium))
+                            Text("Kun: ").font(AppTypography.ui(size: 14, weight: .medium))
                             + Text(kanji.kunReadings.joined(separator: ", "))
                                 .font(JapaneseFont.font(size: 14, weight: .medium))
                         )
@@ -971,7 +974,7 @@ struct DictionaryView: View {
 
                     if !kanji.onReadings.isEmpty {
                         (
-                            Text("On: ").font(.system(size: 14, weight: .medium))
+                            Text("On: ").font(AppTypography.ui(size: 14, weight: .medium))
                             + Text(kanji.onReadings.joined(separator: ", "))
                                 .font(JapaneseFont.font(size: 14, weight: .medium))
                         )
@@ -1065,7 +1068,7 @@ struct DictionaryView: View {
 
                 if word.isCommon {
                     Text("C")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(AppTypography.ui(size: 10, weight: .semibold))
                         .foregroundStyle(Color.jade)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
@@ -1140,7 +1143,7 @@ struct DictionaryView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: "; ")
             Text(highlightedText(glossText))
-                .font(.system(size: 18, weight: .semibold))
+                .font(AppTypography.content(for: glossText, size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
@@ -1154,7 +1157,7 @@ struct DictionaryView: View {
                 .joined(separator: ", ")
 
             Text(highlightedText(glossText))
-                .font(.system(size: 16, weight: .medium))
+                .font(AppTypography.content(for: glossText, size: 16, weight: .medium))
                 .foregroundStyle(secondaryIconColor)
                 .lineLimit(1)
         }
@@ -1443,7 +1446,7 @@ struct DictionaryView: View {
                         .font(.system(size: 32, weight: .light))
                         .foregroundStyle(tertiaryIconColor)
                     Text("Search for a Japanese or English word")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(AppTypography.ui(size: 14, weight: .medium))
                         .foregroundStyle(secondaryIconColor)
                 }
                 .frame(maxWidth: .infinity)
@@ -1496,7 +1499,7 @@ struct DictionaryView: View {
                     for: entry.query,
                     size: 16,
                     weight: .semibold,
-                    fallback: .system(size: 16, weight: .semibold)
+                    fallback: AppTypography.ui(size: 16, weight: .semibold)
                 ))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -1514,7 +1517,7 @@ struct DictionaryView: View {
 
     private func historyDateRow(for date: Date) -> some View {
         Text(date.formatted(.dateTime.month(.abbreviated).day().year()))
-            .font(.system(size: 13, weight: .semibold))
+            .font(AppTypography.ui(size: 13, weight: .semibold))
             .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
@@ -1855,7 +1858,7 @@ private struct DictionaryHandwritingInputPanel: View {
                 HStack(spacing: 8) {
                     if candidates.isEmpty {
                         Text(message ?? "Write kanji")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(AppTypography.content(for: message ?? "Write kanji", size: 15, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(height: 44)
                             .padding(.horizontal, 8)

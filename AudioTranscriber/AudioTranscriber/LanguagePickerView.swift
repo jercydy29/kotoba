@@ -9,14 +9,14 @@ struct LanguagePickerView: View {
     private var customHeader: some View {
         ZStack {
             Text("Input Language")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppTypography.ui(size: 17, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
 
             HStack {
                 Spacer()
                 Button(action: { dismiss() }) {
                     Text("Done")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 17, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
@@ -57,7 +57,7 @@ struct LanguagePickerView: View {
                                 Text(language.flag)
                                     .font(.system(size: 24))
                                 Text(language.displayName)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(AppTypography.ui(size: 16, weight: .medium))
                                     .foregroundColor(.primary)
                                 Spacer()
                                 if language.rawValue == selectedLanguage {

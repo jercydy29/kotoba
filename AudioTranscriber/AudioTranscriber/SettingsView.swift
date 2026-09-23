@@ -38,7 +38,7 @@ struct SubmitButtonPreview: View {
         Group {
             if style == "text" {
                 Text("Translate")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTypography.ui(size: 13, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -78,6 +78,7 @@ private struct LinkRow: View {
         Button(action: action) {
             HStack {
                 Text(label)
+                    .font(AppTypography.ui(size: 17, relativeTo: .body))
                     .foregroundStyle(.primary)
                 Spacer()
                 Image(systemName: "chevron.right")
@@ -106,10 +107,10 @@ private struct ProFeatureRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(AppTypography.ui(size: 15, weight: .medium))
                         .foregroundStyle(.primary)
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(AppTypography.ui(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
 
@@ -148,7 +149,7 @@ struct SettingsView: View {
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.headline)
+            .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
             .foregroundStyle(.secondary)
     }
 
@@ -159,14 +160,14 @@ struct SettingsView: View {
     private var customHeader: some View {
         ZStack {
             Text("Settings")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppTypography.ui(size: 17, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
 
             HStack {
                 Spacer()
                 Button(action: { dismiss() }) {
                     Text("Done")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 17, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
@@ -207,9 +208,9 @@ struct SettingsView: View {
                                 .foregroundStyle(AppTheme.heroFill(for: colorScheme))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Kotoba")
-                                    .font(.title3.bold())
+                                    .font(AppTypography.brand(size: 20, relativeTo: .title3, weight: .bold))
                                 Text("Speech to Japanese Translation")
-                                    .font(.subheadline.weight(.medium))
+                                    .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
                         }
@@ -232,6 +233,7 @@ struct SettingsView: View {
                         sectionHeader("Voice Input", systemImage: "mic.fill")
                     } footer: {
                         Text("The language used for speech recognition when recording.")
+                            .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                     }
 
                     // MARK: - Appearance
@@ -278,6 +280,7 @@ struct SettingsView: View {
                         sectionHeader("Translate Button", systemImage: "paperplane.fill")
                     } footer: {
                         Text("Shown below the transcription field when you have text ready to translate.")
+                            .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                     }
 
                     // MARK: - Flashcards
@@ -303,6 +306,7 @@ struct SettingsView: View {
                         sectionHeader("Flashcards", systemImage: "rectangle.stack.fill")
                     } footer: {
                         Text(isSubscribed ? "Choose what appears on each side of saved-word flashcards." : "Flashcard review is included with Kotoba Pro.")
+                            .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                     }
                     .disabled(!isSubscribed)
 
@@ -361,6 +365,7 @@ struct SettingsView: View {
                         sectionHeader("Kotoba Pro", systemImage: "sparkles")
                     } footer: {
                         Text("Voice input, language selection, corrected English, vocabulary extraction, dictionary search, and furigana stay free.")
+                            .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                     }
 
                     #if DEBUG
@@ -375,6 +380,7 @@ struct SettingsView: View {
                         sectionHeader("Developer", systemImage: "hammer.fill")
                     } footer: {
                         Text("Debug-only controls. Hidden in release builds.")
+                            .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                     }
                     #endif
 
@@ -422,6 +428,7 @@ struct SettingsView: View {
                         sectionHeader("About", systemImage: "info.circle")
                     }
                 }
+                .font(AppTypography.ui(size: 17, relativeTo: .body))
                 .scrollContentBackground(.hidden)
                 .background(Color.clear)
                 }

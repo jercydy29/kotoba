@@ -216,6 +216,7 @@ struct WordDetailView: View {
                 dictionaryMatchPresentationOffset = 0
             }
         }
+        .font(AppTypography.ui(size: 17, relativeTo: .body))
     }
 
     private var backgroundColor: Color {
@@ -340,7 +341,7 @@ struct WordDetailView: View {
                     for: currentSearchWord.isEmpty ? initialWord : currentSearchWord,
                     size: 20,
                     weight: .semibold,
-                    fallback: .system(size: 20, weight: .semibold)
+                    fallback: AppTypography.ui(size: 20, weight: .semibold)
                 ))
                 .lineLimit(1)
 
@@ -542,9 +543,9 @@ struct WordDetailView: View {
             ProgressView()
                 .scaleEffect(1.2)
             (
-                Text("Looking up ").font(.system(size: 16, weight: .medium))
+                Text("Looking up ").font(AppTypography.ui(size: 16, weight: .medium))
                 + Text(currentSearchWord).font(JapaneseFont.font(size: 16, weight: .medium))
-                + Text("...").font(.system(size: 16, weight: .medium))
+                + Text("...").font(AppTypography.ui(size: 16, weight: .medium))
             )
                 .foregroundStyle(.secondary)
         }
@@ -557,14 +558,14 @@ struct WordDetailView: View {
                 .font(.system(size: 40))
                 .foregroundStyle(tertiaryIconColor)
             Text("Word not found")
-                .font(.system(size: 18, weight: .semibold))
+                .font(AppTypography.ui(size: 18, weight: .semibold))
                 .foregroundStyle(secondaryIconColor)
             Text(currentSearchWord)
                 .font(JapaneseFont.font(
                     for: currentSearchWord,
                     size: 16,
                     weight: .medium,
-                    fallback: .system(size: 16, weight: .medium)
+                    fallback: AppTypography.ui(size: 16, weight: .medium)
                 ))
                 .foregroundStyle(secondaryIconColor)
         }
@@ -700,16 +701,18 @@ struct WordDetailView: View {
     }
 
     private func generatedPhraseMeaningSection(_ context: VocabularyDetailContext) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let meaning = context.meaning.isEmpty ? "No generated meaning available." : context.meaning
+
+        return VStack(alignment: .leading, spacing: 12) {
             sectionHeader("Meaning")
 
-            Text(context.meaning.isEmpty ? "No generated meaning available." : context.meaning)
-                .font(.system(size: 19, weight: .medium))
+            Text(meaning)
+                .font(AppTypography.content(for: meaning, size: 19, weight: .medium))
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("Generated from the key vocabulary card because the dictionary did not have an exact entry for the full phrase.")
-                .font(.system(size: 14, weight: .medium))
+                .font(AppTypography.ui(size: 14, weight: .medium))
                 .foregroundColor(supportingNoteColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -736,7 +739,7 @@ struct WordDetailView: View {
 
                         if let definition = word.senses.first?.definitions.first, !definition.isEmpty {
                             Text(definition)
-                                .font(.system(size: 14, weight: .medium))
+                                .font(AppTypography.content(for: definition, size: 14, weight: .medium))
                                 .foregroundStyle(secondaryIconColor)
                                 .lineLimit(2)
                         }
@@ -886,7 +889,7 @@ struct WordDetailView: View {
 
     private func tagBadge(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(AppTypography.ui(size: 12, weight: .semibold))
             .foregroundColor(color)
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
@@ -986,18 +989,22 @@ struct WordDetailView: View {
             ForEach(Array(word.senses.enumerated()), id: \.offset) { index, sense in
                 VStack(alignment: .leading, spacing: 6) {
                     if !sense.partsOfSpeech.isEmpty {
-                        Text(sense.partsOfSpeech.joined(separator: ", "))
-                            .font(.system(size: 13, weight: .semibold))
+                        let partsOfSpeech = sense.partsOfSpeech.joined(separator: ", ")
+                        Text(partsOfSpeech)
+                            .font(AppTypography.content(for: partsOfSpeech, size: 13, weight: .semibold))
                             .foregroundColor(Color.brandSecondary.opacity(0.90))
                     }
 
-                    Text("\(circledNumber(index + 1))  \(sense.definitions.joined(separator: "; "))")
-                        .font(.system(size: 18, weight: .medium))
+                    let definition = sense.definitions.joined(separator: "; ")
+                    let text = "\(circledNumber(index + 1))  \(definition)"
+                    Text(text)
+                        .font(AppTypography.content(for: text, size: 18, weight: .medium))
                         .foregroundColor(.primary)
 
                     if !sense.info.isEmpty {
-                        Text(sense.info.joined(separator: ". "))
-                            .font(.system(size: 15, weight: .medium))
+                        let info = sense.info.joined(separator: ". ")
+                        Text(info)
+                            .font(AppTypography.content(for: info, size: 15, weight: .medium))
                             .foregroundColor(supportingNoteColor)
                             .italic()
                     }
@@ -1055,7 +1062,7 @@ struct WordDetailView: View {
                                 for: related,
                                 size: 15,
                                 weight: .medium,
-                                fallback: .system(size: 15, weight: .medium)
+                                fallback: AppTypography.ui(size: 15, weight: .medium)
                             ))
                             .foregroundColor(relatedWordTextColor)
                             .padding(.horizontal, 13)
@@ -1096,19 +1103,20 @@ struct WordDetailView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             if kanji.meanings.isEmpty {
                                 Text("…")
-                                    .font(.system(size: 17, weight: .medium))
+                                    .font(AppTypography.ui(size: 17, weight: .medium))
                                     .foregroundColor(.secondary.opacity(0.55))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
-                                Text(kanji.meanings.joined(separator: ", "))
-                                    .font(.system(size: 17, weight: .medium))
+                                let meanings = kanji.meanings.joined(separator: ", ")
+                                Text(meanings)
+                                    .font(AppTypography.content(for: meanings, size: 17, weight: .medium))
                                     .foregroundColor(.primary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
 
                             if !kanji.kunReadings.isEmpty {
                                 (
-                                    Text("Kun: ").font(.system(size: 15, weight: .medium))
+                                    Text("Kun: ").font(AppTypography.ui(size: 15, weight: .medium))
                                     + Text(kanji.kunReadings.joined(separator: ", "))
                                         .font(JapaneseFont.font(size: 15, weight: .medium))
                                 )
@@ -1118,7 +1126,7 @@ struct WordDetailView: View {
 
                             if !kanji.onReadings.isEmpty {
                                 (
-                                    Text("On: ").font(.system(size: 15, weight: .medium))
+                                    Text("On: ").font(AppTypography.ui(size: 15, weight: .medium))
                                     + Text(kanji.onReadings.joined(separator: ", "))
                                         .font(JapaneseFont.font(size: 15, weight: .medium))
                                 )
@@ -1127,7 +1135,7 @@ struct WordDetailView: View {
                             }
 
                             Text("Open kanji details")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(AppTypography.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(Color.brandSecondary)
                         }
 
@@ -1157,7 +1165,7 @@ struct WordDetailView: View {
                     ForEach(Array(section.forms.enumerated()), id: \.offset) { _, form in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(form.label)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(AppTypography.ui(size: 15, weight: .semibold))
                                 .foregroundColor(conjugationLabelColor)
                                 .frame(width: 142, alignment: .trailing)
 
@@ -1172,7 +1180,7 @@ struct WordDetailView: View {
                                             for: alt,
                                             size: 15,
                                             weight: .medium,
-                                            fallback: .system(size: 15, weight: .medium)
+                                            fallback: AppTypography.ui(size: 15, weight: .medium)
                                         ))
                                         .foregroundColor(conjugationAlternateColor)
                                 }
@@ -1200,7 +1208,7 @@ struct WordDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     furiganaSentenceView(sentence)
                     Text(sentence.english)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(AppTypography.ui(size: 16, weight: .medium))
                         .foregroundColor(secondaryIconColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1224,7 +1232,7 @@ struct WordDetailView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 16, weight: .semibold))
+            .font(AppTypography.ui(size: 16, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 9)
@@ -1239,7 +1247,7 @@ struct WordDetailView: View {
                 ProgressView()
                     .controlSize(.small)
                 Text("Loading \(title.lowercased())...")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(AppTypography.ui(size: 15, weight: .medium))
                     .foregroundColor(.secondary)
             }
             .padding(.vertical, 4)
@@ -1436,6 +1444,7 @@ struct KanjiCharacterDetailScreen: View {
         .task(id: initialDetail.id) {
             await loadKanjiDetail()
         }
+        .font(AppTypography.ui(size: 17, relativeTo: .body))
     }
 
     private var topBar: some View {
@@ -1584,7 +1593,7 @@ struct KanjiCharacterDetailScreen: View {
 
             if detail.kanjiVGSVG == nil {
                 Text("KanjiVG diagram missing for this character. Fallback use local stroke count preview.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.ui(size: 13, weight: .medium))
                     .foregroundStyle(secondaryIconColor)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1611,15 +1620,16 @@ struct KanjiCharacterDetailScreen: View {
                             .font(JapaneseFont.font(size: 86, weight: .medium))
                             .foregroundStyle(.primary)
                         Text("Kanji")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppTypography.ui(size: 13, weight: .semibold))
                             .foregroundStyle(secondaryIconColor)
                     }
                 }
                 .frame(width: 132, height: 132)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(detail.meanings.prefix(3).joined(separator: ", "))
-                        .font(.system(size: 18, weight: .semibold))
+                    let meanings = detail.meanings.prefix(3).joined(separator: ", ")
+                    Text(meanings)
+                        .font(AppTypography.content(for: meanings, size: 18, weight: .semibold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -1654,11 +1664,13 @@ struct KanjiCharacterDetailScreen: View {
     }
 
     private func meaningsSection(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let meanings = detail.meanings.joined(separator: ", ")
+
+        return VStack(alignment: .leading, spacing: 14) {
             sectionHeader("Meaning")
 
-            Text(detail.meanings.joined(separator: ", "))
-                .font(.system(size: 18, weight: .medium))
+            Text(meanings)
+                .font(AppTypography.content(for: meanings, size: 18, weight: .medium))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1730,8 +1742,9 @@ struct KanjiCharacterDetailScreen: View {
                     }
 
                     if !compound.meanings.isEmpty {
-                        Text(compound.meanings.joined(separator: ", "))
-                            .font(.system(size: 15, weight: .medium))
+                        let meanings = compound.meanings.joined(separator: ", ")
+                        Text(meanings)
+                            .font(AppTypography.content(for: meanings, size: 15, weight: .medium))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1746,7 +1759,7 @@ struct KanjiCharacterDetailScreen: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTypography.ui(size: 13, weight: .semibold))
                 .foregroundStyle(Color.brandSecondary)
 
             Text(displayValue)
@@ -1754,7 +1767,7 @@ struct KanjiCharacterDetailScreen: View {
                     for: displayValue,
                     size: 17,
                     weight: .medium,
-                    fallback: .system(size: 17, weight: .medium)
+                    fallback: AppTypography.ui(size: 17, weight: .medium)
                 ))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1763,7 +1776,7 @@ struct KanjiCharacterDetailScreen: View {
 
     private func infoBadge(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(AppTypography.content(for: title, size: 13, weight: .semibold))
             .foregroundStyle(Color.brandSecondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -1773,11 +1786,11 @@ struct KanjiCharacterDetailScreen: View {
     private func metricBadge(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(AppTypography.ui(size: 12, weight: .semibold))
                 .foregroundStyle(Color.brandSecondary)
 
             Text(value)
-                .font(.system(size: 15, weight: .medium))
+                .font(AppTypography.content(for: value, size: 15, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
@@ -1812,7 +1825,7 @@ struct KanjiCharacterDetailScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Text("\(step)")
-                .font(.system(size: 11, weight: .bold))
+                .font(AppTypography.ui(size: 11, weight: .semibold))
                 .foregroundStyle(Color.brandSecondary)
                 .padding(7)
         }
@@ -1839,7 +1852,7 @@ struct KanjiCharacterDetailScreen: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 16, weight: .semibold))
+            .font(AppTypography.ui(size: 16, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 9)

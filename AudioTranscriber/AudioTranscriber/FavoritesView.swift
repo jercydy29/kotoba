@@ -71,7 +71,7 @@ struct FavoritesView: View {
 
                     if let error = store.storageError {
                         Text(error)
-                            .font(.footnote)
+                            .font(AppTypography.content(for: error, size: 13, relativeTo: .footnote))
                             .foregroundStyle(.red)
                             .padding(.horizontal, 20)
                             .padding(.bottom, 8)
@@ -132,6 +132,7 @@ struct FavoritesView: View {
         .onDisappear {
             persistFlashcardGrades(flashcardGrades)
         }
+        .font(AppTypography.ui(size: 17, relativeTo: .body))
     }
 
     // MARK: - Background
@@ -145,14 +146,14 @@ struct FavoritesView: View {
     private var customHeader: some View {
         ZStack {
             Text("Favorites")
-                .font(.system(size: 17, weight: .semibold))
+                .font(AppTypography.ui(size: 17, weight: .semibold))
                 .foregroundStyle(primaryIconColor)
 
             HStack {
                 Spacer()
                 Button(action: { dismiss() }) {
                     Text("Done")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 17, weight: .semibold))
                         .foregroundStyle(primaryIconColor)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
@@ -260,7 +261,7 @@ struct FavoritesView: View {
                     for: savedWord.word,
                     size: 16,
                     weight: .bold,
-                    fallback: .custom("FiraCode-Bold", size: 16)
+                    fallback: AppTypography.ui(size: 16, weight: .bold)
                 ))
                 .foregroundColor(.primary)
 
@@ -274,7 +275,7 @@ struct FavoritesView: View {
 
             if !savedWord.meaning.isEmpty {
                 Text(savedWord.meaning)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.content(for: savedWord.meaning, size: 13, weight: .medium))
                     .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
                     .multilineTextAlignment(.trailing)
             }
@@ -336,17 +337,17 @@ struct FavoritesView: View {
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(tertiaryIconColor)
             Text(title)
-                .font(.headline)
+                .font(AppTypography.content(for: title, size: 17, relativeTo: .headline, weight: .semibold))
                 .foregroundStyle(.primary)
             Text(message)
-                .font(.body)
+                .font(AppTypography.content(for: message, size: 17, relativeTo: .body))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Back to translation") {
                 dismiss()
             }
-            .font(.headline)
+            .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
             .buttonStyle(.borderedProminent)
             Spacer()
         }
@@ -390,11 +391,11 @@ private struct FlashcardDecksTab: View {
                             isAnswerVisible = false
                         } label: {
                             Label("Decks", systemImage: "chevron.left")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(AppTypography.ui(size: 14, weight: .semibold))
                         }
                         Spacer()
                         Text(deck.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(AppTypography.content(for: deck.name, size: 15, weight: .semibold))
                             .lineLimit(1)
                         Spacer()
                         Color.clear.frame(width: 62, height: 1)
@@ -440,7 +441,9 @@ private struct FlashcardDecksTab: View {
         )) {
             Button("OK", role: .cancel) { importError = nil }
         } message: {
-            Text(importError ?? "Unknown error")
+            let message = importError ?? "Unknown error"
+            Text(message)
+                .font(AppTypography.content(for: message, size: 17, relativeTo: .body))
         }
         .alert("Import Complete", isPresented: Binding(
             get: { importSummary != nil },
@@ -448,7 +451,9 @@ private struct FlashcardDecksTab: View {
         )) {
             Button("OK", role: .cancel) { importSummary = nil }
         } message: {
-            Text(importSummary ?? "")
+            let summary = importSummary ?? ""
+            Text(summary)
+                .font(AppTypography.content(for: summary, size: 17, relativeTo: .body))
         }
         .alert("Some Cards Will Be Excluded", isPresented: $showImportLimitWarning) {
             if !importRows.isEmpty {
@@ -462,6 +467,7 @@ private struct FlashcardDecksTab: View {
             }
         } message: {
             Text(importLimitWarningMessage)
+                .font(AppTypography.content(for: importLimitWarningMessage, size: 17, relativeTo: .body))
         }
         .confirmationDialog(
             "Delete \(deckPendingDeletion?.name ?? "Deck")?",
@@ -490,9 +496,9 @@ private struct FlashcardDecksTab: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Your decks")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(AppTypography.ui(size: 20, weight: .semibold))
                     Text("Choose a deck to practice")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(AppTypography.ui(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -500,7 +506,7 @@ private struct FlashcardDecksTab: View {
                     showFileImporter = true
                 } label: {
                     Label("Import", systemImage: "square.and.arrow.down")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(AppTypography.ui(size: 14, weight: .semibold))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 44)
                         .background(AppTheme.cardFill(for: colorScheme), in: Capsule())
@@ -531,11 +537,11 @@ private struct FlashcardDecksTab: View {
                                             for: deck.name,
                                             size: 16,
                                             weight: .semibold,
-                                            fallback: .system(size: 16, weight: .semibold)
+                                            fallback: AppTypography.ui(size: 16, weight: .semibold)
                                         ))
                                         .foregroundStyle(.primary)
                                     Text("\(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s")")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(AppTypography.ui(size: 12, weight: .medium))
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -672,10 +678,10 @@ private struct FlashcardImportSheet: View {
                                     for: row.word,
                                     size: 17,
                                     weight: .semibold,
-                                    fallback: .headline
+                                    fallback: AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold)
                                 ))
                             Text(row.meaning)
-                                .font(.subheadline)
+                                .font(AppTypography.content(for: row.meaning, size: 15, relativeTo: .subheadline))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -688,16 +694,24 @@ private struct FlashcardImportSheet: View {
                 Section("Destination") {
                     Picker("Existing deck", selection: $selectedDeckID) {
                         ForEach(store.flashcardDecks) { deck in
-                            Text(deck.name).tag(deck.id)
+                            Text(deck.name)
+                                .font(AppTypography.content(for: deck.name, size: 17, relativeTo: .body))
+                                .tag(deck.id)
                         }
                     }
                     TextField("Or enter a new deck name", text: $newDeckName)
+                        .font(JapaneseFont.font(
+                            for: newDeckName,
+                            size: 17,
+                            weight: .regular,
+                            fallback: AppTypography.ui(size: 17, relativeTo: .body)
+                        ))
                 }
 
                 Section("Duplicates") {
                     Toggle("Update existing cards", isOn: $updateDuplicates)
                     Text(updateDuplicates ? "Existing meanings and examples will be replaced." : "Existing cards will be skipped.")
-                        .font(.footnote)
+                        .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -878,7 +892,7 @@ private struct FlashcardsTab: View {
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
             Text("Save words to make flashcards")
-                .font(.system(size: 15, weight: .medium))
+                .font(AppTypography.ui(size: 15, weight: .medium))
                 .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
             Spacer()
         }
@@ -897,12 +911,12 @@ private struct FlashcardsTab: View {
                 .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
             Text("Deck done!")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .font(AppTypography.brand(size: 24, weight: .bold))
                 .foregroundStyle(.primary)
 
             VStack(spacing: 12) {
                 Text("You knew \(knewCount) / \(total)")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(AppTypography.ui(size: 17, weight: .semibold))
                     .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
 
                 ZStack(alignment: .leading) {
@@ -919,7 +933,7 @@ private struct FlashcardsTab: View {
                 .frame(height: 10)
 
                 Text("\(percent)%")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTypography.ui(size: 13, weight: .semibold))
                     .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
             }
             .padding(.horizontal, 30)
@@ -942,7 +956,7 @@ private struct FlashcardsTab: View {
     private var progressRow: some View {
         HStack(spacing: 10) {
             Label("\(currentPosition + 1) of \(orderedCards.count)", systemImage: "rectangle.stack.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTypography.ui(size: 13, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
 
             Spacer()
@@ -1012,7 +1026,7 @@ private struct FlashcardsTab: View {
     ) -> some View {
         VStack(spacing: 18) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(AppTypography.ui(size: 11, weight: .semibold))
                 .tracking(1.3)
                 .foregroundStyle(.secondary)
 
@@ -1036,7 +1050,7 @@ private struct FlashcardsTab: View {
             .scrollDisabled(!contentRequiresScrolling(side: side, cardHeight: height))
 
             Text(instruction)
-                .font(.system(size: 12, weight: .medium))
+                .font(AppTypography.ui(size: 12, weight: .medium))
                 .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
         }
         .padding(.horizontal, 22)
@@ -1095,7 +1109,7 @@ private struct FlashcardsTab: View {
                     for: card.word,
                     size: 38,
                     weight: .bold,
-                    fallback: .custom("FiraCode-Bold", size: 38)
+                    fallback: AppTypography.ui(size: 38, weight: .bold)
                 ))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
@@ -1112,9 +1126,11 @@ private struct FlashcardsTab: View {
     }
 
     private func answerContent(for card: Flashcard) -> some View {
-        VStack(spacing: 16) {
-            Text(primaryMeaning(for: card))
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
+        let meaning = primaryMeaning(for: card)
+
+        return VStack(spacing: 16) {
+            Text(meaning)
+                .font(AppTypography.content(for: meaning, size: 24, weight: .semibold))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1125,7 +1141,7 @@ private struct FlashcardsTab: View {
 
             if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: card) {
                 Text(partOfSpeech)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.content(for: partOfSpeech, size: 13, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
                     .multilineTextAlignment(.center)
             }
@@ -1145,7 +1161,7 @@ private struct FlashcardsTab: View {
 
                     if showExampleTranslation {
                         Text(exampleSentence.english)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(AppTypography.ui(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1527,7 +1543,7 @@ private struct FlashcardActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(AppTypography.ui(size: 15, weight: .semibold))
             .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
             .padding(.vertical, 14)
             .background(background, in: Capsule())
@@ -1555,7 +1571,7 @@ private struct FlashcardGradeButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(AppTypography.ui(size: 15, weight: .semibold))
             .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
             .padding(.vertical, 14)
             .background(background, in: Capsule())
@@ -1615,15 +1631,15 @@ private struct SentenceCardRow: View {
                     .font(JapaneseFont.font(
                         for: translation.sourceText,
                         size: 14,
-                        weight: .regular,
-                        fallback: .custom("FiraCode-Regular", size: 14)
+                    weight: .regular,
+                        fallback: AppTypography.ui(size: 14, weight: .regular)
                     ))
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(metadataLabel)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppTypography.ui(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                     .lineLimit(1)
 
@@ -1649,7 +1665,7 @@ private struct SentenceCardRow: View {
 
                         Button(action: onOpenInTranslator) {
                             Label("Open in translator", systemImage: "arrow.uturn.left")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(AppTypography.ui(size: 14, weight: .semibold))
                                 .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 18)
@@ -1698,12 +1714,12 @@ private struct SentenceCardRow: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(section.kind.eyebrow)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppTypography.ui(size: 11, weight: .semibold))
                     .tracking(1.3)
                     .foregroundColor(.secondary)
 
                 Text(section.kind.displayTitle)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(AppTypography.ui(size: 16, weight: .semibold))
                     .foregroundColor(.primary)
             }
 
@@ -1720,7 +1736,7 @@ private struct SentenceCardRow: View {
                 )
             } else {
                 Text(section.content)
-                    .font(section.kind.bodyFont)
+                    .font(AppTypography.content(for: section.content, size: 17, relativeTo: .body))
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1756,8 +1772,8 @@ private struct SentenceCardRow: View {
                     .font(JapaneseFont.font(
                         for: parsed.word,
                         size: 16,
-                        weight: .bold,
-                        fallback: .custom("FiraCode-Bold", size: 16)
+                    weight: .bold,
+                        fallback: AppTypography.ui(size: 16, weight: .bold)
                     ))
                     .foregroundColor(.primary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1775,7 +1791,7 @@ private struct SentenceCardRow: View {
 
             if !parsed.meaning.isEmpty {
                 Text(parsed.meaning)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.content(for: parsed.meaning, size: 13, weight: .medium))
                     .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)

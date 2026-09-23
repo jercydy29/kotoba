@@ -146,25 +146,27 @@ Fallbacks should keep the same visual hierarchy using theme fills and borders.
 
 ## Typography
 
-Japanese text uses bundled Noto Sans JP; the rest of the app uses system typography, mostly SF Pro with rounded design for brand moments.
+The app pairs Manrope for brand text, Inter for English interface text, and bundled Noto Sans JP for Japanese text. Use the same pairing in future app screens and marketing assets.
 
 Use:
 
-- `.font(.system(..., design: .rounded))` for brand names, primary counters, and friendly app identity.
-- Semibold and bold weights for controls and section titles.
-- Medium body text for helper copy, chips, and secondary explanations.
+- Manrope 700–800 for the Kotoba name and major brand headings; Manrope 500–600 for slogans and marketing copy.
+- Inter 400–600 for English body text, settings, summaries, timestamps, and controls. Use Inter 600 for buttons, tabs, compact labels, and heavier English UI emphasis.
+- Noto Sans JP 400–600 for Japanese body text and 700 for Japanese headings.
+- `AppTypography.brand`, `.ui`, and `.content` in SwiftUI. `.content` selects Noto Sans JP when text contains Japanese.
+- Dynamic Type scaling through the `relativeTo:` font helpers when replacing semantic text styles.
 - Small uppercase tracking for the app motto only.
 
 Typical sizes:
 
-- App title: 28pt bold rounded.
+- App title: 28pt Manrope bold.
 - Modal title: 17pt semibold.
-- Paywall title: 22pt bold rounded.
+- Paywall title: 22pt Manrope bold.
 - Body labels: 13pt to 16pt.
 - Helper text: 11pt to 13pt.
 - Icon labels and small metadata: 10pt to 12pt.
 
-Avoid introducing a separate brand font unless the whole app is redesigned around it. The bundled Fira Code files are available, but they are not the current visible brand voice.
+Keep SF Symbols on system fonts so symbol size and weight remain predictable. The unused Fira Code assets have been removed from the app bundle.
 
 ## Icons
 

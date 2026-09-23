@@ -1,6 +1,93 @@
 import SwiftUI
 import UIKit
 
+enum AppTypography {
+    enum Weight {
+        case regular
+        case medium
+        case semibold
+        case bold
+        case extraBold
+    }
+
+    static func ui(size: CGFloat, weight: Weight = .regular) -> Font {
+        .custom(uiPostScriptName(for: weight), size: size)
+    }
+
+    static func ui(size: CGFloat, relativeTo textStyle: Font.TextStyle, weight: Weight = .regular) -> Font {
+        .custom(uiPostScriptName(for: weight), size: size, relativeTo: textStyle)
+    }
+
+    static func brand(size: CGFloat, weight: Weight = .regular) -> Font {
+        .custom(brandPostScriptName(for: weight), size: size)
+    }
+
+    static func brand(size: CGFloat, relativeTo textStyle: Font.TextStyle, weight: Weight = .regular) -> Font {
+        .custom(brandPostScriptName(for: weight), size: size, relativeTo: textStyle)
+    }
+
+    static func content(for text: String, size: CGFloat, weight: Weight = .regular) -> Font {
+        guard JapaneseFont.containsJapanese(in: text) else {
+            return ui(size: size, weight: weight)
+        }
+
+        return japaneseFont(size: size, weight: weight)
+    }
+
+    static func content(
+        for text: String,
+        size: CGFloat,
+        relativeTo textStyle: Font.TextStyle,
+        weight: Weight = .regular
+    ) -> Font {
+        guard JapaneseFont.containsJapanese(in: text) else {
+            return ui(size: size, relativeTo: textStyle, weight: weight)
+        }
+
+        return japaneseFont(size: size, relativeTo: textStyle, weight: weight)
+    }
+
+    private static func uiPostScriptName(for weight: Weight) -> String {
+        switch weight {
+        case .regular: "Inter-Regular"
+        case .medium: "Inter-Medium"
+        case .semibold: "Inter-SemiBold"
+        case .bold, .extraBold: "Inter-SemiBold" // English UI stays within the approved 400–600 range.
+        }
+    }
+
+    private static func brandPostScriptName(for weight: Weight) -> String {
+        switch weight {
+        case .regular, .medium: "Manrope-Medium" // Manrope brand regular starts at weight 500.
+        case .semibold: "Manrope-SemiBold"
+        case .bold: "Manrope-Bold"
+        case .extraBold: "Manrope-ExtraBold"
+        }
+    }
+
+    private static func japaneseFont(size: CGFloat, weight: Weight) -> Font {
+        JapaneseFont.font(size: size, weight: japaneseFontWeight(for: weight))
+    }
+
+    private static func japaneseFont(
+        size: CGFloat,
+        relativeTo textStyle: Font.TextStyle,
+        weight: Weight
+    ) -> Font {
+        JapaneseFont.font(size: size, relativeTo: textStyle, weight: japaneseFontWeight(for: weight))
+    }
+
+    private static func japaneseFontWeight(for weight: Weight) -> JapaneseFont.Weight {
+        switch weight {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .extraBold: .extraBold
+        }
+    }
+}
+
 enum JapaneseFont {
     enum Weight {
         case thin

@@ -40,10 +40,10 @@ struct PaywallView: View {
                             .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
                         Text("Kotoba Pro")
-                            .font(.title2.bold())
+                            .font(AppTypography.brand(size: 22, relativeTo: .title2, weight: .bold))
 
                         Text("Unlock the full experience")
-                            .font(.body.weight(.medium))
+                            .font(AppTypography.brand(size: 16, relativeTo: .body, weight: .medium))
                             .foregroundColor(.secondary)
                     }
                     .padding(.bottom, 2)
@@ -77,7 +77,7 @@ struct PaywallView: View {
 
                     if let message = storeKit.productLoadError {
                         Text(message)
-                            .font(.footnote)
+                            .font(AppTypography.content(for: message, size: 13, relativeTo: .footnote))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -93,7 +93,7 @@ struct PaywallView: View {
                                         .tint(.white)
                                 }
                                 Text(continueLabel)
-                                    .font(.headline)
+                                    .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
                                     .foregroundColor(.white)
                             }
                             .frame(maxWidth: .infinity)
@@ -111,7 +111,7 @@ struct PaywallView: View {
                             Task { await storeKit.loadProducts() }
                         } label: {
                             Text("Retry loading plans")
-                                .font(.headline)
+                                .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 13)
@@ -123,7 +123,7 @@ struct PaywallView: View {
                     }
 
                     Text("Subscription auto-renews until cancelled. Manage in Settings › Apple ID.")
-                        .font(.system(size: 11))
+                        .font(AppTypography.ui(size: 11))
                         .foregroundColor(.secondary.opacity(0.8))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 8)
@@ -132,7 +132,7 @@ struct PaywallView: View {
                         Task { await runRestore() }
                     } label: {
                         Text("Restore Purchases")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(AppTypography.ui(size: 13, weight: .medium))
                             .foregroundColor(.secondary.opacity(0.7))
                             .minimumTapTarget()
                     }
@@ -261,10 +261,10 @@ struct PaywallView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.headline)
+                    .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
 
                 Text(subtitle)
-                    .font(.subheadline.weight(.medium))
+                    .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -308,12 +308,12 @@ struct PaywallView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(labelText)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(AppTypography.ui(size: 15, weight: .semibold))
                             .foregroundColor(.primary)
 
                         if recommended {
                             Text("BEST VALUE")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(AppTypography.ui(size: 9, weight: .semibold))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -323,7 +323,7 @@ struct PaywallView: View {
 
                     if let detail {
                         Text(detail)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(AppTypography.content(for: detail, size: 12, weight: .medium))
                             .foregroundColor(.secondary)
                     }
                 }
@@ -332,10 +332,10 @@ struct PaywallView: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(priceText)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(AppTypography.content(for: priceText, size: 18, weight: .semibold))
                         .foregroundColor(.primary)
                     Text(periodText)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(AppTypography.ui(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                 }
             }

@@ -508,7 +508,7 @@ struct ContentView: View {
             }
 
             Text("SPEAK  ·  TRANSLATE  ·  LEARN")
-                .font(.caption.weight(.bold))
+                .font(AppTypography.brand(size: 12, relativeTo: .caption, weight: .medium))
                 .tracking(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1.5)
                 .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -519,7 +519,7 @@ struct ContentView: View {
 
     private var headerTitle: some View {
         Text("Kotoba")
-            .font(.largeTitle.bold())
+            .font(AppTypography.brand(size: 34, relativeTo: .largeTitle, weight: .bold))
             .foregroundColor(.primary)
     }
 
@@ -531,10 +531,10 @@ struct ContentView: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(freeUsesRemaining)")
-                        .font(.caption.bold())
+                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
                         .foregroundColor(freeUsesRemaining <= 1 ? .red : (colorScheme == .dark ? AppTheme.highlight : .brandPrimary))
                     Text("remaining today")
-                        .font(.caption.weight(.medium))
+                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
                         .foregroundColor(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -565,7 +565,7 @@ struct ContentView: View {
                         Image(systemName: "list.bullet")
                             .font(.system(size: 10, weight: .semibold))
                         Text("View all")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
                     }
                     .foregroundColor(.secondary.opacity(0.75))
                     .padding(.horizontal, 8)
@@ -587,7 +587,12 @@ struct ContentView: View {
                             restoreRecentPhrase(phrase)
                         } label: {
                             Text(phrase.sourceText)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(AppTypography.content(
+                                    for: phrase.sourceText,
+                                    size: 13,
+                                    relativeTo: .footnote,
+                                    weight: .medium
+                                ))
                                 .foregroundColor(.primary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -627,7 +632,11 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     sectionHeader("Tone", systemImage: "text.quote")
                     Text(appliedContextSummary ?? "Neutral")
-                        .font(.subheadline)
+                        .font(AppTypography.content(
+                            for: appliedContextSummary ?? "Neutral",
+                            size: 15,
+                            relativeTo: .subheadline
+                        ))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                     Spacer()
@@ -658,7 +667,7 @@ struct ContentView: View {
                         triggerContextRetranslation(immediate: true)
                     } label: {
                         Text(tag.isEmpty ? "Neutral" : tag)
-                            .font(.subheadline.weight(.medium))
+                            .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
                             .foregroundColor(effectiveContextTag == tag ? .white : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -688,16 +697,21 @@ struct ContentView: View {
             if let appliedContextSummary {
                 HStack(spacing: 6) {
                     Text("Applied")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
                         .foregroundColor(.secondary)
                     Text(appliedContextSummary)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(AppTypography.content(
+                            for: appliedContextSummary,
+                            size: 12,
+                            relativeTo: .caption,
+                            weight: .medium
+                        ))
                         .foregroundColor(colorScheme == .dark ? .brandHighlight : .brandPrimary)
                 }
                 .padding(.horizontal, 4)
             } else {
                 Text("Applied: Neutral / default")
-                    .font(.caption)
+                    .font(AppTypography.ui(size: 12, relativeTo: .caption))
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 4)
             }
@@ -706,10 +720,10 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text("Custom context")
-                            .font(.caption.weight(.semibold))
+                            .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
                             .foregroundColor(.secondary)
                         Text("PRO")
-                            .font(.caption2.bold())
+                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
                             .foregroundColor(colorScheme == .dark ? .brandHighlight : .brandPrimary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -718,7 +732,11 @@ struct ContentView: View {
 
                     ZStack(alignment: .trailing) {
                     TextField("Add guidance", text: $translationContext, axis: .vertical)
-                        .font(.body)
+                        .font(AppTypography.content(
+                            for: translationContext.isEmpty ? "Add guidance" : translationContext,
+                            size: 17,
+                            relativeTo: .body
+                        ))
                         .padding(12)
                         .padding(.trailing, translationContext.isEmpty ? 0 : 28)
                         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
@@ -798,7 +816,7 @@ struct ContentView: View {
                     let shape = Circle()
 
                     Text("Set")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .frame(width: 56, height: 56)
                         .iconSurface(
@@ -831,7 +849,7 @@ struct ContentView: View {
                             .fill(.red)
                             .frame(width: 6, height: 6)
                         Text("Recording")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
                             .foregroundColor(.red)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
@@ -844,7 +862,11 @@ struct ContentView: View {
 
             ZStack(alignment: .trailing) {
                 TextField("Type a phrase", text: $speechRecognizer.transcribedText, axis: .vertical)
-                    .font(.body.monospaced())
+                    .font(AppTypography.content(
+                        for: speechRecognizer.transcribedText.isEmpty ? "Type a phrase" : speechRecognizer.transcribedText,
+                        size: 17,
+                        relativeTo: .body
+                    ))
                     .focused($isTranscriptionFocused)
                     .textInputAutocapitalization(.never)
                     .lineLimit(1...6)
@@ -929,7 +951,7 @@ struct ContentView: View {
                 HStack {
                     Spacer()
                     Text("\(speechRecognizer.transcribedText.count)/500")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
                         .foregroundColor(speechRecognizer.transcribedText.count > 450 ? .brandPrimary : .secondary.opacity(0.5))
 
                     if !speechRecognizer.isRecording {
@@ -938,7 +960,7 @@ struct ContentView: View {
                         } label: {
                             if submitButtonStyle == "text" {
                                 Text("Translate")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
                                     .foregroundStyle(Color.white)
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 8)
@@ -992,7 +1014,7 @@ struct ContentView: View {
             }
 
             Text("Type above, or hold the microphone to speak. Slide away to cancel.")
-                .font(.footnote)
+                .font(AppTypography.ui(size: 13, relativeTo: .footnote))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
@@ -1079,7 +1101,7 @@ struct ContentView: View {
                     ProgressView()
                         .tint(.secondary.opacity(0.4))
                     Text("Translating...")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
                         .foregroundColor(.secondary.opacity(0.35))
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
@@ -1112,12 +1134,12 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.kind.eyebrow)
-                        .font(.caption2.weight(.semibold))
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
                         .tracking(1.3)
                         .foregroundColor(.secondary)
 
                     Text(section.kind.displayTitle)
-                        .font(.headline)
+                        .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
                         .foregroundColor(.primary)
                 }
 
@@ -1149,7 +1171,7 @@ struct ContentView: View {
                 )
             } else {
                 Text(section.content)
-                    .font(section.kind.bodyFont)
+                    .font(AppTypography.content(for: section.content, size: 17, relativeTo: .body))
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1242,7 +1264,7 @@ struct ContentView: View {
                 Divider().opacity(0.25)
                 HStack(spacing: 8) {
                     Text("SUGGESTED REPLY")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
                         .tracking(1.3)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -1289,7 +1311,12 @@ struct ContentView: View {
 
                 if !suggestReplyService.suggestedTranslation.isEmpty {
                     Text(suggestReplyService.suggestedTranslation)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(AppTypography.content(
+                            for: suggestReplyService.suggestedTranslation,
+                            size: 14,
+                            relativeTo: .footnote,
+                            weight: .medium
+                        ))
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1302,7 +1329,7 @@ struct ContentView: View {
 
                 HStack(spacing: 8) {
                     Text("SUGGESTED REPLY")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
                         .tracking(1.3)
                         .foregroundColor(.secondary)
 
@@ -1343,13 +1370,18 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 ProgressView().scaleEffect(0.7)
                 Text("Generating reply…")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
                     .foregroundColor(.secondary)
             }
             .padding(.top, 4)
         } else if let errorMsg = suggestReplyService.errorMessage {
             Text(errorMsg)
-                .font(.system(size: 12, weight: .medium))
+                .font(AppTypography.content(
+                    for: errorMsg,
+                    size: 12,
+                    relativeTo: .caption,
+                    weight: .medium
+                ))
                 .foregroundColor(.red.opacity(0.85))
                 .padding(.top, 4)
         }
@@ -1593,7 +1625,7 @@ struct ContentView: View {
                             for: parsed.word,
                             size: 16,
                             weight: .bold,
-                            fallback: .custom("FiraCode-Bold", size: 16)
+                            fallback: AppTypography.ui(size: 16, weight: .bold)
                         ))
                         .foregroundColor(.primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1612,7 +1644,12 @@ struct ContentView: View {
                         presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
                     } label: {
                         Text(parsed.meaning)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(AppTypography.content(
+                                for: parsed.meaning,
+                                size: 13,
+                                relativeTo: .footnote,
+                                weight: .medium
+                            ))
                             .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
                             .multilineTextAlignment(.trailing)
                             .fixedSize(horizontal: false, vertical: true)
@@ -2217,9 +2254,13 @@ struct ContentView: View {
     }
 
     private func sectionHeader(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+            Text(title)
+                .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
+        }
+        .foregroundStyle(.secondary)
     }
 
     private var sourceLanguageSelector: some View {
@@ -2228,7 +2269,12 @@ struct ContentView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(selectedLanguage.displayName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppTypography.content(
+                        for: selectedLanguage.displayName,
+                        size: 11,
+                        relativeTo: .caption2,
+                        weight: .semibold
+                    ))
                     .foregroundColor(.primary)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
@@ -2262,7 +2308,7 @@ struct ContentView: View {
                 Image(systemName: copiedId == id ? "checkmark" : "doc.on.doc")
                 if copiedId == id {
                     Text("Copied")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
                 }
             }
             .font(.system(size: 11))
@@ -2358,7 +2404,7 @@ struct ContentView: View {
                 }
 
             Text(message)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(AppTypography.content(for: message, size: 14, relativeTo: .footnote, weight: .semibold))
                 .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.86 : 0.78))
                 .multilineTextAlignment(.leading)
                 .lineSpacing(2)
@@ -2532,7 +2578,7 @@ struct ContentView: View {
         .overlay(alignment: .top) {
             if let micHint {
                 Text(micHint)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
@@ -2974,11 +3020,11 @@ struct TranslationHistoryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(phrase.sourceText)
-                        .font(JapaneseFont.font(
+                        .font(AppTypography.content(
                             for: phrase.sourceText,
                             size: 15,
-                            weight: .semibold,
-                            fallback: .system(size: 15, weight: .semibold)
+                            relativeTo: .subheadline,
+                            weight: .semibold
                         ))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
@@ -2987,7 +3033,7 @@ struct TranslationHistoryView: View {
                     Spacer(minLength: 8)
 
                     Text(timeTitle(for: phrase.timestamp))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -3003,7 +3049,12 @@ struct TranslationHistoryView: View {
 
                 if let metadata = metadataLabel(for: phrase) {
                     Text(metadata)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppTypography.content(
+                            for: metadata,
+                            size: 11,
+                            relativeTo: .caption2,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .lineLimit(1)
                         .padding(.horizontal, 8)
@@ -3021,7 +3072,7 @@ struct TranslationHistoryView: View {
 
     private func dateHeader(_ date: Date) -> some View {
         Text(dateTitle(for: date))
-            .font(.system(size: 13, weight: .semibold))
+            .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
             .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
@@ -3035,10 +3086,20 @@ struct TranslationHistoryView: View {
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(AppTypography.content(
+                    for: title,
+                    size: 16,
+                    relativeTo: .subheadline,
+                    weight: .semibold
+                ))
                 .foregroundStyle(.primary)
             Text(message)
-                .font(.system(size: 13, weight: .medium))
+                .font(AppTypography.content(
+                    for: message,
+                    size: 13,
+                    relativeTo: .footnote,
+                    weight: .medium
+                ))
                 .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
@@ -3265,7 +3326,7 @@ struct ReplyCoachSheetView: View {
                 Image(systemName: isLoading ? "sparkles" : "sparkle")
                     .font(.system(size: 14, weight: .semibold))
                 Text(nextSpeaker == .me ? "Generate Me" : "Generate Them")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
             }
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -3338,14 +3399,19 @@ private struct ReplyCoachConversationList: View, Equatable {
             HStack(spacing: 8) {
                 ProgressView().scaleEffect(0.7)
                 Text("Generating...")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
                     .foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
         } else if let errorMessage {
             Text(errorMessage)
-                .font(.system(size: 12, weight: .medium))
+                .font(AppTypography.content(
+                    for: errorMessage,
+                    size: 12,
+                    relativeTo: .caption,
+                    weight: .medium
+                ))
                 .foregroundColor(.red.opacity(0.85))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -3380,7 +3446,7 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(isMine ? "Me" : "Them")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
                     .foregroundColor(.secondary)
 
                 FuriganaSentenceText(
@@ -3394,7 +3460,12 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
 
                 if let translation = message.translation, !translation.isEmpty {
                     Text(translation)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(AppTypography.content(
+                            for: translation,
+                            size: 12,
+                            relativeTo: .caption,
+                            weight: .medium
+                        ))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -2,6 +2,10 @@
 
 Open [the visual board](index.html) in a browser. It contains five original directions, each with a start screen and a translation result. These are static concepts for choosing a direction before SwiftUI work begins.
 
+## Selected typography
+
+The current iOS font pairing is Manrope for brand text, Inter for English UI, and Noto Sans JP for Japanese. See the [font pairing preview](font-pairing-manrope-inter-noto.png) and its [HTML source](font-pairing-manrope-inter-noto.html). This decision supersedes the Myriad Pro font proposal below; the older concepts remain as design history.
+
 The [Gallery Quiet × current UX image](gallery-quiet-current-ux.png) combines the chosen visual direction with the current app's actual single-page flow. It shows idle home and a translated, scrolled state. The image is a generated design mockup; inspectable SwiftUI behavior and exact font rendering still require implementation.
 
 ## Recommendation
