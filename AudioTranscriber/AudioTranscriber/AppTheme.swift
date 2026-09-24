@@ -143,16 +143,17 @@ enum JapaneseFont {
 }
 
 enum AppTheme {
-    static let primary = Color(hex: 0x355872)
-    static let secondary = Color(hex: 0x7AAACE)
-    static let highlight = Color(hex: 0x9CD5FF)
-    static let success = Color(hex: 0x60B39A)
+    // Kotoba palette: ink, indigo, and quiet blue surfaces.
+    static let primary = Color(hex: 0x1C2942)
+    static let secondary = Color(hex: 0x2F67B4)
+    static let highlight = Color(hex: 0xD9E9FA)
+    static let success = Color(hex: 0x2C8B70)
     static let gradeMissTint = Color(hex: 0xCC6B5A)
 
-    private static let lightCanvasTop = Color(hex: 0xF7FBFE)
-    private static let lightCanvasBottom = Color(hex: 0xDCECF8)
-    private static let darkCanvasTop = Color(hex: 0x0C1520)
-    private static let darkCanvasBottom = Color(hex: 0x152A3C)
+    private static let lightCanvasTop = Color(hex: 0xFCFBF8)
+    private static let lightCanvasBottom = Color(hex: 0xF8FAFC)
+    private static let darkCanvasTop = Color(hex: 0x0C1422)
+    private static let darkCanvasBottom = Color(hex: 0x142238)
 
     static func backgroundGradient(for colorScheme: ColorScheme) -> LinearGradient {
         LinearGradient(
@@ -170,38 +171,18 @@ enum AppTheme {
 
     static func cardFill(for colorScheme: ColorScheme) -> AnyShapeStyle {
         if colorScheme == .dark {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.08),
-                        secondary.opacity(0.18),
-                        primary.opacity(0.28),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            return AnyShapeStyle(Color(hex: 0x17243A))
         }
 
-        return AnyShapeStyle(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.96),
-                    highlight.opacity(0.34),
-                    secondary.opacity(0.18),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        return AnyShapeStyle(Color.white.opacity(0.96))
     }
 
     static func controlFill(for colorScheme: ColorScheme) -> AnyShapeStyle {
         if colorScheme == .dark {
-            return AnyShapeStyle(Color.white.opacity(0.08))
+            return AnyShapeStyle(Color.white.opacity(0.07))
         }
 
-        return AnyShapeStyle(Color.white.opacity(0.72))
+        return AnyShapeStyle(Color(hex: 0xF5F8FC))
     }
 
     static func chipFill(for colorScheme: ColorScheme) -> AnyShapeStyle {
@@ -209,35 +190,15 @@ enum AppTheme {
             return cardFill(for: colorScheme)
         }
 
-        return AnyShapeStyle(Color.white.opacity(0.85))
+        return AnyShapeStyle(Color(hex: 0xF2F7FD))
     }
 
     static func iconSurfaceFill(for colorScheme: ColorScheme) -> AnyShapeStyle {
         if colorScheme == .dark {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.10),
-                        highlight.opacity(0.08),
-                        primary.opacity(0.22),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            return AnyShapeStyle(Color(hex: 0x1A2A43))
         }
 
-        return AnyShapeStyle(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.98),
-                    highlight.opacity(0.18),
-                    secondary.opacity(0.10),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        return AnyShapeStyle(Color.white)
     }
 
     static func selectedFill(for colorScheme: ColorScheme) -> AnyShapeStyle {
@@ -254,38 +215,38 @@ enum AppTheme {
 
     static func surfaceBorder(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
-            ? highlight.opacity(0.18)
-            : primary.opacity(0.10)
+            ? highlight.opacity(0.20)
+            : Color(hex: 0xDCE5F0)
     }
 
     static func chromeStroke(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
             ? highlight.opacity(0.24)
-            : Color.white.opacity(0.72)
+            : Color(hex: 0xD8E2F0)
     }
 
     static func glassTint(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
-            ? highlight.opacity(0.14)
-            : Color.white.opacity(0.32)
+            ? highlight.opacity(0.12)
+            : Color(hex: 0xEAF3FE).opacity(0.20)
     }
 
     static func iconGlassTint(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
-            ? highlight.opacity(0.18)
-            : Color.white.opacity(0.40)
+            ? highlight.opacity(0.14)
+            : Color.white.opacity(0.86)
     }
 
     static func surfaceShadow(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
             ? Color.black.opacity(0.30)
-            : primary.opacity(0.10)
+            : primary.opacity(0.06)
     }
 
     static func subtleAccentFill(for colorScheme: ColorScheme) -> Color {
         colorScheme == .dark
-            ? highlight.opacity(0.16)
-            : secondary.opacity(0.16)
+            ? highlight.opacity(0.15)
+            : Color(hex: 0xEAF3FE)
     }
 
     static func primaryIconColor(for colorScheme: ColorScheme) -> Color {
@@ -315,8 +276,8 @@ enum AppTheme {
     static func heroFill(for colorScheme: ColorScheme) -> LinearGradient {
         LinearGradient(
             colors: colorScheme == .dark
-                ? [secondary, highlight]
-                : [primary, secondary],
+                ? [secondary, Color(hex: 0x4C83CC)]
+                : [Color(hex: 0x245CAA), secondary],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -357,16 +318,16 @@ struct AppThemeBackground: View {
             AppTheme.backgroundGradient(for: colorScheme)
 
             Circle()
-                .fill(AppTheme.highlight.opacity(colorScheme == .dark ? 0.14 : 0.22))
-                .frame(width: 280, height: 280)
-                .blur(radius: 36)
-                .offset(x: 150, y: -180)
+                .fill(AppTheme.highlight.opacity(colorScheme == .dark ? 0.06 : 0.07))
+                .frame(width: 230, height: 230)
+                .blur(radius: 48)
+                .offset(x: 190, y: -250)
 
             Circle()
-                .fill(AppTheme.secondary.opacity(colorScheme == .dark ? 0.18 : 0.16))
-                .frame(width: 320, height: 320)
-                .blur(radius: 52)
-                .offset(x: -150, y: 240)
+                .fill(AppTheme.secondary.opacity(colorScheme == .dark ? 0.05 : 0.035))
+                .frame(width: 280, height: 280)
+                .blur(radius: 56)
+                .offset(x: -190, y: 340)
         }
         .ignoresSafeArea()
     }

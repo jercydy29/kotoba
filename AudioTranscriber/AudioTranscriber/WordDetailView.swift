@@ -287,6 +287,14 @@ struct WordDetailView: View {
             : Color.brandPrimary.opacity(0.18)
     }
 
+    private var detailCardFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
+    }
+
+    private var detailCardBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
+    }
+
     private var relatedWordFill: AnyShapeStyle {
         if colorScheme == .dark {
             return AnyShapeStyle(
@@ -337,11 +345,11 @@ struct WordDetailView: View {
             Spacer()
 
             Text(currentSearchWord.isEmpty ? initialWord : currentSearchWord)
-                .font(JapaneseFont.font(
+                .font(AppTypography.content(
                     for: currentSearchWord.isEmpty ? initialWord : currentSearchWord,
                     size: 20,
-                    weight: .semibold,
-                    fallback: AppTypography.ui(size: 20, weight: .semibold)
+                    relativeTo: .title3,
+                    weight: .semibold
                 ))
                 .lineLimit(1)
 
@@ -578,8 +586,8 @@ struct WordDetailView: View {
         ScrollView {
             ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
                 .frame(width: 0, height: 0)
-            VStack(alignment: .leading, spacing: 24) {
-                headerSection(word)
+            VStack(alignment: .leading, spacing: 14) {
+                detailCard { headerSection(word) }
                 detailBodyContent(word)
             }
             .padding(.horizontal, 20)
@@ -591,32 +599,26 @@ struct WordDetailView: View {
 
     @ViewBuilder
     private func detailBodyContent(_ word: JishoWord) -> some View {
-        sectionSeparator
-        definitionsSection(word)
+        detailCard { definitionsSection(word) }
 
         if !kanjiDetails.isEmpty {
-            sectionSeparator
-            kanjiSection
+            detailCard { kanjiSection }
         }
 
         if !word.otherForms.isEmpty {
-            sectionSeparator
-            otherFormsSection(word)
+            detailCard { otherFormsSection(word) }
         }
 
         if let table = conjugationTable {
-            sectionSeparator
-            conjugationSection(table)
+            detailCard { conjugationSection(table) }
         }
 
         if !word.relatedWords.isEmpty {
-            sectionSeparator
-            relatedWordsSection(word)
+            detailCard { relatedWordsSection(word) }
         }
 
         if !exampleSentences.isEmpty {
-            sectionSeparator
-            examplesSection
+            detailCard { examplesSection }
         }
     }
 
@@ -627,19 +629,16 @@ struct WordDetailView: View {
         ScrollView {
             ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
                 .frame(width: 0, height: 0)
-            VStack(alignment: .leading, spacing: 24) {
-                generatedPhraseHeader(context)
-                sectionSeparator
-                generatedPhraseMeaningSection(context)
+            VStack(alignment: .leading, spacing: 14) {
+                detailCard { generatedPhraseHeader(context) }
+                detailCard { generatedPhraseMeaningSection(context) }
 
                 if let dictionaryMatch {
-                    sectionSeparator
-                    generatedPhraseDictionaryMatchSection(dictionaryMatch)
+                    detailCard { generatedPhraseDictionaryMatchSection(dictionaryMatch) }
                 }
 
                 if !kanjiDetails.isEmpty {
-                    sectionSeparator
-                    kanjiSection
+                    detailCard { kanjiSection }
                 }
             }
             .padding(.horizontal, 20)
@@ -656,13 +655,18 @@ struct WordDetailView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.reading.isEmpty ? context.word : context.reading)
-                        .font(JapaneseFont.font(size: 34, weight: .semibold))
+                        .font(AppTypography.content(
+                            for: context.reading.isEmpty ? context.word : context.reading,
+                            size: 34,
+                            relativeTo: .largeTitle,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if !context.reading.isEmpty && context.reading != context.word {
                         Text("【\(context.word)】")
-                            .font(JapaneseFont.font(size: 22, weight: .medium))
+                            .font(AppTypography.content(for: context.word, size: 22, relativeTo: .title2, weight: .medium))
                             .foregroundStyle(Color.brandSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -707,12 +711,12 @@ struct WordDetailView: View {
             sectionHeader("Meaning")
 
             Text(meaning)
-                .font(AppTypography.content(for: meaning, size: 19, weight: .medium))
+                .font(AppTypography.content(for: meaning, size: 19, relativeTo: .body, weight: .medium))
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("Generated from the key vocabulary card because the dictionary did not have an exact entry for the full phrase.")
-                .font(AppTypography.ui(size: 14, weight: .medium))
+                .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
                 .foregroundColor(supportingNoteColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -728,18 +732,23 @@ struct WordDetailView: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(word.reading.isEmpty ? word.word : word.reading)
-                            .font(JapaneseFont.font(size: 18, weight: .semibold))
+                            .font(AppTypography.content(
+                                for: word.reading.isEmpty ? word.word : word.reading,
+                                size: 18,
+                                relativeTo: .title3,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(.primary)
 
                         if !word.reading.isEmpty && word.reading != word.word {
                             Text("【\(word.word)】")
-                                .font(JapaneseFont.font(size: 15, weight: .medium))
+                                .font(AppTypography.content(for: word.word, size: 15, relativeTo: .body, weight: .medium))
                                 .foregroundStyle(Color.brandSecondary)
                         }
 
                         if let definition = word.senses.first?.definitions.first, !definition.isEmpty {
                             Text(definition)
-                                .font(AppTypography.content(for: definition, size: 14, weight: .medium))
+                                .font(AppTypography.content(for: definition, size: 14, relativeTo: .footnote, weight: .medium))
                                 .foregroundStyle(secondaryIconColor)
                                 .lineLimit(2)
                         }
@@ -853,10 +862,15 @@ struct WordDetailView: View {
     private func headerTitle(_ word: JishoWord) -> some View {
         let displayWord = headerDisplayWord(for: word)
         let primaryText = Text(word.reading.isEmpty ? displayWord : word.reading)
-            .font(JapaneseFont.font(size: 34, weight: .semibold))
+            .font(AppTypography.content(
+                for: word.reading.isEmpty ? displayWord : word.reading,
+                size: 34,
+                relativeTo: .largeTitle,
+                weight: .semibold
+            ))
             .foregroundStyle(.primary)
         let bracketedWord = Text("【\(displayWord)】")
-            .font(JapaneseFont.font(size: 22, weight: .medium))
+            .font(AppTypography.content(for: displayWord, size: 22, relativeTo: .title2, weight: .medium))
             .foregroundStyle(Color.brandSecondary)
 
         if !word.reading.isEmpty && word.reading != displayWord {
@@ -991,20 +1005,20 @@ struct WordDetailView: View {
                     if !sense.partsOfSpeech.isEmpty {
                         let partsOfSpeech = sense.partsOfSpeech.joined(separator: ", ")
                         Text(partsOfSpeech)
-                            .font(AppTypography.content(for: partsOfSpeech, size: 13, weight: .semibold))
+                            .font(AppTypography.content(for: partsOfSpeech, size: 13, relativeTo: .footnote, weight: .semibold))
                             .foregroundColor(Color.brandSecondary.opacity(0.90))
                     }
 
                     let definition = sense.definitions.joined(separator: "; ")
                     let text = "\(circledNumber(index + 1))  \(definition)"
                     Text(text)
-                        .font(AppTypography.content(for: text, size: 18, weight: .medium))
+                        .font(AppTypography.content(for: text, size: 18, relativeTo: .body, weight: .medium))
                         .foregroundColor(.primary)
 
                     if !sense.info.isEmpty {
                         let info = sense.info.joined(separator: ". ")
                         Text(info)
-                            .font(AppTypography.content(for: info, size: 15, weight: .medium))
+                            .font(AppTypography.content(for: info, size: 15, relativeTo: .callout, weight: .medium))
                             .foregroundColor(supportingNoteColor)
                             .italic()
                     }
@@ -1231,13 +1245,24 @@ struct WordDetailView: View {
     // MARK: - Section Header
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(AppTypography.ui(size: 16, weight: .semibold))
-            .foregroundStyle(.primary)
+        Text(title.uppercased())
+            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
+            .tracking(1.5)
+            .foregroundStyle(secondaryIconColor)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 9)
-            .padding(.horizontal, 10)
-            .background(AppTheme.subtleAccentFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.bottom, 2)
+    }
+
+    private func detailCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+        return content()
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(detailCardFill, in: shape)
+            .overlay {
+                shape.strokeBorder(detailCardBorder, lineWidth: 0.8)
+            }
     }
 
     private func loadingSection(title: String) -> some View {

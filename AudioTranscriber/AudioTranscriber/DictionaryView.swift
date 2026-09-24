@@ -173,26 +173,20 @@ struct DictionaryView: View {
         AppTheme.tertiaryIconColor(for: colorScheme)
     }
 
-    private var historyHeaderBackground: Color {
-        colorScheme == .dark
-            ? AppTheme.secondary.opacity(0.14)
-            : AppTheme.highlight.opacity(0.26)
+    private var dictionaryCardFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
+    }
+
+    private var dictionaryCardBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
     }
 
     private var historySeparatorTint: Color {
         AppTheme.surfaceBorder(for: colorScheme)
     }
 
-    private var resultsSectionHeaderBackground: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.16)
-            : Color.black.opacity(0.08)
-    }
-
     private var resultsSectionHeaderText: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.78)
-            : Color.black.opacity(0.62)
+        AppTheme.secondaryIconColor(for: colorScheme)
     }
 
     private var currentBottomSafeAreaInset: CGFloat {
@@ -210,14 +204,18 @@ struct DictionaryView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("Dictionary")
-                        .font(AppTypography.ui(size: 20, weight: .semibold))
+                        .font(.system(.title2, design: .serif, weight: .semibold))
+                        .foregroundStyle(primaryIconColor)
 
                     Spacer()
 
                     Button("Done", action: dismissDictionary)
-                        .font(AppTypography.ui(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
                         .foregroundStyle(primaryIconColor)
-                    .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+                        .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -345,7 +343,7 @@ struct DictionaryView: View {
                     for: query,
                     size: 15,
                     weight: .regular,
-                    fallback: AppTypography.ui(size: 15)
+                    fallback: AppTypography.ui(size: 15, relativeTo: .body)
                 ))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focused($isSearchFocused)
@@ -692,7 +690,7 @@ struct DictionaryView: View {
                         kanjiRow(kanjiMatch)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
 
                     if !searchResults.primaryMatches.isEmpty, searchResults.kanjiMatch != nil {
@@ -703,12 +701,11 @@ struct DictionaryView: View {
                     }
 
                     ForEach(searchResults.primaryMatches) { match in
-                        let isLastResult = match.id == searchResults.primaryMatches.last?.id
                         wordRow(match)
                             .listRowBackground(Color.clear)
-                            .listRowSeparator(isLastResult ? .hidden : .visible)
+                            .listRowSeparator(.hidden)
                             .listRowSeparatorTint(historySeparatorTint)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
 
                     if !searchResults.partialMatches.isEmpty {
@@ -718,12 +715,11 @@ struct DictionaryView: View {
                             .listRowInsets(EdgeInsets())
 
                         ForEach(searchResults.partialMatches) { match in
-                            let isLastResult = match.id == searchResults.partialMatches.last?.id
                             wordRow(match)
                                 .listRowBackground(Color.clear)
-                                .listRowSeparator(isLastResult ? .hidden : .visible)
+                                .listRowSeparator(.hidden)
                                 .listRowSeparatorTint(historySeparatorTint)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                         }
                     }
                 }
@@ -742,17 +738,14 @@ struct DictionaryView: View {
     }
 
     private func searchSectionHeader(_ title: String) -> some View {
-        ZStack(alignment: .leading) {
-            Rectangle()
-                .fill(resultsSectionHeaderBackground)
-
-            Text(title)
-                .font(AppTypography.ui(size: 13, weight: .semibold))
-                .foregroundStyle(resultsSectionHeaderText)
-                .padding(.horizontal, 12)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 24)
+        Text(title.uppercased())
+            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
+            .tracking(1.5)
+            .foregroundStyle(resultsSectionHeaderText)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var isNavigationScrollBlocked: Bool {
@@ -990,8 +983,13 @@ struct DictionaryView: View {
                     .foregroundStyle(secondaryIconColor)
                     .padding(.top, 10)
             }
-            .padding(.vertical, 13)
-            .padding(.horizontal, 2)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 13)
+            .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1076,8 +1074,13 @@ struct DictionaryView: View {
                         .accessibilityLabel("Common")
                 }
             }
-            .padding(.vertical, 13)
-            .padding(.horizontal, 2)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1089,13 +1092,13 @@ struct DictionaryView: View {
     private func primaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(displayWord))
-                .font(JapaneseFont.font(size: 18, weight: .semibold))
+                .font(JapaneseFont.font(size: 18, relativeTo: .title3, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(JapaneseFont.font(size: 17, weight: .medium))
+                    .font(JapaneseFont.font(size: 17, relativeTo: .body, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
                 }
@@ -1106,13 +1109,13 @@ struct DictionaryView: View {
     private func secondaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(displayWord))
-                .font(JapaneseFont.font(size: 16, weight: .medium))
+                .font(JapaneseFont.font(size: 16, relativeTo: .body, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(JapaneseFont.font(size: 15, weight: .medium))
+                    .font(JapaneseFont.font(size: 15, relativeTo: .body, weight: .medium))
                     .foregroundStyle(secondaryIconColor)
                     .lineLimit(1)
             }
@@ -1123,13 +1126,13 @@ struct DictionaryView: View {
     private func primaryKanaJapaneseLine(primaryText: String, variantForms: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(highlightedText(primaryText))
-                .font(JapaneseFont.font(size: 18, weight: .semibold))
+                .font(JapaneseFont.font(size: 18, relativeTo: .title3, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             if !variantForms.isEmpty {
                 Text(highlightedReading(variantForms.joined(separator: ", ")))
-                    .font(JapaneseFont.font(size: 17, weight: .medium))
+                    .font(JapaneseFont.font(size: 17, relativeTo: .body, weight: .medium))
                     .foregroundStyle(Color.brandSecondary)
                     .lineLimit(1)
             }
@@ -1143,7 +1146,7 @@ struct DictionaryView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: "; ")
             Text(highlightedText(glossText))
-                .font(AppTypography.content(for: glossText, size: 18, weight: .semibold))
+                .font(AppTypography.content(for: glossText, size: 18, relativeTo: .headline, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
@@ -1157,7 +1160,7 @@ struct DictionaryView: View {
                 .joined(separator: ", ")
 
             Text(highlightedText(glossText))
-                .font(AppTypography.content(for: glossText, size: 16, weight: .medium))
+                .font(AppTypography.content(for: glossText, size: 16, relativeTo: .body, weight: .medium))
                 .foregroundStyle(secondaryIconColor)
                 .lineLimit(1)
         }
@@ -1460,12 +1463,11 @@ struct DictionaryView: View {
                             .listRowInsets(EdgeInsets())
 
                         ForEach(group.entries) { entry in
-                            let isLastEntry = entry.id == group.entries.last?.id
                             historyRow(entry)
                                 .listRowBackground(Color.clear)
-                                .listRowSeparator(isLastEntry ? .hidden : .visible)
+                                .listRowSeparator(.hidden)
                                 .listRowSeparatorTint(historySeparatorTint)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         searchHistory.remove(entry)
@@ -1499,14 +1501,19 @@ struct DictionaryView: View {
                     for: entry.query,
                     size: 16,
                     weight: .semibold,
-                    fallback: AppTypography.ui(size: 16, weight: .semibold)
+                    fallback: AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold)
                 ))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer()
         }
-        .padding(.vertical, 13)
-        .padding(.horizontal, 2)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 13)
+        .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             guard !isRowSelectionBlocked else { return }
@@ -1517,12 +1524,14 @@ struct DictionaryView: View {
 
     private func historyDateRow(for date: Date) -> some View {
         Text(date.formatted(.dateTime.month(.abbreviated).day().year()))
-            .font(AppTypography.ui(size: 13, weight: .semibold))
-            .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
+            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
+            .tracking(1.3)
+            .textCase(.uppercase)
+            .foregroundStyle(resultsSectionHeaderText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-            .padding(.vertical, 3)
-            .background(historyHeaderBackground)
+            .padding(.top, 12)
+            .padding(.bottom, 7)
     }
 
     @ViewBuilder

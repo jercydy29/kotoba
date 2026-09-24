@@ -144,34 +144,33 @@ struct FavoritesView: View {
     // MARK: - Header
 
     private var customHeader: some View {
-        ZStack {
+        HStack(alignment: .firstTextBaseline) {
             Text("Favorites")
-                .font(AppTypography.ui(size: 17, weight: .semibold))
+                .font(.system(.largeTitle, design: .serif))
                 .foregroundStyle(primaryIconColor)
 
-            HStack {
-                Spacer()
-                Button(action: { dismiss() }) {
-                    Text("Done")
-                        .font(AppTypography.ui(size: 17, weight: .semibold))
-                        .foregroundStyle(primaryIconColor)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .iconSurface(
-                            colorScheme: colorScheme,
-                            shape: Capsule(),
-                            tint: AppTheme.iconGlassTint(for: colorScheme),
-                            interactive: false
-                        )
-                        .overlay {
-                            Capsule().strokeBorder(chromeStroke, lineWidth: 0.75)
-                        }
-                        .shadow(color: surfaceShadow, radius: 8, y: 4)
-                }
-                .buttonStyle(.plain)
+            Spacer(minLength: 12)
+
+            Button(action: { dismiss() }) {
+                Text("Done")
+                    .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
+                    .foregroundStyle(primaryIconColor)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .iconSurface(
+                        colorScheme: colorScheme,
+                        shape: Capsule(),
+                        tint: AppTheme.iconGlassTint(for: colorScheme),
+                        interactive: false
+                    )
+                    .overlay {
+                        Capsule().strokeBorder(chromeStroke, lineWidth: 0.75)
+                    }
+                    .shadow(color: surfaceShadow, radius: 8, y: 4)
             }
+            .buttonStyle(.plain)
         }
-        .frame(height: 44)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
     }
 
     // MARK: - Sentences Tab
@@ -288,6 +287,10 @@ struct FavoritesView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(surfaceBorder, lineWidth: 1)
+        }
     }
 
     private func presentWordDetail(for savedWord: SavedWord) {
@@ -495,8 +498,10 @@ private struct FlashcardDecksTab: View {
         VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Your decks")
-                        .font(AppTypography.ui(size: 20, weight: .semibold))
+                    Text("Your decks".uppercased())
+                        .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
                     Text("Choose a deck to practice")
                         .font(AppTypography.ui(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -552,6 +557,10 @@ private struct FlashcardDecksTab: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .background(AppTheme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(AppTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
+                            }
                         }
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
@@ -1697,6 +1706,7 @@ private struct SentenceCardRow: View {
             RoundedRectangle(cornerRadius: 20)
                 .stroke(surfaceBorder, lineWidth: 1)
         )
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme).opacity(0.55), radius: 12, y: 5)
     }
 
     private var expandAnimation: Animation {

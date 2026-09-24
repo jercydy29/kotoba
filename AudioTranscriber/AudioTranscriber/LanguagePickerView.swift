@@ -6,30 +6,29 @@ struct LanguagePickerView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showDictionarySheet = false
 
+    private var languageCardFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
+    }
+
+    private var languageCardBorder: Color {
+        AppTheme.surfaceBorder(for: colorScheme)
+    }
+
     private var customHeader: some View {
         ZStack {
             Text("Input Language")
-                .font(AppTypography.ui(size: 17, weight: .semibold))
+                .font(.system(.title2, design: .serif, weight: .semibold))
                 .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
 
             HStack {
                 Spacer()
                 Button(action: { dismiss() }) {
                     Text("Done")
-                        .font(AppTypography.ui(size: 17, weight: .semibold))
+                        .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
                         .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                         .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .iconSurface(
-                            colorScheme: colorScheme,
-                            shape: Capsule(),
-                            tint: AppTheme.iconGlassTint(for: colorScheme),
-                            interactive: false
-                        )
-                        .overlay {
-                            Capsule().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-                        }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -57,7 +56,7 @@ struct LanguagePickerView: View {
                                 Text(language.flag)
                                     .font(.system(size: 24))
                                 Text(language.displayName)
-                                    .font(AppTypography.ui(size: 16, weight: .medium))
+                                    .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .medium))
                                     .foregroundColor(.primary)
                                 Spacer()
                                 if language.rawValue == selectedLanguage {
@@ -67,11 +66,22 @@ struct LanguagePickerView: View {
                                 }
                             }
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 11)
                             .background(
-                                AppTheme.cardFill(for: colorScheme),
-                                in: RoundedRectangle(cornerRadius: 16)
+                                language.rawValue == selectedLanguage
+                                    ? AppTheme.subtleAccentFill(for: colorScheme).opacity(colorScheme == .dark ? 0.68 : 0.72)
+                                    : languageCardFill,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                             )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(
+                                        language.rawValue == selectedLanguage
+                                            ? Color.brandSecondary.opacity(colorScheme == .dark ? 0.42 : 0.30)
+                                            : languageCardBorder,
+                                        lineWidth: 0.8
+                                    )
+                            }
                         }
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

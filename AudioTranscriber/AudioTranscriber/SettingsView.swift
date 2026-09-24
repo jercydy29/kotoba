@@ -147,45 +147,50 @@ struct SettingsView: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
 
-    private func sectionHeader(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-            .foregroundStyle(.secondary)
+    private func sectionHeader(_ title: String, systemImage _: String) -> some View {
+        Text(title.uppercased())
+            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
+            .tracking(1.5)
+            .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
     }
 
     private var rowBackground: some View {
-        Rectangle().fill(AppTheme.cardFill(for: colorScheme))
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(AppTheme.cardFill(for: colorScheme))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(AppTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
+            }
     }
 
     private var customHeader: some View {
-        ZStack {
+        HStack(alignment: .firstTextBaseline) {
             Text("Settings")
-                .font(AppTypography.ui(size: 17, weight: .semibold))
+                .font(.system(.largeTitle, design: .serif))
                 .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
 
-            HStack {
-                Spacer()
-                Button(action: { dismiss() }) {
-                    Text("Done")
-                        .font(AppTypography.ui(size: 17, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .iconSurface(
-                            colorScheme: colorScheme,
-                            shape: Capsule(),
-                            tint: AppTheme.iconGlassTint(for: colorScheme),
-                            interactive: false
-                        )
-                        .overlay {
-                            Capsule().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-                        }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-                }
-                .buttonStyle(.plain)
+            Spacer(minLength: 12)
+
+            Button(action: { dismiss() }) {
+                Text("Done")
+                    .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
+                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .iconSurface(
+                        colorScheme: colorScheme,
+                        shape: Capsule(),
+                        tint: AppTheme.iconGlassTint(for: colorScheme),
+                        interactive: false
+                    )
+                    .overlay {
+                        Capsule().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+                    }
+                    .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
             }
+            .buttonStyle(.plain)
         }
-        .frame(height: 44)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
     }
 
     var body: some View {
@@ -196,25 +201,26 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     customHeader
                         .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
 
                 Form {
                     // MARK: - App Header
                     Section {
                         HStack(spacing: 14) {
                             Image(systemName: "waveform.circle.fill")
-                                .font(.system(size: 40))
+                                .font(.system(size: 42))
                                 .foregroundStyle(AppTheme.heroFill(for: colorScheme))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Kotoba")
-                                    .font(AppTypography.brand(size: 20, relativeTo: .title3, weight: .bold))
+                                    .font(.system(.title, design: .serif))
+                                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
                                 Text("Speech to Japanese Translation")
                                     .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 10)
                         .listRowBackground(Color.clear)
                     }
 
@@ -403,13 +409,8 @@ struct SettingsView: View {
 
                     // MARK: - About
                     Section {
-                        HStack {
-                            Text("Version")
-                            Spacer()
-                            Text(appVersion)
-                                .foregroundColor(.secondary)
-                        }
-                        .listRowBackground(rowBackground)
+                        Text("Version \(appVersion)")
+                            .listRowBackground(rowBackground)
 
                         LinkRow(label: "Privacy Policy") {
                             if let url = URL(string: "https://kotoba-app.com/privacy") {

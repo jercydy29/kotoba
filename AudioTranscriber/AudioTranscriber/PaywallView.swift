@@ -36,17 +36,18 @@ struct PaywallView: View {
 
                     VStack(spacing: 8) {
                         Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 44))
+                            .font(.system(size: 48))
                             .foregroundStyle(AppTheme.heroFill(for: colorScheme))
 
                         Text("Kotoba Pro")
-                            .font(AppTypography.brand(size: 22, relativeTo: .title2, weight: .bold))
+                            .font(.system(.largeTitle, design: .serif))
+                            .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
 
                         Text("Unlock the full experience")
-                            .font(AppTypography.brand(size: 16, relativeTo: .body, weight: .medium))
+                            .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .medium))
                             .foregroundColor(.secondary)
                     }
-                    .padding(.bottom, 2)
+                    .padding(.bottom, 8)
 
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(features, id: \.title) { feature in
@@ -56,7 +57,11 @@ struct PaywallView: View {
                             featureRow(icon: feature.icon, title: feature.title, subtitle: feature.subtitle)
                         }
                     }
-                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(surfaceBorder, lineWidth: 1)
+                    }
 
                     if storeKit.isLoadingProducts && storeKit.monthlyProduct == nil && storeKit.yearlyProduct == nil {
                         ProgressView()

@@ -125,6 +125,7 @@ struct ContentView: View {
     @StateObject private var recentPhrases = RecentPhraseStore.shared
     @StateObject private var favorites = FavoritesStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var brandTitleSize: CGFloat = 46
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var showTranslationHistory = false
@@ -493,34 +494,41 @@ struct ContentView: View {
     // MARK: - Header
 
     private var headerBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 12) {
+        ZStack(alignment: .topTrailing) {
+            KotobaHeroArtwork()
+                .frame(width: 182, height: 132)
+                .padding(.trailing, -10)
+                .padding(.top, 22)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 8) {
                     headerTitle
-                    Spacer()
+                    Spacer(minLength: 4)
                     quotaButton
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    headerTitle
-                    quotaButton
-                }
+                Text("Speak  ·  Translate  ·  Learn")
+                    .font(AppTypography.brand(size: 12, relativeTo: .caption, weight: .medium))
+                    .tracking(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1.7)
+                    .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, -1)
             }
-
-            Text("SPEAK  ·  TRANSLATE  ·  LEARN")
-                .font(AppTypography.brand(size: 12, relativeTo: .caption, weight: .medium))
-                .tracking(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1.5)
-                .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(minHeight: 140)
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
     }
 
     private var headerTitle: some View {
         Text("Kotoba")
-            .font(AppTypography.brand(size: 34, relativeTo: .largeTitle, weight: .bold))
-            .foregroundColor(.primary)
+            .font(.system(size: brandTitleSize, weight: .bold, design: .serif))
+            .tracking(-1.5)
+            .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.96) : AppTheme.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.68)
     }
 
     @ViewBuilder
@@ -531,16 +539,16 @@ struct ContentView: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(freeUsesRemaining)")
-                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                        .foregroundColor(freeUsesRemaining <= 1 ? .red : (colorScheme == .dark ? AppTheme.highlight : .brandPrimary))
-                    Text("remaining today")
-                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
+                        .foregroundColor(freeUsesRemaining <= 1 ? .red : AppTheme.secondary)
+                    Text("left today")
+                        .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
+                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.78) : AppTheme.primary.opacity(0.82))
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(cardMaterial, in: Capsule())
+                .padding(.horizontal, 13)
+                .padding(.vertical, 9)
+                .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
                 .minimumTapTarget()
             }
         }
@@ -623,7 +631,9 @@ struct ContentView: View {
     // MARK: - Context Card
 
     private var contextCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     isToneExpanded.toggle()
@@ -834,14 +844,25 @@ struct ContentView: View {
             }
             }
         }
+        .padding(14)
+        .background(cardMaterial, in: shape)
+        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 12, y: 4)
     }
 
     // MARK: - Source Card
 
     private var sourceCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                sectionHeader("What would you like to say?", systemImage: "waveform")
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(selectedLanguage.displayName.uppercased())
+                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
+                    .tracking(1.5)
+                    .foregroundColor(AppTheme.secondary.opacity(colorScheme == .dark ? 0.96 : 0.88))
+
+                sourceLanguageSelector
 
                 if speechRecognizer.isRecording {
                     HStack(spacing: 4) {
@@ -857,16 +878,16 @@ struct ContentView: View {
 
                 Spacer()
             }
-            .padding(.horizontal, 4)
             .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
             ZStack(alignment: .trailing) {
-                TextField("Type a phrase", text: $speechRecognizer.transcribedText, axis: .vertical)
+                TextField("Type a phrase to translate…", text: $speechRecognizer.transcribedText, axis: .vertical)
                     .font(AppTypography.content(
                         for: speechRecognizer.transcribedText.isEmpty ? "Type a phrase" : speechRecognizer.transcribedText,
-                        size: 17,
+                        size: 19,
                         relativeTo: .body
                     ))
+                    .foregroundColor(.primary)
                     .focused($isTranscriptionFocused)
                     .textInputAutocapitalization(.never)
                     .lineLimit(1...6)
@@ -884,19 +905,11 @@ struct ContentView: View {
                     .onSubmit {
                         submitTranscription()
                     }
-                    .padding(16)
-                    .padding(.trailing, !speechRecognizer.transcribedText.isEmpty ? 28 : 0)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .textInputSurface(colorScheme: colorScheme, cornerRadius: 24)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24)
-                            .stroke(speechRecognizer.isRecording
-                                    ? Color.red.opacity(0.4)
-                                    : isTranscriptionFocused ? .brandSecondary.opacity(0.85) : Color.clear,
-                                    lineWidth: 1.5)
-                    )
+                    .padding(.vertical, 8)
+                    .padding(.trailing, !speechRecognizer.transcribedText.isEmpty ? 34 : 0)
+                    .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
                     .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
-                    .contentShape(RoundedRectangle(cornerRadius: 24))
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         isTranscriptionFocused = true
                     }
@@ -922,19 +935,14 @@ struct ContentView: View {
                         }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(
-                                translationService.isTranslating
-                                    ? Color.red.opacity(0.7)
-                                    : AppTheme.secondaryIconColor(for: colorScheme)
-                            )
-                            .frame(width: 44, height: 44)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(translationService.isTranslating ? Color.red.opacity(0.7) : AppTheme.secondaryIconColor(for: colorScheme))
+                            .frame(width: 40, height: 44)
                             .contentShape(Rectangle())
                     }
                     .padding(.trailing, 4)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16))
             .background(
                 GeometryReader { proxy in
                     Color.clear.preference(
@@ -947,212 +955,119 @@ struct ContentView: View {
                 isTranscriptionFocused = true
             }
 
-            if !speechRecognizer.transcribedText.isEmpty {
-                HStack {
-                    Spacer()
+            HStack(spacing: 8) {
+                if speechRecognizer.transcribedText.isEmpty {
+                    Text("Type above, or hold the microphone to speak.")
+                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
                     Text("\(speechRecognizer.transcribedText.count)/500")
                         .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
-                        .foregroundColor(speechRecognizer.transcribedText.count > 450 ? .brandPrimary : .secondary.opacity(0.5))
+                        .foregroundColor(speechRecognizer.transcribedText.count > 450 ? AppTheme.secondary : .secondary.opacity(0.7))
+                }
 
-                    if !speechRecognizer.isRecording {
-                        Button {
-                            submitTranscription()
-                        } label: {
+                Spacer(minLength: 8)
+
+                if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
+                    Button {
+                        submitTranscription()
+                    } label: {
+                        Group {
                             if submitButtonStyle == "text" {
                                 Text("Translate")
-                                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
-                                    .foregroundStyle(Color.white)
+                                    .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .semibold))
                                     .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        Capsule()
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: [Color.brandPrimary, Color.brandSecondary],
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing
-                                                )
-                                            )
-                                    )
-                                    .overlay(
-                                        Capsule()
-                                            .stroke(Color.white.opacity(colorScheme == .dark ? 0.18 : 0.35), lineWidth: 1)
-                                    )
-                                    .shadow(color: Color.brandPrimary.opacity(colorScheme == .dark ? 0.55 : 0.35), radius: 6, x: 0, y: 2)
-                                    .contentShape(Capsule())
+                                    .frame(minHeight: 42)
+                                    .background(AppTheme.heroFill(for: colorScheme), in: Capsule())
                             } else {
-                                ZStack {
-                                    Circle()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [Color.brandPrimary, Color.brandSecondary],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                        .frame(width: 36, height: 36)
-                                        .shadow(color: Color.brandPrimary.opacity(colorScheme == .dark ? 0.55 : 0.35), radius: 6, x: 0, y: 2)
-                                        .overlay(
-                                            Circle()
-                                                .stroke(Color.white.opacity(colorScheme == .dark ? 0.18 : 0.35), lineWidth: 1)
-                                        )
-
-                                    Image(systemName: "arrow.up")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(Color.white)
-                                }
-                                .contentShape(Circle())
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .frame(width: 42, height: 42)
+                                    .background(AppTheme.heroFill(for: colorScheme), in: Circle())
                             }
                         }
-                        .disabled(translationService.isTranslating)
-                        .opacity(translationService.isTranslating ? 0.4 : 1.0)
-                        .padding(.leading, 8)
+                        .foregroundStyle(.white)
                     }
+                    .buttonStyle(.plain)
+                    .minimumTapTarget()
+                    .accessibilityLabel("Translate")
+                    .disabled(translationService.isTranslating)
+                    .opacity(translationService.isTranslating ? 0.5 : 1.0)
                 }
-                .padding(.horizontal, 4)
-                .padding(.top, -4)
             }
-
-            Text("Type above, or hold the microphone to speak. Slide away to cancel.")
-                .font(AppTypography.ui(size: 13, relativeTo: .footnote))
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
-
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(cardMaterial, in: shape)
+        .overlay(shape.stroke(speechRecognizer.isRecording ? Color.red.opacity(0.42) : surfaceBorder, lineWidth: 1))
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 14, y: 5)
     }
 
     // MARK: - Translation Cards
 
     private var translationCards: some View {
-        let headerLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-
-        return VStack(alignment: .leading, spacing: 8) {
-            headerLayout {
-                HStack(spacing: 8) {
-                    sectionHeader("Translation", systemImage: "translate")
-
-                    if !translationService.translatedText.isEmpty && translationService.isTranslating {
-                        ProgressView()
-                            .scaleEffect(0.6)
-                            .tint(.secondary)
-                    } else if showCompletionCheck {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundColor(AppTheme.success)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    if !translationService.translatedText.isEmpty {
-                        translationSectionCopyButton(text: translationService.translatedText, id: "all")
-
-                        Button {
-                            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                            guard featureGate.proFeatureDecision() == .allowed else {
-                                showPaywall = true
-                                return
-                            }
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                                favorites.toggleTranslation(
-                                    sourceText: speechRecognizer.transcribedText,
-                                    translatedText: translationService.translatedText,
-                                    sourceLanguage: selectedLanguageRaw,
-                                    contextTag: effectiveContextTag,
-                                    customContext: effectiveCustomContext
-                                )
-                                heartScale["translation"] = 1.3
-                            }
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                                    heartScale["translation"] = 1.0
-                                }
-                            }
-                        } label: {
-                            translationSectionActionIcon(
-                                systemName: isCurrentTranslationSaved ? "heart.fill" : "heart",
-                                isActive: isCurrentTranslationSaved,
-                                scale: heartScale["translation"] ?? 1.0,
-                                activeForeground: Color.white.opacity(0.98),
-                                inactiveForeground: AppTheme.secondaryIconColor(for: colorScheme),
-                                activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18),
-                                activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22),
-                                activeBackground: AppTheme.selectedFill(for: colorScheme)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            isCurrentTranslationSaved
-                                ? "Remove translation from favorites"
-                                : "Save translation to favorites"
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(.horizontal, 4)
-
+        Group {
             if translationService.translatedText.isEmpty && translationService.isTranslating {
                 VStack(spacing: 12) {
-                    ProgressView()
-                        .tint(.secondary.opacity(0.4))
-                    Text("Translating...")
+                    ProgressView().tint(AppTheme.secondary)
+                    Text("Translating…")
                         .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
-                        .foregroundColor(.secondary.opacity(0.35))
+                        .foregroundColor(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
-                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .frame(maxWidth: .infinity, minHeight: 132)
+                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(surfaceBorder, lineWidth: 1))
             } else if !translationService.translatedText.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { index, section in
-                        if index > 0 {
-                            Divider()
-                                .padding(.horizontal, 18)
-                                .opacity(0.18)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Text("TRANSLATION")
+                            .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
+                            .tracking(1.5)
+                            .foregroundStyle(AppTheme.secondary)
+
+                        if translationService.isTranslating {
+                            ProgressView().scaleEffect(0.65).tint(AppTheme.secondary)
+                        } else if showCompletionCheck {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(AppTheme.success)
                         }
 
-                        translationCard(for: section, index: index)
+                        Spacer()
+                        translationSectionCopyButton(text: translationService.translatedText, id: "all")
+                            .accessibilityLabel("Copy full translation")
+                    }
+                    .padding(.horizontal, 4)
+
+                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { _, section in
+                        translationCard(for: section)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    if let japanese = filteredSections.first(where: { $0.kind == .japanese })?.content {
+                        suggestedReplyCard(japanese: japanese)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(surfaceBorder, lineWidth: 1)
-                )
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: translationService.translatedText)
             }
         }
     }
 
-    private func translationCard(for section: TranslationSection, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(section.kind.eyebrow)
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
-                        .tracking(1.3)
-                        .foregroundColor(.secondary)
+    private func translationCard(for section: TranslationSection) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let title = section.kind == .vocabulary ? "KEY VOCABULARY" : section.kind.displayTitle.uppercased()
 
-                    Text(section.kind.displayTitle)
-                        .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-                        .foregroundColor(.primary)
-                }
+        return VStack(alignment: .leading, spacing: section.kind == .japanese ? 16 : 12) {
+            HStack {
+                Text(title)
+                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
+                    .tracking(1.5)
+                    .foregroundStyle(AppTheme.secondary)
 
-                HStack(spacing: 8) {
-                    Spacer()
-                    if section.kind == .japanese {
-                        if !hasSuggestedReply(for: section.content) {
-                            suggestReplyButton(japanese: section.content)
-                        }
-                        replyCoachButton(japanese: section.content)
-                        speechPlaybackButton(for: section.content)
-                    }
+                Spacer()
 
+                if section.kind != .japanese {
                     translationSectionCopyButton(text: section.content, id: section.id)
                 }
             }
@@ -1163,27 +1078,221 @@ struct ContentView: View {
                 FuriganaSentenceText(
                     text: section.content,
                     tokens: section.furiganaTokens,
-                    baseFont: section.kind.bodyFont,
+                    baseFont: JapaneseFont.font(size: 27, relativeTo: .title3, weight: .medium),
                     readingFont: JapaneseFont.font(size: 11, relativeTo: .caption2, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68)
+                        : Color.brandPrimary.opacity(0.68),
+                    alignment: .center
                 )
+                .padding(.vertical, 2)
+
+                Divider().overlay(surfaceBorder)
+                japaneseActionBar(for: section.content)
             } else {
                 Text(section.content)
-                    .font(AppTypography.content(for: section.content, size: 17, relativeTo: .body))
+                    .font(AppTypography.content(for: section.content, size: 18, relativeTo: .body))
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(section.kind.lineSpacing)
             }
-
-            if section.kind == .japanese {
-                suggestedReplyView(japanese: section.content)
-            }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 18)
+        .padding(.vertical, section.kind == .japanese ? 20 : 16)
+        .background(cardMaterial, in: shape)
+        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
+        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 14, y: 5)
+    }
+
+    private func japaneseActionBar(for japanese: String) -> some View {
+        HStack(spacing: 2) {
+            quickActionButton(title: "Listen", icon: "speaker.wave.2.fill") {
+                guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                speechPlayback.toggleJapaneseSpeech(for: japanese)
+            }
+
+            quickActionButton(title: copiedId == "japanese" ? "Copied" : "Copy", icon: copiedId == "japanese" ? "checkmark" : "doc.on.doc") {
+                copyTranslationContent(japanese, id: "japanese")
+            }
+
+            quickActionButton(title: isCurrentTranslationSaved ? "Saved" : "Save", icon: isCurrentTranslationSaved ? "heart.fill" : "heart") {
+                toggleCurrentTranslationSaved()
+            }
+
+            quickActionButton(title: "Reply", icon: "arrowshape.turn.up.left.fill") {
+                guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                guard featureGate.proFeatureDecision() == .allowed else {
+                    showPaywall = true
+                    return
+                }
+                toggleReplyCoach(for: japanese)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func quickActionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(AppTheme.secondary)
+                    .frame(width: 52, height: 52)
+                    .background(AppTheme.iconSurfaceFill(for: colorScheme), in: Circle())
+                    .overlay(Circle().stroke(surfaceBorder, lineWidth: 1))
+
+                Text(title)
+                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
+                    .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.86) : AppTheme.primary.opacity(0.86))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .minimumTapTarget()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func toggleCurrentTranslationSaved() {
+        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+        guard featureGate.proFeatureDecision() == .allowed else {
+            showPaywall = true
+            return
+        }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+            favorites.toggleTranslation(
+                sourceText: speechRecognizer.transcribedText,
+                translatedText: translationService.translatedText,
+                sourceLanguage: selectedLanguageRaw,
+                contextTag: effectiveContextTag,
+                customContext: effectiveCustomContext
+            )
+            heartScale["translation"] = 1.3
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+                heartScale["translation"] = 1.0
+            }
+        }
+    }
+
+    private func suggestedReplyCard(japanese: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("SUGGESTED REPLY")
+                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
+                    .tracking(1.5)
+                    .foregroundStyle(AppTheme.secondary)
+
+                Spacer()
+
+                Text("PRO")
+                    .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+            }
+
+            if !suggestReplyService.suggestedReply.isEmpty && isSuggestedReplyVisible {
+                FuriganaSentenceText(
+                    text: suggestReplyService.suggestedReply,
+                    baseFont: JapaneseFont.font(size: 20, relativeTo: .title3, weight: .medium),
+                    readingFont: JapaneseFont.font(size: 10, relativeTo: .caption2, weight: .semibold),
+                    readingColor: colorScheme == .dark ? AppTheme.highlight : AppTheme.primary.opacity(0.68)
+                )
+
+                if !suggestReplyService.suggestedTranslation.isEmpty {
+                    Text(suggestReplyService.suggestedTranslation)
+                        .font(AppTypography.content(for: suggestReplyService.suggestedTranslation, size: 16, relativeTo: .body))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 8) {
+                    replyCardAction("Suggest another", icon: "arrow.clockwise") {
+                        requestSuggestReply(japanese: japanese)
+                    }
+                    replyCardAction("Copy", icon: "doc.on.doc") {
+                        copyTranslationContent(suggestReplyService.suggestedReply, id: "suggestedReply")
+                    }
+                    Spacer(minLength: 0)
+                }
+            } else if !suggestReplyService.suggestedReply.isEmpty {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { isSuggestedReplyVisible = true }
+                } label: {
+                    Label("Show suggested reply", systemImage: "chevron.down")
+                        .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
+                        .foregroundStyle(AppTheme.secondary)
+                }
+                .buttonStyle(.plain)
+            } else if suggestReplyService.isLoading {
+                HStack(spacing: 10) {
+                    ProgressView().tint(AppTheme.secondary)
+                    Text("Creating a natural reply…")
+                        .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            } else if let error = suggestReplyService.errorMessage {
+                Text(error)
+                    .font(AppTypography.content(for: error, size: 14, relativeTo: .footnote))
+                    .foregroundStyle(.red.opacity(0.85))
+
+                generateSuggestedReplyButton(japanese: japanese)
+            } else {
+                Text("Get a natural Japanese response for this conversation.")
+                    .font(AppTypography.ui(size: 14, relativeTo: .footnote))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                generateSuggestedReplyButton(japanese: japanese)
+            }
+        }
+        .padding(18)
+        .background(cardMaterial, in: shape)
+        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
+    }
+
+    private func generateSuggestedReplyButton(japanese: String) -> some View {
+        Button {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+            guard featureGate.proFeatureDecision() == .allowed else {
+                showPaywall = true
+                return
+            }
+            requestSuggestReply(japanese: japanese)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                Text("Generate suggested reply")
+                    .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .semibold))
+            }
+            .foregroundStyle(AppTheme.secondary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(suggestReplyService.isLoading)
+    }
+
+    private func replyCardAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
+                .foregroundStyle(AppTheme.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func suggestReplyButton(japanese: String) -> some View {
@@ -2267,29 +2376,17 @@ struct ContentView: View {
         Button {
             showLanguagePicker = true
         } label: {
-            HStack(spacing: 8) {
-                Text(selectedLanguage.displayName)
-                    .font(AppTypography.content(
-                        for: selectedLanguage.displayName,
-                        size: 11,
-                        relativeTo: .caption2,
-                        weight: .semibold
-                    ))
-                    .foregroundColor(.primary)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(
-                AppTheme.controlFill(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 14)
-            )
-            .minimumTapTarget()
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+                .frame(width: 34, height: 34)
+                .background(AppTheme.controlFill(for: colorScheme), in: Circle())
+                .overlay(Circle().stroke(surfaceBorder, lineWidth: 0.8))
+                .minimumTapTarget()
         }
         .disabled(speechRecognizer.isRecording)
         .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
+        .accessibilityLabel("Choose source language, \(selectedLanguage.displayName)")
     }
 
     private func copyButton(text: String, id: String) -> some View {
@@ -2320,15 +2417,7 @@ struct ContentView: View {
 
     private func translationSectionCopyButton(text: String, id: String) -> some View {
         Button {
-            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            UIPasteboard.general.string = text
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    if copiedId == id { copiedId = nil }
-                }
-            }
+            copyTranslationContent(text, id: id)
         } label: {
             translationSectionActionIcon(
                 systemName: copiedId == id ? "checkmark" : "doc.on.doc",
@@ -2340,6 +2429,18 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(copiedId == id ? "Copied" : "Copy")
+    }
+
+    private func copyTranslationContent(_ text: String, id: String) {
+        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+        UIPasteboard.general.string = text
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                if copiedId == id { copiedId = nil }
+            }
+        }
     }
 
     @ViewBuilder
@@ -2442,14 +2543,14 @@ struct ContentView: View {
             micButton
 
             HStack {
-                floatingBottomButton(icon: "gearshape.fill", iconSize: 20) {
+                floatingBottomItem(title: "Settings", icon: "gearshape.fill", iconSize: 20) {
                     showSettings = true
                 }
 
                 Spacer()
 
                 HStack(spacing: 12) {
-                    floatingBottomButton(icon: "heart.fill", iconSize: 20) {
+                    floatingBottomItem(title: "Favorites", icon: "heart.fill", iconSize: 20) {
                         if featureGate.proFeatureDecision() == .allowed {
                             showFavorites = true
                         } else {
@@ -2457,13 +2558,33 @@ struct ContentView: View {
                         }
                     }
 
-                    floatingBottomButton(icon: "book.closed", iconSize: 18, isActive: showDictionarySheet) {
+                    floatingBottomItem(title: "Dictionary", icon: "book.closed", iconSize: 18, isActive: showDictionarySheet) {
                         presentDictionary()
                     }
                     .accessibilityLabel("Open dictionary")
                 }
             }
         }
+    }
+
+    private func floatingBottomItem(
+        title: String,
+        icon: String,
+        iconSize: CGFloat,
+        isActive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: 1) {
+            floatingBottomButton(icon: icon, iconSize: iconSize, isActive: isActive, action: action)
+
+            Text(title)
+                .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .medium))
+                .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.78) : AppTheme.primary.opacity(0.76))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityHidden(true)
+        }
+        .frame(minWidth: 60)
     }
 
     @ViewBuilder
@@ -2785,19 +2906,19 @@ struct ContentView: View {
 
     @available(iOS 26, *)
     private var idleGlassMicButton: some View {
-        let shape = Circle()
-
-        return idleMicGlyph
+        Image(systemName: "mic.fill")
+            .font(.system(size: 30, weight: .medium))
+            .foregroundStyle(.white)
             .frame(width: micVisualSize, height: micVisualSize)
-            .iconSurface(
-                colorScheme: colorScheme,
-                shape: shape,
-                tint: AppTheme.iconGlassTint(for: colorScheme)
-            )
+            .background(AppTheme.heroFill(for: colorScheme), in: Circle())
             .overlay {
-                shape.strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.9)
+                Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 2)
             }
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 10, y: 5)
+            .padding(5)
+            .overlay {
+                Circle().strokeBorder(AppTheme.highlight.opacity(colorScheme == .dark ? 0.35 : 0.6), lineWidth: 4)
+            }
+            .shadow(color: AppTheme.secondary.opacity(0.18), radius: 12, y: 5)
     }
 
     private var idleMicGlyph: some View {
@@ -2993,9 +3114,8 @@ struct TranslationHistoryView: View {
                 ForEach(group.phrases) { phrase in
                     historyRow(phrase)
                         .listRowBackground(Color.clear)
-                        .listRowSeparator(.visible)
-                        .listRowSeparatorTint(AppTheme.surfaceBorder(for: colorScheme))
-                        .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
                                 onDelete(phrase)
@@ -3063,8 +3183,14 @@ struct TranslationHistoryView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 12)
+            .padding(14)
             .contentShape(Rectangle())
+            .background(AppTheme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(AppTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
+            }
+            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Restore translation")
@@ -3074,10 +3200,12 @@ struct TranslationHistoryView: View {
         Text(dateTitle(for: date))
             .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
             .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(historyHeaderBackground, in: Capsule())
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
-            .padding(.vertical, 5)
-            .background(historyHeaderBackground)
+            .padding(.vertical, 8)
     }
 
     private func emptyState(icon: String, title: String, message: String) -> some View {
@@ -3147,6 +3275,97 @@ struct TranslationHistoryView: View {
 }
 
 // MARK: - Translation Section
+
+private struct KotobaHeroArtwork: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var ink: Color {
+        colorScheme == .dark ? AppTheme.highlight : AppTheme.secondary
+    }
+
+    private var branch: Color {
+        colorScheme == .dark ? Color(hex: 0xAFC6E5) : Color(hex: 0x253B5B)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+
+            ZStack {
+                Circle()
+                    .trim(from: 0.035, to: 0.94)
+                    .stroke(
+                        AngularGradient(
+                            colors: [ink.opacity(0.98), ink.opacity(0.58), ink.opacity(0.92)],
+                            center: .center,
+                            startAngle: .degrees(-35),
+                            endAngle: .degrees(325)
+                        ),
+                        style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                    )
+                    .frame(width: size.width * 0.68, height: size.width * 0.68)
+                    .rotationEffect(.degrees(-24))
+                    .position(x: size.width * 0.38, y: size.height * 0.68)
+
+                Circle()
+                    .trim(from: 0.10, to: 0.89)
+                    .stroke(ink.opacity(0.34), style: StrokeStyle(lineWidth: 1, dash: [1.5, 3]))
+                    .frame(width: size.width * 0.76, height: size.width * 0.76)
+                    .rotationEffect(.degrees(8))
+                    .position(x: size.width * 0.38, y: size.height * 0.68)
+
+                Canvas { context, canvasSize in
+                    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                        CGPoint(x: canvasSize.width * x, y: canvasSize.height * y)
+                    }
+
+                    var stems = Path()
+                    stems.move(to: point(0.25, 0.84))
+                    stems.addCurve(to: point(0.96, 0.06), control1: point(0.48, 0.72), control2: point(0.75, 0.23))
+                    stems.move(to: point(0.45, 0.62))
+                    stems.addCurve(to: point(0.40, 0.35), control1: point(0.49, 0.49), control2: point(0.44, 0.40))
+                    stems.move(to: point(0.51, 0.57))
+                    stems.addCurve(to: point(0.57, 0.31), control1: point(0.58, 0.47), control2: point(0.57, 0.39))
+                    stems.move(to: point(0.66, 0.42))
+                    stems.addCurve(to: point(0.67, 0.19), control1: point(0.72, 0.33), control2: point(0.68, 0.26))
+                    stems.move(to: point(0.77, 0.29))
+                    stems.addCurve(to: point(0.92, 0.30), control1: point(0.82, 0.36), control2: point(0.88, 0.32))
+                    stems.move(to: point(0.85, 0.18))
+                    stems.addCurve(to: point(0.84, 0.04), control1: point(0.81, 0.12), control2: point(0.83, 0.07))
+                    context.stroke(
+                        stems,
+                        with: .color(branch),
+                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
+                    )
+
+                    let buds: [(CGFloat, CGFloat, CGFloat, CGFloat, Color)] = [
+                        (0.36, 0.34, 0.055, 0.045, ink.opacity(0.88)),
+                        (0.41, 0.31, 0.052, 0.042, branch.opacity(0.76)),
+                        (0.55, 0.28, 0.055, 0.045, ink.opacity(0.78)),
+                        (0.60, 0.25, 0.052, 0.043, branch.opacity(0.75)),
+                        (0.65, 0.16, 0.054, 0.043, ink.opacity(0.84)),
+                        (0.70, 0.17, 0.050, 0.040, branch.opacity(0.74)),
+                        (0.90, 0.27, 0.052, 0.042, ink.opacity(0.82)),
+                        (0.95, 0.29, 0.046, 0.038, branch.opacity(0.74)),
+                        (0.82, 0.03, 0.048, 0.040, ink.opacity(0.82)),
+                        (0.86, 0.07, 0.044, 0.036, branch.opacity(0.72))
+                    ]
+
+                    for (x, y, width, height, color) in buds {
+                        let rect = CGRect(
+                            x: canvasSize.width * x,
+                            y: canvasSize.height * y,
+                            width: canvasSize.width * width,
+                            height: canvasSize.height * height
+                        )
+                        context.fill(Path(ellipseIn: rect), with: .color(color))
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
 
 struct TranslationSection: Identifiable, Sendable {
     let kind: TranslationSectionKind
@@ -3369,7 +3588,7 @@ private struct ReplyCoachConversationList: View, Equatable {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 12) {
                     ForEach(messages) { message in
                         ReplyCoachMessageBubbleView(message: message, colorScheme: colorScheme)
                             .id(message.id)
@@ -3380,8 +3599,8 @@ private struct ReplyCoachConversationList: View, Equatable {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 18)
+                .padding(.top, 16)
+                .padding(.bottom, 20)
             }
             .scrollDisabled(isScrollDisabled)
             .onChange(of: lastMessageID) { messageID in
@@ -3451,8 +3670,8 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
 
                 FuriganaSentenceText(
                     text: message.japanese,
-                    baseFont: JapaneseFont.font(size: 16, weight: .medium),
-                    readingFont: JapaneseFont.font(size: 9, weight: .semibold),
+                    baseFont: JapaneseFont.font(size: 16, relativeTo: .body, weight: .medium),
+                    readingFont: JapaneseFont.font(size: 9, relativeTo: .caption2, weight: .semibold),
                     readingColor: colorScheme == .dark
                         ? Color.brandHighlight.opacity(0.90)
                         : Color.brandPrimary.opacity(0.68)
@@ -3471,12 +3690,13 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(bubbleFill, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.vertical, 12)
+            .background(bubbleFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(strokeColor, lineWidth: 0.75)
             )
+            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 6, y: 3)
 
             if !isMine {
                 Spacer(minLength: 34)
