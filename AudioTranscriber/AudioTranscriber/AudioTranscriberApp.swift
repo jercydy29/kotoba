@@ -5,14 +5,18 @@ struct KotobaApp: App {
     @AppStorage("appTheme") private var appTheme = "system"
     @StateObject private var storeKit = StoreKitManager()
 
+    init() {
+        KotobaChrome.configure()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .tint(.brandSecondary)
+                .tint(KotobaTheme.link)
                 .environmentObject(storeKit)
-                .onAppear { AppTheme.applyInterfaceStyle(for: appTheme) }
+                .onAppear { KotobaAppearance.apply(appTheme) }
                 .onChange(of: appTheme) { newValue in
-                    AppTheme.applyInterfaceStyle(for: newValue)
+                    KotobaAppearance.apply(newValue)
                 }
         }
     }

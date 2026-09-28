@@ -78,6 +78,7 @@ struct WordDetailView: View {
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var featureGate: FeatureAccessGate {
         FeatureAccessGate(isSubscribed: isSubscribed)
@@ -164,10 +165,7 @@ struct WordDetailView: View {
                         )
                     )
                     .offset(x: dictionaryMatchPresentationOffset)
-                    .animation(
-                        .spring(response: 0.32, dampingFraction: 0.88),
-                        value: dictionaryMatchPresentationOffset
-                    )
+                    .animation(KotobaMotion.move(reduceMotion), value: dictionaryMatchPresentationOffset)
                     .zIndex(1)
                 }
 
@@ -184,7 +182,7 @@ struct WordDetailView: View {
                         )
                     )
                     .offset(x: kanjiDetailPresentationOffset)
-                    .animation(.spring(response: 0.32, dampingFraction: 0.88), value: kanjiDetailPresentationOffset)
+                    .animation(KotobaMotion.move(reduceMotion), value: kanjiDetailPresentationOffset)
                     .zIndex(1)
                 }
             }
@@ -216,11 +214,11 @@ struct WordDetailView: View {
                 dictionaryMatchPresentationOffset = 0
             }
         }
-        .font(AppTypography.ui(size: 17, relativeTo: .body))
+        .kotobaFont(.body)
     }
 
     private var backgroundColor: Color {
-        AppTheme.screenBackground(for: colorScheme)
+        KotobaTheme.canvas
     }
 
     private var activeGeneratedPhraseContext: VocabularyDetailContext? {
@@ -233,135 +231,15 @@ struct WordDetailView: View {
         return vocabularyContext
     }
 
-    private var glassTint: Color {
-        AppTheme.glassTint(for: colorScheme)
-    }
-
-    private var chromeStroke: Color {
-        AppTheme.chromeStroke(for: colorScheme)
-    }
-
-    private var surfaceShadow: Color {
-        AppTheme.surfaceShadow(for: colorScheme)
-    }
-
-    private var primaryIconColor: Color {
-        AppTheme.primaryIconColor(for: colorScheme)
-    }
-
-    private var secondaryIconColor: Color {
-        AppTheme.secondaryIconColor(for: colorScheme)
-    }
-
-    private var tertiaryIconColor: Color {
-        AppTheme.tertiaryIconColor(for: colorScheme)
-    }
-
-    private var sectionSeparatorColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.10)
-            : Color.brandPrimary.opacity(0.14)
-    }
-
-    private var supportingNoteColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.76)
-            : Color.brandPrimary.opacity(0.72)
-    }
-
-    private var furiganaTextColor: Color {
-        colorScheme == .dark
-            ? Color.brandHighlight.opacity(0.90)
-            : Color.brandPrimary.opacity(0.68)
-    }
-
-    private var relatedWordTextColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.96)
-            : Color.brandPrimary.opacity(0.92)
-    }
-
-    private var relatedWordBorderColor: Color {
-        colorScheme == .dark
-            ? Color.brandHighlight.opacity(0.32)
-            : Color.brandPrimary.opacity(0.18)
-    }
-
-    private var detailCardFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
-    }
-
-    private var detailCardBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var relatedWordFill: AnyShapeStyle {
-        if colorScheme == .dark {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        Color.brandSecondary.opacity(0.34),
-                        Color.brandPrimary.opacity(0.42),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-        }
-
-        return AnyShapeStyle(
-            LinearGradient(
-                colors: [
-                    Color.brandHighlight.opacity(0.42),
-                    Color.brandSecondary.opacity(0.20),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-    }
-
-    private var conjugationLabelColor: Color {
-        colorScheme == .dark
-            ? Color.brandHighlight.opacity(0.94)
-            : Color.brandPrimary.opacity(0.86)
-    }
-
-    private var conjugationAlternateColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.82)
-            : Color.brandPrimary.opacity(0.70)
-    }
-
     private var topBar: some View {
         HStack(spacing: 12) {
-            Button {
-                dismissDetail()
-            } label: {
-                circularControlButton(icon: "chevron.left", iconSize: 16, size: 42)
-            }
-            .buttonStyle(.plain)
-
+            KotobaBackButton(action: dismissDetail)
             Spacer()
-
-            Text(currentSearchWord.isEmpty ? initialWord : currentSearchWord)
-                .font(AppTypography.content(
-                    for: currentSearchWord.isEmpty ? initialWord : currentSearchWord,
-                    size: 20,
-                    relativeTo: .title3,
-                    weight: .semibold
-                ))
-                .lineLimit(1)
-
-            Spacer()
-
-            Color.clear
-                .frame(width: 44, height: 44)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(backgroundColor.opacity(0.96))
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
+        .background(backgroundColor)
     }
 
     private func dismissDetail() {
@@ -369,6 +247,12 @@ struct WordDetailView: View {
     }
 
     private func dismissDetail(to containerWidth: CGFloat) {
+        guard !reduceMotion else {
+            isPresented = false
+            horizontalDragOffset = 0
+            isEdgeSwipeActive = false
+            return
+        }
         withAnimation(.easeOut(duration: HorizontalNavigationGestureProfile.dismissDuration)) {
             horizontalDragOffset = containerWidth
         }
@@ -466,7 +350,7 @@ struct WordDetailView: View {
             return
         }
 
-        withAnimation(HorizontalNavigationGestureProfile.settleAnimation) {
+        withKotobaAnimation(reduceMotion ? nil : HorizontalNavigationGestureProfile.settleAnimation) {
             horizontalDragOffset = 0
         }
     }
@@ -482,11 +366,11 @@ struct WordDetailView: View {
     private func presentDictionaryMatch(_ word: JishoWord) {
         guard !isDetailRowSelectionBlocked else { return }
 
-        dictionaryMatchPresentationOffset = UIScreen.main.bounds.width
+        dictionaryMatchPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
         presentedDictionaryMatch = word
 
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                 dictionaryMatchPresentationOffset = 0
             }
         }
@@ -501,11 +385,11 @@ struct WordDetailView: View {
         // Show the summary immediately and slide in. The expanded data
         // (compounds + stroke-order SVG) is fetched below and merged in
         // when ready, so the user never sees a loading spinner.
-        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
+        kanjiDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
         selectedKanjiDetail = kanjiDetail
 
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                 kanjiDetailPresentationOffset = 0
             }
         }
@@ -547,78 +431,82 @@ struct WordDetailView: View {
     // MARK: - States
 
     private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            (
-                Text("Looking up ").font(AppTypography.ui(size: 16, weight: .medium))
-                + Text(currentSearchWord).font(JapaneseFont.font(size: 16, weight: .medium))
-                + Text("...").font(AppTypography.ui(size: 16, weight: .medium))
-            )
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading) {
+            KotobaLoadingLine(text: "Looking up \(currentSearchWord)…")
+            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .kotobaPageInsets()
+        .padding(.top, 16)
     }
 
     private var notFoundView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "character.book.closed")
-                .font(.system(size: 40))
-                .foregroundStyle(tertiaryIconColor)
-            Text("Word not found")
-                .font(AppTypography.ui(size: 18, weight: .semibold))
-                .foregroundStyle(secondaryIconColor)
-            Text(currentSearchWord)
-                .font(JapaneseFont.font(
-                    for: currentSearchWord,
-                    size: 16,
-                    weight: .medium,
-                    fallback: AppTypography.ui(size: 16, weight: .medium)
-                ))
-                .foregroundStyle(secondaryIconColor)
+        ScrollView {
+            KotobaEmptyState(
+                icon: .wordBook,
+                title: "No dictionary entry",
+                message: "“\(currentSearchWord)” isn’t in the offline dictionary. Try its dictionary form, or search for part of the phrase."
+            ) {
+                Button("Back") {
+                    dismissDetail()
+                }
+                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+            }
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.top, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Detail Content
 
+    private var isDetailScrollBlocked: Bool {
+        isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0
+    }
+
     private func detailContent(_ word: JishoWord) -> some View {
         ScrollView {
-            ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+            ScrollViewGestureBlocker(isBlocking: isDetailScrollBlocked)
                 .frame(width: 0, height: 0)
-            VStack(alignment: .leading, spacing: 14) {
-                detailCard { headerSection(word) }
+            VStack(alignment: .leading, spacing: 32) {
+                headerSection(word)
                 detailBodyContent(word)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-            .padding(.top, 12)
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.bottom, 40)
+            .padding(.top, 8)
         }
-        .scrollDisabled(isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+        .scrollDisabled(isDetailScrollBlocked)
     }
 
     @ViewBuilder
     private func detailBodyContent(_ word: JishoWord) -> some View {
-        detailCard { definitionsSection(word) }
+        definitionsSection(word)
 
         if !kanjiDetails.isEmpty {
-            detailCard { kanjiSection }
+            kanjiSection
         }
 
         if !word.otherForms.isEmpty {
-            detailCard { otherFormsSection(word) }
+            otherFormsSection(word)
         }
 
         if let table = conjugationTable {
-            detailCard { conjugationSection(table) }
+            conjugationSection(table)
         }
 
         if !word.relatedWords.isEmpty {
-            detailCard { relatedWordsSection(word) }
+            relatedWordsSection(word)
         }
 
         if !exampleSentences.isEmpty {
-            detailCard { examplesSection }
+            examplesSection
+        } else if isLoadingExampleSentences {
+            VStack(alignment: .leading, spacing: 8) {
+                KotobaSectionHeading("Examples")
+                KotobaLoadingLine(text: "Loading examples…")
+            }
         }
     }
 
@@ -627,146 +515,119 @@ struct WordDetailView: View {
         dictionaryMatch: JishoWord?
     ) -> some View {
         ScrollView {
-            ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+            ScrollViewGestureBlocker(isBlocking: isDetailScrollBlocked)
                 .frame(width: 0, height: 0)
-            VStack(alignment: .leading, spacing: 14) {
-                detailCard { generatedPhraseHeader(context) }
-                detailCard { generatedPhraseMeaningSection(context) }
+            VStack(alignment: .leading, spacing: 32) {
+                generatedPhraseHeader(context)
+                generatedPhraseMeaningSection(context)
 
                 if let dictionaryMatch {
-                    detailCard { generatedPhraseDictionaryMatchSection(dictionaryMatch) }
+                    generatedPhraseDictionaryMatchSection(dictionaryMatch)
                 }
 
                 if !kanjiDetails.isEmpty {
-                    detailCard { kanjiSection }
+                    kanjiSection
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-            .padding(.top, 12)
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.bottom, 40)
+            .padding(.top, 8)
         }
-        .scrollDisabled(isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
+        .scrollDisabled(isDetailScrollBlocked)
     }
 
     private func generatedPhraseHeader(_ context: VocabularyDetailContext) -> some View {
         let isSaved = favorites.isWordSaved(word: context.word, reading: context.reading)
+        let isSpeaking = speechPlayback.isSpeaking && speechPlayback.activeText == context.word
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(context.reading.isEmpty ? context.word : context.reading)
-                        .font(AppTypography.content(
-                            for: context.reading.isEmpty ? context.word : context.reading,
-                            size: 34,
-                            relativeTo: .largeTitle,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 12) {
+            titleBlock(
+                primary: context.reading.isEmpty ? context.word : context.reading,
+                secondary: !context.reading.isEmpty && context.reading != context.word ? context.word : nil
+            )
 
-                    if !context.reading.isEmpty && context.reading != context.word {
-                        Text("【\(context.word)】")
-                            .font(AppTypography.content(for: context.word, size: 22, relativeTo: .title2, weight: .medium))
-                            .foregroundStyle(Color.brandSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .layoutPriority(1)
+            FlowLayout(spacing: 6, lineSpacing: 4) {
+                KotobaTag(text: "Phrase")
+                KotobaTag(text: "From your translation")
+            }
 
-                Spacer()
-
-                Button {
-                    speechPlayback.toggleJapaneseSpeech(for: context.word)
-                } label: {
-                    speechPlaybackButton(isActive: speechPlayback.isSpeaking && speechPlayback.activeText == context.word)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    speechPlayback.isSpeaking && speechPlayback.activeText == context.word
-                        ? "Stop reading phrase"
-                        : "Read phrase aloud"
-                )
-
-                Button {
+            detailActionRow(
+                isSpeaking: isSpeaking,
+                isSaved: isSaved,
+                listenLabel: isSpeaking ? "Stop reading phrase" : "Read phrase aloud",
+                onListen: { speechPlayback.toggleJapaneseSpeech(for: context.word) },
+                onSave: {
                     guard featureGate.proFeatureDecision() == .allowed else {
                         showPaywall = true
                         return
                     }
                     favorites.toggleWord(word: context.word, reading: context.reading, meaning: context.meaning)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    favoriteButton(isSaved: isSaved)
                 }
-                .buttonStyle(.plain)
-            }
-
-            tagBadge("Phrase", color: .secondary)
+            )
         }
     }
 
     private func generatedPhraseMeaningSection(_ context: VocabularyDetailContext) -> some View {
         let meaning = context.meaning.isEmpty ? "No generated meaning available." : context.meaning
 
-        return VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Meaning")
+        return VStack(alignment: .leading, spacing: 10) {
+            KotobaSectionHeading("Meaning")
 
             Text(meaning)
-                .font(AppTypography.content(for: meaning, size: 19, relativeTo: .body, weight: .medium))
-                .foregroundColor(.primary)
+                .kotobaFont(.body)
+                .foregroundStyle(KotobaTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
 
-            Text("Generated from the key vocabulary card because the dictionary did not have an exact entry for the full phrase.")
-                .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
-                .foregroundColor(supportingNoteColor)
-                .fixedSize(horizontal: false, vertical: true)
+            KotobaCallout(icon: .info) {
+                Text("This meaning comes from your translation’s key vocabulary. The offline dictionary has no exact entry for the full phrase.")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     private func generatedPhraseDictionaryMatchSection(_ word: JishoWord) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Dictionary Match")
+        VStack(alignment: .leading, spacing: 4) {
+            KotobaSectionHeading("Dictionary match")
 
             Button {
                 presentDictionaryMatch(word)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(word.reading.isEmpty ? word.word : word.reading)
-                            .font(AppTypography.content(
-                                for: word.reading.isEmpty ? word.word : word.reading,
-                                size: 18,
-                                relativeTo: .title3,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(.primary)
+                            .kotobaFont(.listTitle, weight: .semibold)
+                            .foregroundStyle(KotobaTheme.textPrimary)
 
                         if !word.reading.isEmpty && word.reading != word.word {
                             Text("【\(word.word)】")
-                                .font(AppTypography.content(for: word.word, size: 15, relativeTo: .body, weight: .medium))
-                                .foregroundStyle(Color.brandSecondary)
+                                .kotobaFont(.property)
+                                .foregroundStyle(KotobaTheme.textSecondary)
                         }
 
                         if let definition = word.senses.first?.definitions.first, !definition.isEmpty {
                             Text(definition)
-                                .font(AppTypography.content(for: definition, size: 14, relativeTo: .footnote, weight: .medium))
-                                .foregroundStyle(secondaryIconColor)
-                                .lineLimit(2)
+                                .kotobaFont(.listPreview)
+                                .foregroundStyle(KotobaTheme.textPrimary)
+                                .lineLimit(3)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(secondaryIconColor)
+                    KotobaSymbol(.chevronRight, size: 16)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                 }
-                .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(AppTheme.controlFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KotobaPressStyle())
             .allowsHitTesting(!isDetailRowSelectionBlocked)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the dictionary entry")
         }
     }
 
@@ -785,27 +646,37 @@ struct WordDetailView: View {
         } else {
             isSaved = favorites.isWordSaved(word: word.word, reading: word.reading)
         }
+        let displayWord = headerDisplayWord(for: word)
+        let isSpeaking = speechPlayback.isSpeaking && speechPlayback.activeText == word.word
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                headerTitle(word)
-                    .layoutPriority(1)
+        return VStack(alignment: .leading, spacing: 12) {
+            titleBlock(
+                primary: word.reading.isEmpty ? displayWord : word.reading,
+                secondary: !word.reading.isEmpty && word.reading != displayWord ? displayWord : nil
+            )
 
-                Spacer()
+            if word.jlptLevel != nil || word.senses.first?.partsOfSpeech.first != nil || word.isCommon {
+                FlowLayout(spacing: 6, lineSpacing: 4) {
+                    if let jlpt = word.jlptLevel {
+                        KotobaTag(text: jlpt)
+                    }
 
-                Button {
-                    speechPlayback.toggleJapaneseSpeech(for: word.word)
-                } label: {
-                    speechPlaybackButton(isActive: speechPlayback.isSpeaking && speechPlayback.activeText == word.word)
+                    if word.isCommon {
+                        KotobaTag(text: "Common")
+                    }
+
+                    if let pos = word.senses.first?.partsOfSpeech.first {
+                        KotobaTag(text: pos)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    speechPlayback.isSpeaking && speechPlayback.activeText == word.word
-                        ? "Stop reading word"
-                        : "Read word aloud"
-                )
+            }
 
-                Button {
+            detailActionRow(
+                isSpeaking: isSpeaking,
+                isSaved: isSaved,
+                listenLabel: isSpeaking ? "Stop reading word" : "Read word aloud",
+                onListen: { speechPlayback.toggleJapaneseSpeech(for: word.word) },
+                onSave: {
                     guard featureGate.proFeatureDecision() == .allowed else {
                         showPaywall = true
                         return
@@ -823,26 +694,57 @@ struct WordDetailView: View {
                         favorites.toggleWord(word: word.word, reading: word.reading, meaning: meaning)
                     }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    favoriteButton(isSaved: isSaved)
                 }
-                .buttonStyle(.plain)
-            }
+            )
+        }
+    }
 
-            HStack(spacing: 8) {
-                if let jlpt = word.jlptLevel {
-                    tagBadge(jlpt, color: .vermillion)
-                }
+    /// The document heading: the reading as the title and the written form beside or below it.
+    private func titleBlock(primary: String, secondary: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(primary)
+                .kotobaFont(KotobaTextStyle.detailTitle.size(30))
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
 
-                if let pos = word.senses.first?.partsOfSpeech.first {
-                    tagBadge(pos, color: .secondary)
-                }
-
-                if word.isCommon {
-                    tagBadge("Common", color: .jade)
-                }
+            if let secondary {
+                Text("【\(secondary)】")
+                    .kotobaFont(.learning, weight: .regular)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
+    }
+
+    private func detailActionRow(
+        isSpeaking: Bool,
+        isSaved: Bool,
+        listenLabel: String,
+        onListen: @escaping () -> Void,
+        onSave: @escaping () -> Void
+    ) -> some View {
+        FlowLayout(spacing: 4, lineSpacing: 4) {
+            KotobaInlineAction(
+                title: isSpeaking ? "Stop" : "Listen",
+                icon: isSpeaking ? .stop : .speaker,
+                isSelected: isSpeaking,
+                accessibilityLabel: listenLabel,
+                action: onListen
+            )
+
+            KotobaInlineAction(
+                title: isSaved ? "Saved" : "Save",
+                icon: .heart,
+                isSelected: isSaved,
+                accessibilityLabel: isSaved ? "Saved. Remove from saved words" : "Save word",
+                action: onSave
+            )
+            .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
+        }
+        .padding(.leading, -10)
     }
 
     private func favoriteFallback(for word: JishoWord) -> (word: String, reading: String)? {
@@ -858,41 +760,6 @@ struct WordDetailView: View {
         return (trimmedInitialWord, trimmedInitialReading)
     }
 
-    @ViewBuilder
-    private func headerTitle(_ word: JishoWord) -> some View {
-        let displayWord = headerDisplayWord(for: word)
-        let primaryText = Text(word.reading.isEmpty ? displayWord : word.reading)
-            .font(AppTypography.content(
-                for: word.reading.isEmpty ? displayWord : word.reading,
-                size: 34,
-                relativeTo: .largeTitle,
-                weight: .semibold
-            ))
-            .foregroundStyle(.primary)
-        let bracketedWord = Text("【\(displayWord)】")
-            .font(AppTypography.content(for: displayWord, size: 22, relativeTo: .title2, weight: .medium))
-            .foregroundStyle(Color.brandSecondary)
-
-        if !word.reading.isEmpty && word.reading != displayWord {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    primaryText
-                    bracketedWord
-                }
-                .fixedSize(horizontal: true, vertical: false)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    primaryText
-                    bracketedWord
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-            primaryText
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private func headerDisplayWord(for word: JishoWord) -> String {
         let tappedWord = initialWord.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tappedWord.isEmpty else { return word.word }
@@ -901,158 +768,72 @@ struct WordDetailView: View {
         return tappedWord
     }
 
-    private func tagBadge(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(AppTypography.ui(size: 12, weight: .semibold))
-            .foregroundColor(color)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .background(color.opacity(0.12), in: Capsule())
-    }
-
-    @ViewBuilder
-    private func circularControlButton(
-        icon: String,
-        iconSize: CGFloat,
-        size: CGFloat,
-        foregroundColor: Color? = nil
-    ) -> some View {
-        let shape = Circle()
-        let resolvedForegroundColor = foregroundColor ?? primaryIconColor
-
-        Image(systemName: icon)
-            .font(.system(size: iconSize, weight: .semibold))
-            .foregroundStyle(resolvedForegroundColor)
-            .frame(width: size, height: size)
-            .iconSurface(colorScheme: colorScheme, shape: shape, tint: AppTheme.iconGlassTint(for: colorScheme), interactive: false)
-            .overlay {
-                shape.strokeBorder(chromeStroke, lineWidth: 0.75)
-            }
-            .shadow(color: surfaceShadow, radius: 8, y: 4)
-            .minimumTapTarget()
-    }
-
-    private func favoriteButton(isSaved: Bool) -> some View {
-        let shape = Circle()
-
-        return Image(systemName: isSaved ? "heart.fill" : "heart")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(isSaved ? Color.white.opacity(0.98) : secondaryIconColor)
-            .frame(width: 38, height: 38)
-            .background {
-                if isSaved {
-                    shape
-                        .fill(AppTheme.selectedFill(for: colorScheme))
-                } else {
-                    EmptyView()
-                }
-            }
-            .iconSurface(
-                colorScheme: colorScheme,
-                shape: shape,
-                tint: isSaved ? Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18) : AppTheme.iconGlassTint(for: colorScheme),
-                interactive: false
-            )
-            .overlay {
-                shape.strokeBorder(
-                    isSaved ? Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22) : chromeStroke,
-                    lineWidth: isSaved ? 1.0 : 0.75
-                )
-            }
-            .shadow(color: surfaceShadow, radius: 8, y: 4)
-            .minimumTapTarget()
-    }
-
-    private func speechPlaybackButton(isActive: Bool) -> some View {
-        let shape = Circle()
-
-        return Image(systemName: isActive ? "speaker.wave.2.fill" : "speaker.wave.2")
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(isActive ? Color.white.opacity(0.98) : secondaryIconColor)
-            .frame(width: 38, height: 38)
-            .background {
-                if isActive {
-                    shape
-                        .fill(AppTheme.selectedFill(for: colorScheme))
-                } else {
-                    EmptyView()
-                }
-            }
-            .iconSurface(
-                colorScheme: colorScheme,
-                shape: shape,
-                tint: isActive ? Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18) : AppTheme.iconGlassTint(for: colorScheme),
-                interactive: false
-            )
-            .overlay {
-                shape.strokeBorder(
-                    isActive ? Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22) : chromeStroke,
-                    lineWidth: isActive ? 1.0 : 0.75
-                )
-            }
-            .shadow(color: surfaceShadow, radius: 8, y: 4)
-            .minimumTapTarget()
-    }
-
     // MARK: - Definitions
 
     private func definitionsSection(_ word: JishoWord) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            sectionHeader("Definitions")
+            KotobaSectionHeading("Definitions")
 
             ForEach(Array(word.senses.enumerated()), id: \.offset) { index, sense in
-                VStack(alignment: .leading, spacing: 6) {
-                    if !sense.partsOfSpeech.isEmpty {
-                        let partsOfSpeech = sense.partsOfSpeech.joined(separator: ", ")
-                        Text(partsOfSpeech)
-                            .font(AppTypography.content(for: partsOfSpeech, size: 13, relativeTo: .footnote, weight: .semibold))
-                            .foregroundColor(Color.brandSecondary.opacity(0.90))
-                    }
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(index + 1).")
+                        .kotobaFont(.body, weight: .medium)
+                        .monospacedDigit()
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .frame(minWidth: 22, alignment: .leading)
+                        .accessibilityHidden(true)
 
-                    let definition = sense.definitions.joined(separator: "; ")
-                    let text = "\(circledNumber(index + 1))  \(definition)"
-                    Text(text)
-                        .font(AppTypography.content(for: text, size: 18, relativeTo: .body, weight: .medium))
-                        .foregroundColor(.primary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !sense.partsOfSpeech.isEmpty {
+                            Text(sense.partsOfSpeech.joined(separator: ", "))
+                                .kotobaFont(.meta)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
-                    if !sense.info.isEmpty {
-                        let info = sense.info.joined(separator: ". ")
-                        Text(info)
-                            .font(AppTypography.content(for: info, size: 15, relativeTo: .callout, weight: .medium))
-                            .foregroundColor(supportingNoteColor)
-                            .italic()
+                        Text(sense.definitions.joined(separator: "; "))
+                            .kotobaFont(.body)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+
+                        if !sense.info.isEmpty {
+                            Text(sense.info.joined(separator: ". "))
+                                .kotobaFont(.meta)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Sense \(index + 1)")
             }
         }
-    }
-
-    private func circledNumber(_ n: Int) -> String {
-        let circled = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩"]
-        return n <= circled.count ? circled[n - 1] : "\(n)."
     }
 
     // MARK: - Other Forms
 
     private func otherFormsSection(_ word: JishoWord) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Other Forms")
+        VStack(alignment: .leading, spacing: 10) {
+            KotobaSectionHeading("Other forms")
 
-            FlowLayout(spacing: 8) {
+            FlowLayout(spacing: 8, lineSpacing: 8) {
                 ForEach(Array(word.otherForms.enumerated()), id: \.offset) { _, form in
-                    HStack(spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(form.reading.isEmpty ? form.word : form.reading)
-                            .font(JapaneseFont.font(size: 16, weight: .medium))
-                            .foregroundColor(.primary)
+                            .kotobaFont(.property, weight: .medium)
+                            .foregroundStyle(KotobaTheme.textPrimary)
                         if !form.reading.isEmpty && form.reading != form.word {
                             Text("【\(form.word)】")
-                                .font(JapaneseFont.font(size: 15, weight: .medium))
-                                .foregroundColor(Color.brandSecondary)
+                                .kotobaFont(.property)
+                                .foregroundStyle(KotobaTheme.textSecondary)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(AppTheme.controlFill(for: colorScheme), in: Capsule())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(KotobaTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: KotobaTheme.tagRadius, style: .continuous))
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -1061,36 +842,19 @@ struct WordDetailView: View {
     // MARK: - Related Words
 
     private func relatedWordsSection(_ word: JishoWord) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Related Words")
+        VStack(alignment: .leading, spacing: 10) {
+            KotobaSectionHeading("Related words")
 
-            FlowLayout(spacing: 8) {
+            FlowLayout(spacing: 8, lineSpacing: 8) {
                 ForEach(word.relatedWords, id: \.self) { related in
-                    Button {
+                    Button(related) {
                         guard !isDetailRowSelectionBlocked else { return }
                         currentSearchWord = related
                         fetchWord(related)
-                    } label: {
-                        Text(related)
-                            .font(JapaneseFont.font(
-                                for: related,
-                                size: 15,
-                                weight: .medium,
-                                fallback: AppTypography.ui(size: 15, weight: .medium)
-                            ))
-                            .foregroundColor(relatedWordTextColor)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
-                            .background(relatedWordFill, in: Capsule())
-                            .overlay {
-                                Capsule()
-                                    .strokeBorder(relatedWordBorderColor, lineWidth: 0.9)
-                            }
-                            .shadow(color: surfaceShadow.opacity(colorScheme == .dark ? 0.55 : 0.25), radius: 6, y: 3)
-                            .minimumTapTarget()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KotobaChoiceStyle(isSelected: false))
                     .allowsHitTesting(!isDetailRowSelectionBlocked)
+                    .accessibilityHint("Opens this word")
                 }
             }
         }
@@ -1099,110 +863,78 @@ struct WordDetailView: View {
     // MARK: - Kanji Breakdown
 
     private var kanjiSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Kanji")
+        VStack(alignment: .leading, spacing: 4) {
+            KotobaSectionHeading("Kanji")
 
             ForEach(Array(kanjiDetails.enumerated()), id: \.element.kanji) { index, kanji in
                 if index > 0 {
-                    sectionSeparator
+                    KotobaSeparator()
                 }
                 Button {
                     presentKanjiDetail(kanji)
                 } label: {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
                         Text(kanji.kanji)
-                            .font(JapaneseFont.font(size: 44, weight: .medium))
-                            .frame(width: 56)
+                            .kotobaFont(KotobaTextStyle.studyCharacter.size(36))
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .frame(minWidth: 48)
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            if kanji.meanings.isEmpty {
-                                Text("…")
-                                    .font(AppTypography.ui(size: 17, weight: .medium))
-                                    .foregroundColor(.secondary.opacity(0.55))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                let meanings = kanji.meanings.joined(separator: ", ")
-                                Text(meanings)
-                                    .font(AppTypography.content(for: meanings, size: 17, weight: .medium))
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(kanji.meanings.isEmpty ? "Meaning not listed" : kanji.meanings.joined(separator: ", "))
+                                .kotobaFont(.listTitle, weight: .semibold)
+                                .foregroundStyle(kanji.meanings.isEmpty ? KotobaTheme.textSecondary : KotobaTheme.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             if !kanji.kunReadings.isEmpty {
-                                (
-                                    Text("Kun: ").font(AppTypography.ui(size: 15, weight: .medium))
-                                    + Text(kanji.kunReadings.joined(separator: ", "))
-                                        .font(JapaneseFont.font(size: 15, weight: .medium))
-                                )
-                                    .foregroundColor(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                kanjiReadingLine(label: "Kun", value: kanji.kunReadings.joined(separator: ", "))
                             }
 
                             if !kanji.onReadings.isEmpty {
-                                (
-                                    Text("On: ").font(AppTypography.ui(size: 15, weight: .medium))
-                                    + Text(kanji.onReadings.joined(separator: ", "))
-                                        .font(JapaneseFont.font(size: 15, weight: .medium))
-                                )
-                                    .foregroundColor(.secondary.opacity(0.7))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                kanjiReadingLine(label: "On", value: kanji.onReadings.joined(separator: ", "))
                             }
-
-                            Text("Open kanji details")
-                                .font(AppTypography.ui(size: 13, weight: .semibold))
-                                .foregroundStyle(Color.brandSecondary)
                         }
 
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(secondaryIconColor)
-                            .padding(.top, 8)
+                        KotobaSymbol(.chevronRight, size: 16)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .padding(.top, 4)
                     }
+                    .padding(.vertical, 12)
                     .contentShape(Rectangle())
-                    .padding(.vertical, 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KotobaPressStyle())
                 .allowsHitTesting(!isDetailRowSelectionBlocked)
-                .accessibilityLabel("Open details for \(kanji.kanji)")
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens kanji details for \(kanji.kanji)")
             }
+        }
+    }
+
+    private func kanjiReadingLine(label: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .kotobaFont(.listPreview, weight: .medium)
+                .foregroundStyle(KotobaTheme.textSecondary)
+            Text(value)
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: - Conjugation
 
     private func conjugationSection(_ table: ConjugationTable) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 28) {
             ForEach(Array(table.sections.enumerated()), id: \.offset) { _, section in
-                VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader(section.title)
+                VStack(alignment: .leading, spacing: 4) {
+                    KotobaSectionHeading(section.title)
 
-                    ForEach(Array(section.forms.enumerated()), id: \.offset) { _, form in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(form.label)
-                                .font(AppTypography.ui(size: 15, weight: .semibold))
-                                .foregroundColor(conjugationLabelColor)
-                                .frame(width: 142, alignment: .trailing)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(form.value)
-                                    .font(JapaneseFont.font(size: 17, weight: .medium))
-                                    .foregroundColor(.primary)
-
-                                if let alt = form.alternateValue {
-                                    Text("(\(alt))")
-                                        .font(JapaneseFont.font(
-                                            for: alt,
-                                            size: 15,
-                                            weight: .medium,
-                                            fallback: AppTypography.ui(size: 15, weight: .medium)
-                                        ))
-                                        .foregroundColor(conjugationAlternateColor)
-                                }
-                            }
-
-                            Spacer()
+                    ForEach(Array(section.forms.enumerated()), id: \.offset) { index, form in
+                        if index > 0 {
+                            KotobaSeparator()
                         }
-                        .padding(.vertical, 4)
+                        ConjugationFormRow(label: form.label, value: form.value, alternateValue: form.alternateValue)
                     }
                 }
             }
@@ -1212,77 +944,31 @@ struct WordDetailView: View {
     // MARK: - Example Sentences
 
     private var examplesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Examples")
+        VStack(alignment: .leading, spacing: 4) {
+            KotobaSectionHeading("Examples")
 
             ForEach(Array(exampleSentences.enumerated()), id: \.offset) { index, sentence in
                 if index > 0 {
-                    sectionSeparator
+                    KotobaSeparator()
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    furiganaSentenceView(sentence)
+                    FuriganaSentenceText(
+                        text: sentence.japanese,
+                        tokens: sentence.furiganaTokens,
+                        baseStyle: KotobaTextStyle.body.weight(.medium),
+                        rubyStyle: .ruby
+                    )
                     Text(sentence.english)
-                        .font(AppTypography.ui(size: 16, weight: .medium))
-                        .foregroundColor(secondaryIconColor)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
+                .padding(.vertical, 12)
             }
         }
-    }
-
-    @ViewBuilder
-    private func furiganaSentenceView(_ sentence: ExampleSentence) -> some View {
-        FuriganaSentenceText(
-            text: sentence.japanese,
-            tokens: sentence.furiganaTokens,
-            readingColor: furiganaTextColor
-        )
-    }
-
-    // MARK: - Section Header
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
-            .tracking(1.5)
-            .foregroundStyle(secondaryIconColor)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 2)
-    }
-
-    private func detailCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-
-        return content()
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(detailCardFill, in: shape)
-            .overlay {
-                shape.strokeBorder(detailCardBorder, lineWidth: 0.8)
-            }
-    }
-
-    private func loadingSection(title: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title)
-            HStack(spacing: 10) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("Loading \(title.lowercased())...")
-                    .font(AppTypography.ui(size: 15, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private var sectionSeparator: some View {
-        Rectangle()
-            .fill(sectionSeparatorColor)
-            .frame(height: 1)
     }
 
     // MARK: - Fetch
@@ -1382,11 +1068,74 @@ struct WordDetailView: View {
     }
 }
 
+/// A conjugation label and its form; stacks at accessibility text sizes.
+private struct ConjugationFormRow: View {
+    let label: String
+    let value: String
+    let alternateValue: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+
+        layout {
+            Text(label)
+                .kotobaFont(.property)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: stacked ? nil : 150, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value)
+                    .kotobaFont(.property, weight: .medium)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .textSelection(.enabled)
+
+                if let alternateValue {
+                    Text("(\(alternateValue))")
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A plain back control for the slide-over detail pages, with a 44 pt target.
+struct KotobaBackButton: View {
+    var title = "Back"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                KotobaSymbol(.chevronLeft, size: 20)
+                Text(title)
+                    .kotobaFont(.control)
+                    .fixedSize()
+            }
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KotobaPressStyle(radius: KotobaTheme.controlRadius))
+        .accessibilityLabel(title)
+    }
+}
+
 struct KanjiCharacterDetailScreen: View {
     let initialDetail: KanjiDetail
     @Binding var isPresented: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var detail: KanjiDetail?
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
@@ -1402,54 +1151,10 @@ struct KanjiCharacterDetailScreen: View {
         detail ?? initialDetail
     }
 
-    private var backgroundColor: Color {
-        AppTheme.screenBackground(for: colorScheme)
-    }
-
-    private var chromeStroke: Color {
-        AppTheme.chromeStroke(for: colorScheme)
-    }
-
-    private var surfaceShadow: Color {
-        AppTheme.surfaceShadow(for: colorScheme)
-    }
-
-    private var primaryIconColor: Color {
-        AppTheme.primaryIconColor(for: colorScheme)
-    }
-
-    private var secondaryIconColor: Color {
-        AppTheme.secondaryIconColor(for: colorScheme)
-    }
-
-    private var sectionSeparatorColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.10)
-            : Color.brandPrimary.opacity(0.14)
-    }
-
-    private var kanjiWritingPanelFill: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.06)
-            : Color.brandSecondary.opacity(0.12)
-    }
-
-    private var kanjiWritingGuideColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.12)
-            : Color.brandPrimary.opacity(0.14)
-    }
-
-    private var kanjiWritingBorderColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.16)
-            : Color.brandPrimary.opacity(0.16)
-    }
-
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
-                backgroundColor.ignoresSafeArea()
+                KotobaTheme.canvas.ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     topBar
@@ -1469,57 +1174,37 @@ struct KanjiCharacterDetailScreen: View {
         .task(id: initialDetail.id) {
             await loadKanjiDetail()
         }
-        .font(AppTypography.ui(size: 17, relativeTo: .body))
+        .kotobaFont(.body)
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                dismissDetail()
-            } label: {
-                circularControlButton(icon: "chevron.left", iconSize: 16, size: 42)
-            }
-            .buttonStyle(.plain)
-
+        HStack {
+            KotobaBackButton(action: dismissDetail)
             Spacer()
-
-            Text(displayedDetail.kanji)
-                .font(JapaneseFont.font(size: 20, weight: .semibold))
-                .lineLimit(1)
-
-            Spacer()
-
-            Color.clear
-                .frame(width: 44, height: 44)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(backgroundColor.opacity(0.96))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(KotobaTheme.canvas)
     }
 
     private func detailContent(_ detail: KanjiDetail) -> some View {
         ScrollView {
             ScrollViewGestureBlocker(isBlocking: isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
                 .frame(width: 0, height: 0)
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 32) {
+                heading(detail)
                 writingSection(detail)
-                sectionSeparator
-                meaningsSection(detail)
-                sectionSeparator
                 readingsSection(detail)
-                sectionSeparator
                 infoSection(detail)
 
                 if !detail.compounds.isEmpty {
-                    sectionSeparator
                     compoundsSection(detail)
                 }
-
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-            .padding(.top, 12)
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.bottom, 40)
+            .padding(.top, 8)
         }
         .scrollDisabled(isScrollLocked || isEdgeSwipeActive || horizontalDragOffset > 0)
     }
@@ -1529,6 +1214,12 @@ struct KanjiCharacterDetailScreen: View {
     }
 
     private func dismissDetail(to containerWidth: CGFloat) {
+        guard !reduceMotion else {
+            isPresented = false
+            horizontalDragOffset = 0
+            isEdgeSwipeActive = false
+            return
+        }
         withAnimation(.easeOut(duration: HorizontalNavigationGestureProfile.dismissDuration)) {
             horizontalDragOffset = containerWidth
         }
@@ -1590,14 +1281,36 @@ struct KanjiCharacterDetailScreen: View {
             return
         }
 
-        withAnimation(HorizontalNavigationGestureProfile.settleAnimation) {
+        withKotobaAnimation(reduceMotion ? nil : HorizontalNavigationGestureProfile.settleAnimation) {
             horizontalDragOffset = 0
         }
     }
 
+    // MARK: - Sections
+
+    private func heading(_ detail: KanjiDetail) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            Text(detail.kanji)
+                .kotobaFont(.studyCharacter)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .frame(minWidth: 72, minHeight: 72)
+                .background(KotobaTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
+                .accessibilityLabel("Kanji \(detail.kanji)")
+
+            Text(detail.meanings.isEmpty ? "Meaning not listed" : detail.meanings.joined(separator: ", "))
+                .kotobaFont(.detailTitle)
+                .foregroundStyle(detail.meanings.isEmpty ? KotobaTheme.textSecondary : KotobaTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private func writingSection(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Writing")
+        VStack(alignment: .leading, spacing: 10) {
+            KotobaSectionHeading("Stroke order")
 
             if let kanjiVGSVG = detail.kanjiVGSVG {
                 KanjiVGBoardView(
@@ -1606,21 +1319,22 @@ struct KanjiCharacterDetailScreen: View {
                     colorScheme: colorScheme
                 )
                 .frame(height: kanjiVGBoardHeight(for: detail))
-                .background(kanjiWritingPanelFill)
-                .clipShape(.rect(cornerRadius: 22))
+                .background(KotobaTheme.surfaceSubtle)
+                .clipShape(RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(kanjiWritingBorderColor, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous)
+                        .strokeBorder(KotobaTheme.separator)
                 }
+                .accessibilityElement()
+                .accessibilityLabel("Stroke order for \(detail.kanji), \(max(detail.strokeCount ?? 1, 1)) strokes, shown one step at a time")
             } else {
-                fallbackWritingBoard(detail)
-            }
-
-            if detail.kanjiVGSVG == nil {
-                Text("KanjiVG diagram missing for this character. Fallback use local stroke count preview.")
-                    .font(AppTypography.ui(size: 13, weight: .medium))
-                    .foregroundStyle(secondaryIconColor)
-                    .fixedSize(horizontal: false, vertical: true)
+                KotobaCallout(icon: .info) {
+                    Text(detail.strokeCount.map { "A stroke-order diagram isn’t available for this character. It has \($0) strokes." }
+                        ?? "A stroke-order diagram isn’t available for this character.")
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -1631,284 +1345,77 @@ struct KanjiCharacterDetailScreen: View {
         return 188 + (rows * 84)
     }
 
-    private func fallbackWritingBoard(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(kanjiWritingPanelFill)
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(kanjiWritingBorderColor, lineWidth: 1)
-
-                    VStack(spacing: 0) {
-                        Text(detail.kanji)
-                            .font(JapaneseFont.font(size: 86, weight: .medium))
-                            .foregroundStyle(.primary)
-                        Text("Kanji")
-                            .font(AppTypography.ui(size: 13, weight: .semibold))
-                            .foregroundStyle(secondaryIconColor)
-                    }
-                }
-                .frame(width: 132, height: 132)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    let meanings = detail.meanings.prefix(3).joined(separator: ", ")
-                    Text(meanings)
-                        .font(AppTypography.content(for: meanings, size: 18, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if let strokes = detail.strokeCount {
-                        infoBadge("\(strokes) strokes")
-                    }
-
-                    if let radical = detail.radicalDisplay {
-                        infoBadge(radical)
-                    }
-
-                    if let jlptLevel = detail.jlptLevel {
-                        infoBadge(jlptLevel)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(1...max(detail.strokeCount ?? 1, 1), id: \.self) { step in
-                        writingStepCell(
-                            kanji: detail.kanji,
-                            step: step,
-                            totalSteps: max(detail.strokeCount ?? 1, 1)
-                        )
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    private func meaningsSection(_ detail: KanjiDetail) -> some View {
-        let meanings = detail.meanings.joined(separator: ", ")
-
-        return VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Meaning")
-
-            Text(meanings)
-                .font(AppTypography.content(for: meanings, size: 18, weight: .medium))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private func readingsSection(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Readings")
+        VStack(alignment: .leading, spacing: 8) {
+            KotobaSectionHeading("Readings")
 
             VStack(alignment: .leading, spacing: 10) {
-                readingRow(title: "On", values: detail.onReadings)
-                readingRow(title: "Kun", values: detail.kunReadings)
+                KotobaPropertyRow(label: "On", value: detail.onReadings.isEmpty ? "None listed" : detail.onReadings.joined(separator: ", "))
+                KotobaPropertyRow(label: "Kun", value: detail.kunReadings.isEmpty ? "None listed" : detail.kunReadings.joined(separator: ", "))
 
                 if !detail.nanoriReadings.isEmpty {
-                    readingRow(title: "Nanori", values: detail.nanoriReadings)
+                    KotobaPropertyRow(label: "Nanori", value: detail.nanoriReadings.joined(separator: ", "))
                 }
             }
         }
     }
 
+    @ViewBuilder
     private func infoSection(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Info")
+        let rows: [(String, String)] = [
+            detail.strokeCount.map { ("Strokes", "\($0)") },
+            detail.grade.map { ("Grade", "\($0)") },
+            detail.jlptLevel.map { ("JLPT", $0) },
+            detail.frequency.map { ("Frequency", "\($0)") },
+            detail.radicalDisplay.map { ("Radical", $0) }
+        ].compactMap { $0 }
 
-            FlowLayout(spacing: 10) {
-                if let strokes = detail.strokeCount {
-                    metricBadge(title: "Strokes", value: "\(strokes)")
-                }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                KotobaSectionHeading("Details")
 
-                if let grade = detail.grade {
-                    metricBadge(title: "Grade", value: "\(grade)")
-                }
-
-                if let jlptLevel = detail.jlptLevel {
-                    metricBadge(title: "JLPT", value: jlptLevel)
-                }
-
-                if let frequency = detail.frequency {
-                    metricBadge(title: "Frequency", value: "\(frequency)")
-                }
-
-                if let radical = detail.radicalDisplay {
-                    metricBadge(title: "Radical", value: radical)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(rows, id: \.0) { row in
+                        KotobaPropertyRow(label: row.0, value: row.1)
+                    }
                 }
             }
         }
     }
 
     private func compoundsSection(_ detail: KanjiDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Compounds")
+        VStack(alignment: .leading, spacing: 4) {
+            KotobaSectionHeading("Compounds")
 
             ForEach(Array(detail.compounds.enumerated()), id: \.element.id) { index, compound in
                 if index > 0 {
-                    sectionSeparator
+                    KotobaSeparator()
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    FlowLayout(spacing: 8, lineSpacing: 2) {
                         Text(compound.word)
-                            .font(JapaneseFont.font(size: 20, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .kotobaFont(.listTitle, weight: .semibold)
+                            .foregroundStyle(KotobaTheme.textPrimary)
 
                         if !compound.reading.isEmpty {
                             Text(compound.reading)
-                                .font(JapaneseFont.font(size: 15, weight: .medium))
-                                .foregroundStyle(secondaryIconColor)
+                                .kotobaFont(.property)
+                                .foregroundStyle(KotobaTheme.textSecondary)
                         }
                     }
 
                     if !compound.meanings.isEmpty {
-                        let meanings = compound.meanings.joined(separator: ", ")
-                        Text(meanings)
-                            .font(AppTypography.content(for: meanings, size: 15, weight: .medium))
-                            .foregroundStyle(.secondary)
+                        Text(compound.meanings.joined(separator: ", "))
+                            .kotobaFont(.listPreview)
+                            .foregroundStyle(KotobaTheme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    private func readingRow(title: String, values: [String]) -> some View {
-        let displayValue = values.isEmpty ? "None listed" : values.joined(separator: ", ")
-
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.ui(size: 13, weight: .semibold))
-                .foregroundStyle(Color.brandSecondary)
-
-            Text(displayValue)
-                .font(JapaneseFont.font(
-                    for: displayValue,
-                    size: 17,
-                    weight: .medium,
-                    fallback: AppTypography.ui(size: 17, weight: .medium)
-                ))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func infoBadge(_ title: String) -> some View {
-        Text(title)
-            .font(AppTypography.content(for: title, size: 13, weight: .semibold))
-            .foregroundStyle(Color.brandSecondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.brandSecondary.opacity(0.12), in: Capsule())
-    }
-
-    private func metricBadge(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(AppTypography.ui(size: 12, weight: .semibold))
-                .foregroundStyle(Color.brandSecondary)
-
-            Text(value)
-                .font(AppTypography.content(for: value, size: 15, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(AppTheme.subtleAccentFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(chromeStroke, lineWidth: 0.9)
-        }
-    }
-
-    private func writingStepCell(
-        kanji: String,
-        step: Int,
-        totalSteps: Int
-    ) -> some View {
-        let opacity = Double(step) / Double(max(totalSteps, 1))
-
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(kanjiWritingPanelFill)
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(kanjiWritingBorderColor, lineWidth: 0.9)
-
-            gridLines
-                .padding(6)
-
-            Text(kanji)
-                .font(JapaneseFont.font(size: 32, weight: .medium))
-                .foregroundStyle(.primary.opacity(max(opacity, 0.18)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Text("\(step)")
-                .font(AppTypography.ui(size: 11, weight: .semibold))
-                .foregroundStyle(Color.brandSecondary)
-                .padding(7)
-        }
-        .frame(width: 58, height: 58)
-    }
-
-    private var gridLines: some View {
-        GeometryReader { proxy in
-            Path { path in
-                let midX = proxy.size.width / 2
-                let midY = proxy.size.height / 2
-
-                path.move(to: CGPoint(x: midX, y: 0))
-                path.addLine(to: CGPoint(x: midX, y: proxy.size.height))
-
-                path.move(to: CGPoint(x: 0, y: midY))
-                path.addLine(to: CGPoint(x: proxy.size.width, y: midY))
-            }
-            .stroke(style: StrokeStyle(lineWidth: 0.8, dash: [4, 3]))
-            .foregroundStyle(kanjiWritingGuideColor)
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(AppTypography.ui(size: 16, weight: .semibold))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 9)
-            .padding(.horizontal, 10)
-            .background(AppTheme.subtleAccentFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private var sectionSeparator: some View {
-        Rectangle()
-            .fill(sectionSeparatorColor)
-            .frame(height: 1)
-    }
-
-    @ViewBuilder
-    private func circularControlButton(
-        icon: String,
-        iconSize: CGFloat,
-        size: CGFloat
-    ) -> some View {
-        let shape = Circle()
-
-        Image(systemName: icon)
-            .font(.system(size: iconSize, weight: .semibold))
-            .foregroundStyle(primaryIconColor)
-            .frame(width: size, height: size)
-            .iconSurface(colorScheme: colorScheme, shape: shape, tint: AppTheme.iconGlassTint(for: colorScheme), interactive: false)
-            .overlay {
-                shape.strokeBorder(chromeStroke, lineWidth: 0.75)
-            }
-            .shadow(color: surfaceShadow, radius: 8, y: 4)
-            .minimumTapTarget()
     }
 
     @MainActor
@@ -1987,10 +1494,11 @@ private enum KanjiVGHTMLBuilder {
             """
         }.joined()
 
-        let strokeColor = isDarkMode ? "#F4F1EA" : "#0C1520"
-        let panelFill = isDarkMode ? "rgba(255,255,255,0.06)" : "rgba(122,170,206,0.12)"
-        let guideColor = isDarkMode ? "rgba(255,255,255,0.12)" : "rgba(53,88,114,0.14)"
-        let borderColor = isDarkMode ? "rgba(255,255,255,0.16)" : "rgba(53,88,114,0.16)"
+        // Kotoba roles: textPrimary strokes on surfaceSubtle, with separator-weight guides.
+        let strokeColor = isDarkMode ? "#E8E7E4" : "#37352F"
+        let panelFill = isDarkMode ? "#222222" : "#F7F7F5"
+        let guideColor = isDarkMode ? "#383835" : "#E8E7E3"
+        let borderColor = isDarkMode ? "#4A4A46" : "#D3D2CD"
 
         return """
         <!doctype html>
@@ -2010,7 +1518,7 @@ private enum KanjiVGHTMLBuilder {
               background: transparent;
             }
             body {
-              font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+              font-family: -apple-system, BlinkMacSystemFont, sans-serif;
               color: var(--stroke);
             }
             .board {
@@ -2033,7 +1541,7 @@ private enum KanjiVGHTMLBuilder {
               display: flex;
               align-items: center;
               justify-content: center;
-              border-radius: 22px;
+              border-radius: 8px;
               border: 1px solid var(--border);
               background:
                 linear-gradient(var(--guide), var(--guide)) center / 1px calc(100% - 18px) no-repeat,
@@ -2053,7 +1561,7 @@ private enum KanjiVGHTMLBuilder {
               position: relative;
               min-height: 72px;
               aspect-ratio: 1;
-              border-radius: 14px;
+              border-radius: 6px;
               border: 1px solid var(--border);
               background:
                 linear-gradient(var(--guide), var(--guide)) center / 1px calc(100% - 12px) no-repeat,
@@ -2068,9 +1576,9 @@ private enum KanjiVGHTMLBuilder {
               left: 7px;
               z-index: 1;
               font-size: 11px;
-              font-weight: 700;
+              font-weight: 600;
               line-height: 1;
-              opacity: 0.8;
+              opacity: 0.75;
             }
             .step-canvas {
               position: absolute;

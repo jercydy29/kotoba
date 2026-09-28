@@ -1,0 +1,704 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Color
+
+extension Color {
+    /// A light/dark pair, with optional stronger values for Increase Contrast.
+    init(light: UInt, dark: UInt, lightHighContrast: UInt? = nil, darkHighContrast: UInt? = nil) {
+        self.init(uiColor: UIColor { traits in
+            let high = traits.accessibilityContrast == .high
+            let value: UInt
+            if traits.userInterfaceStyle == .dark {
+                value = high ? (darkHighContrast ?? dark) : dark
+            } else {
+                value = high ? (lightHighContrast ?? light) : light
+            }
+            return UIColor(
+                red: CGFloat((value >> 16) & 0xFF) / 255,
+                green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255,
+                alpha: 1
+            )
+        })
+    }
+}
+
+/// Semantic tokens for the whole app. Views use these roles, never raw hex values.
+enum InboxTheme {
+    static let canvas = Color(light: 0xFFFFFF, dark: 0x191919)
+    static let surfaceSubtle = Color(light: 0xF7F7F5, dark: 0x222222, lightHighContrast: 0xF0F0EC, darkHighContrast: 0x262626)
+    static let surfaceRaised = Color(light: 0xFFFFFF, dark: 0x272727)
+    static let surfaceSelected = Color(light: 0xEFEFEB, dark: 0x30302E, lightHighContrast: 0xE4E4DE, darkHighContrast: 0x3A3A37)
+    static let surfacePressed = Color(light: 0xE8E8E4, dark: 0x373734)
+    static let textPrimary = Color(light: 0x37352F, dark: 0xE8E7E4, lightHighContrast: 0x201F1B, darkHighContrast: 0xF7F6F3)
+    static let textSecondary = Color(light: 0x64635E, dark: 0xB5B3AD, lightHighContrast: 0x4A4944, darkHighContrast: 0xCFCDC7)
+    static let textQuiet = Color(light: 0x69675F, dark: 0xAAA79F, lightHighContrast: 0x4F4D47, darkHighContrast: 0xC6C3BB)
+    /// Decorative only. Under Increase Contrast it becomes a real boundary.
+    static let separator = Color(light: 0xE8E7E3, dark: 0x383835, lightHighContrast: 0x84817A, darkHighContrast: 0x85817A)
+    static let controlBorder = Color(light: 0x84817A, dark: 0x85817A, lightHighContrast: 0x5B5953, darkHighContrast: 0xAEAAA2)
+    static let actionFill = Color(light: 0x37352F, dark: 0xE8E7E4)
+    static let onAction = Color(light: 0xFFFFFF, dark: 0x191919)
+    static let link = Color(light: 0x2268A3, dark: 0x83B9E5, lightHighContrast: 0x185282, darkHighContrast: 0xA6CDEE)
+    static let successText = Color(light: 0x34694B, dark: 0xA1C4AE)
+    static let successSurface = Color(light: 0xEDF3EE, dark: 0x25382B)
+    static let warningText = Color(light: 0x865F20, dark: 0xE3C18A)
+    static let warningSurface = Color(light: 0xF7F0DC, dark: 0x3B3021)
+    static let dangerText = Color(light: 0xB33A36, dark: 0xF0AAA5)
+    static let dangerSurface = Color(light: 0xF9EEEE, dark: 0x3D2726)
+    /// A brief amber wash that identifies a jumped-to source passage.
+    static let highlight = Color(light: 0xF6E3B4, dark: 0x5A4520)
+
+    // Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40.
+    static let pageInset: CGFloat = 24
+    static let narrowPageInset: CGFloat = 16
+    static let rootTopInset: CGFloat = 12
+    static let sectionSpacing: CGFloat = 32
+    static let readingWidth: CGFloat = 680
+
+    static let tagRadius: CGFloat = 4
+    static let controlRadius: CGFloat = 6
+    static let fieldRadius: CGFloat = 8
+    static let bubbleRadius: CGFloat = 10
+
+    static let sourceMarkSize: CGFloat = 26
+}
+
+// MARK: - Typography
+
+/// Inter for app-owned text; iOS falls back to its own fonts for Japanese and
+/// other scripts Inter does not cover.
+enum InboxFontWeight: Int, Comparable {
+    case regular, medium, semibold, bold
+
+    var postScriptName: String {
+        switch self {
+        case .regular: return "Inter-Regular"
+        case .medium: return "Inter-Medium"
+        case .semibold: return "Inter-SemiBold"
+        case .bold: return "Inter-Bold"
+        }
+    }
+
+    var systemWeight: Font.Weight {
+        switch self {
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        }
+    }
+
+    /// Bold Text raises each face one step, as the system font does.
+    var legible: InboxFontWeight { InboxFontWeight(rawValue: min(rawValue + 1, InboxFontWeight.bold.rawValue)) ?? .bold }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+struct InboxTextStyle: Equatable {
+    let size: CGFloat
+    let weight: InboxFontWeight
+    let relativeTo: Font.TextStyle
+    /// Extra space between wrapped lines, reaching the specified line heights.
+    let lineSpacing: CGFloat
+    var tracking: CGFloat = 0
+
+    static let rootTitle = InboxTextStyle(size: 32, weight: .bold, relativeTo: .largeTitle, lineSpacing: 4, tracking: -0.4)
+    static let detailTitle = InboxTextStyle(size: 24, weight: .semibold, relativeTo: .title2, lineSpacing: 4)
+    static let greeting = InboxTextStyle(size: 18, weight: .medium, relativeTo: .title3, lineSpacing: 4)
+    static let sectionHeading = InboxTextStyle(size: 16, weight: .semibold, relativeTo: .headline, lineSpacing: 4)
+    static let body = InboxTextStyle(size: 17, weight: .regular, relativeTo: .body, lineSpacing: 6)
+    static let listTitle = InboxTextStyle(size: 16, weight: .medium, relativeTo: .headline, lineSpacing: 3)
+    static let listSubject = InboxTextStyle(size: 15, weight: .medium, relativeTo: .subheadline, lineSpacing: 3)
+    static let listPreview = InboxTextStyle(size: 14, weight: .regular, relativeTo: .subheadline, lineSpacing: 3)
+    static let control = InboxTextStyle(size: 15, weight: .medium, relativeTo: .subheadline, lineSpacing: 3)
+    static let property = InboxTextStyle(size: 15, weight: .regular, relativeTo: .subheadline, lineSpacing: 3)
+    static let meta = InboxTextStyle(size: 13, weight: .regular, relativeTo: .footnote, lineSpacing: 3)
+    static let tag = InboxTextStyle(size: 12, weight: .medium, relativeTo: .caption, lineSpacing: 2)
+    static let todayTimer = InboxTextStyle(size: 22, weight: .medium, relativeTo: .title2, lineSpacing: 2)
+    static let activeTimer = InboxTextStyle(size: 44, weight: .medium, relativeTo: .largeTitle, lineSpacing: 2)
+
+    func weight(_ weight: InboxFontWeight) -> InboxTextStyle {
+        InboxTextStyle(size: size, weight: weight, relativeTo: relativeTo, lineSpacing: lineSpacing, tracking: tracking)
+    }
+}
+
+enum InboxFonts {
+    static let faces: [InboxFontWeight] = [.regular, .medium, .semibold, .bold]
+
+    /// True only when every bundled Inter face registered from the app bundle.
+    static var interAvailable: Bool {
+        faces.allSatisfy { UIFont(name: $0.postScriptName, size: 12) != nil }
+    }
+
+    /// Scaled UIKit font for UIKit-backed editors.
+    static func uiFont(_ style: InboxTextStyle, textStyle: UIFont.TextStyle, boldText: Bool = UIAccessibility.isBoldTextEnabled) -> UIFont {
+        let weight = boldText ? style.weight.legible : style.weight
+        let base = UIFont(name: weight.postScriptName, size: style.size)
+            ?? UIFont.systemFont(ofSize: style.size, weight: weight >= .semibold ? .semibold : .regular)
+        return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: base)
+    }
+}
+
+extension Font {
+    static func inbox(_ style: InboxTextStyle, weight: InboxFontWeight? = nil, boldText: Bool = false) -> Font {
+        var face = weight ?? style.weight
+        if boldText { face = face.legible }
+        return .custom(face.postScriptName, size: style.size, relativeTo: style.relativeTo)
+    }
+}
+
+private struct InboxTextModifier: ViewModifier {
+    let style: InboxTextStyle
+    let weight: InboxFontWeight?
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    func body(content: Content) -> some View {
+        content
+            .font(.inbox(style, weight: weight, boldText: legibilityWeight == .bold))
+            .lineSpacing(style.lineSpacing)
+            .tracking(style.tracking)
+    }
+}
+
+extension View {
+    /// Applies an Inter role with Dynamic Type scaling and Bold Text support.
+    func inboxFont(_ style: InboxTextStyle, weight: InboxFontWeight? = nil) -> some View {
+        modifier(InboxTextModifier(style: style, weight: weight))
+    }
+
+    /// 24 pt page margins, or 16 pt when the page is narrower than 375 pt.
+    func inboxPageInsets() -> some View { modifier(InboxPageInsets()) }
+
+    /// Centers a page at a comfortable reading width while its contents stay left aligned.
+    func inboxReadingWidth() -> some View {
+        frame(maxWidth: InboxTheme.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
+    }
+}
+
+private struct InboxPageInsets: ViewModifier {
+    @State private var width: CGFloat = 393
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, width < 375 ? InboxTheme.narrowPageInset : InboxTheme.pageInset)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+// MARK: - Motion
+
+enum InboxMotion {
+    /// Press, filter, and small state changes. Reduce Motion keeps them at 100 ms or less.
+    static func quick(_ reduceMotion: Bool) -> Animation { .easeOut(duration: reduceMotion ? 0.08 : 0.12) }
+    /// Local height changes such as expanding a summary. With Reduce Motion the change is immediate.
+    static func expand(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .easeInOut(duration: 0.18) }
+    /// New saved content appearing in place.
+    static func fade(_ reduceMotion: Bool) -> Animation { .easeOut(duration: reduceMotion ? 0.1 : 0.15) }
+}
+
+// MARK: - Page header
+
+struct InboxPageHeader<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title)
+                .inboxFont(.rootTitle)
+                .foregroundStyle(InboxTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            trailing
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+extension InboxPageHeader where Trailing == EmptyView {
+    init(_ title: String) { self.init(title) { EmptyView() } }
+}
+
+/// A plain header control: 44 pt target, 18–20 pt symbol, no colored circle.
+struct InboxHeaderIconButton: View {
+    let icon: String
+    let label: String
+    var loading = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if loading { ProgressView().controlSize(.small) }
+                else { InboxSymbol(icon, size: 18) }
+            }
+            .foregroundStyle(InboxTheme.textPrimary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(InboxPressStyle(radius: InboxTheme.controlRadius))
+        .accessibilityLabel(label)
+    }
+}
+
+struct InboxSectionHeading<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .inboxFont(.sectionHeading)
+                .foregroundStyle(InboxTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing
+        }
+    }
+}
+
+extension InboxSectionHeading where Trailing == EmptyView {
+    init(_ title: String) { self.init(title) { EmptyView() } }
+}
+
+// MARK: - Buttons
+
+enum InboxButtonKind { case primary, secondary, tertiary, destructive }
+
+/// One neutral filled primary per task; secondary actions use a restrained border.
+struct InboxButtonStyle: ButtonStyle {
+    var kind: InboxButtonKind = .primary
+    var fullWidth = true
+    var minHeight: CGFloat = 48
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .inboxFont(.control, weight: kind == .primary ? .semibold : .medium)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, kind == .tertiary ? 0 : 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
+            .background(background(pressed: configuration.isPressed),
+                        in: RoundedRectangle(cornerRadius: InboxTheme.controlRadius, style: .continuous))
+            .overlay {
+                if kind == .secondary || kind == .destructive {
+                    RoundedRectangle(cornerRadius: InboxTheme.controlRadius, style: .continuous)
+                        .strokeBorder(kind == .destructive ? InboxTheme.dangerText.opacity(0.55) : InboxTheme.controlBorder.opacity(isEnabled ? 1 : 0.5))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: InboxTheme.controlRadius, style: .continuous))
+            .animation(.easeOut(duration: configuration.isPressed ? 0.09 : (reduceMotion ? 0.1 : 0.14)), value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary: return isEnabled ? InboxTheme.onAction : InboxTheme.textSecondary
+        case .secondary, .tertiary: return isEnabled ? InboxTheme.textPrimary : InboxTheme.textQuiet
+        case .destructive: return InboxTheme.dangerText
+        }
+    }
+
+    private func background(pressed: Bool) -> Color {
+        switch kind {
+        case .primary:
+            guard isEnabled else { return InboxTheme.surfaceSelected }
+            return pressed ? InboxTheme.actionFill.opacity(0.82) : InboxTheme.actionFill
+        case .secondary, .tertiary, .destructive:
+            return pressed ? InboxTheme.surfacePressed : Color.clear
+        }
+    }
+}
+
+extension ButtonStyle where Self == InboxButtonStyle {
+    static var inboxPrimary: InboxButtonStyle { InboxButtonStyle(kind: .primary) }
+    static var inboxSecondary: InboxButtonStyle { InboxButtonStyle(kind: .secondary) }
+    static var inboxTertiary: InboxButtonStyle { InboxButtonStyle(kind: .tertiary, fullWidth: false, minHeight: 44) }
+    static var inboxDestructive: InboxButtonStyle { InboxButtonStyle(kind: .destructive) }
+}
+
+/// Rows and plain controls: a neutral pressed surface fades in; text never moves or scales.
+struct InboxPressStyle: ButtonStyle {
+    var radius: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? InboxTheme.surfacePressed : Color.clear,
+                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: configuration.isPressed ? 0.09 : (reduceMotion ? 0.1 : 0.14)), value: configuration.isPressed)
+    }
+}
+
+/// A readable blue text link for navigation, citations, and source opening.
+struct InboxLinkLabel: View {
+    let title: String
+    var icon: String? = "arrow.right"
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+            if let icon {
+                InboxSymbol(icon, size: 12).accessibilityHidden(true)
+            }
+        }
+        .inboxFont(.control)
+        .foregroundStyle(InboxTheme.link)
+        .frame(minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Tags, callouts, separators
+
+enum InboxTone { case neutral, success, warning, danger }
+
+extension InboxTone {
+    var text: Color {
+        switch self {
+        case .neutral: return InboxTheme.textSecondary
+        case .success: return InboxTheme.successText
+        case .warning: return InboxTheme.warningText
+        case .danger: return InboxTheme.dangerText
+        }
+    }
+    var surface: Color {
+        switch self {
+        case .neutral: return InboxTheme.surfaceSubtle
+        case .success: return InboxTheme.successSurface
+        case .warning: return InboxTheme.warningSurface
+        case .danger: return InboxTheme.dangerSurface
+        }
+    }
+    var tagSurface: Color { self == .neutral ? InboxTheme.surfaceSelected : surface }
+}
+
+/// A short status in a small rectangle; its background conveys state, never decoration.
+struct InboxTag: View {
+    let text: String
+    var tone: InboxTone = .neutral
+    var icon: String?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { InboxSymbol(icon, size: 10).accessibilityHidden(true) }
+            Text(text)
+        }
+        .inboxFont(.tag)
+        .foregroundStyle(tone == .neutral ? InboxTheme.textPrimary : tone.text)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(tone.tagSurface, in: RoundedRectangle(cornerRadius: InboxTheme.tagRadius, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A purposeful callout: next shift, summary, warning, permission, or stale state.
+struct InboxCallout<Content: View>: View {
+    var icon: String?
+    var tone: InboxTone = .neutral
+    var padding: CGFloat = 14
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let icon {
+                InboxSymbol(icon, size: 16)
+                    .foregroundStyle(tone == .neutral ? InboxTheme.textSecondary : tone.text)
+                    .frame(width: 20, height: 22)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 6) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tone.surface, in: RoundedRectangle(cornerRadius: InboxTheme.fieldRadius, style: .continuous))
+    }
+}
+
+/// A hairline rule between already distinguishable content.
+struct InboxSeparator: View {
+    var leading: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(InboxTheme.separator)
+            .frame(height: 1 / max(displayScale, 1))
+            .padding(.leading, leading)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A secondary label with its primary value; stacks at large text sizes.
+struct InboxPropertyRow: View {
+    let label: String
+    let value: String
+    var selectable = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize || value.count > 36
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(label)
+                .inboxFont(.property)
+                .foregroundStyle(InboxTheme.textSecondary)
+                .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? nil : 64, alignment: .leading)
+            valueText
+                .inboxFont(.property)
+                .foregroundStyle(InboxTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var valueText: some View {
+        if selectable { Text(value).textSelection(.enabled) } else { Text(value) }
+    }
+}
+
+/// Empty states: small symbol, plain title, one helpful sentence, optional actions.
+struct InboxEmptyState<Actions: View>: View {
+    let icon: String
+    let title: String
+    let message: String
+    @ViewBuilder let actions: Actions
+
+    init(icon: String, title: String, message: String, @ViewBuilder actions: () -> Actions) {
+        self.icon = icon; self.title = title; self.message = message; self.actions = actions()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                InboxSymbol(icon, size: 15)
+                    .foregroundStyle(InboxTheme.textSecondary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .inboxFont(.sectionHeading)
+                    .foregroundStyle(InboxTheme.textPrimary)
+            }
+            Text(message)
+                .inboxFont(.meta)
+                .foregroundStyle(InboxTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            actions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+extension InboxEmptyState where Actions == EmptyView {
+    init(icon: String, title: String, message: String) {
+        self.init(icon: icon, title: title, message: message) { EmptyView() }
+    }
+}
+
+// MARK: - Fields
+
+/// An 8 pt field whose outline is visible without relying on the decorative separator.
+struct InboxFieldStyle: ViewModifier {
+    var focused = false
+    var invalid = false
+    var minHeight: CGFloat = 48
+    var horizontalPadding: CGFloat = 14
+
+    func body(content: Content) -> some View {
+        content
+            .inboxFont(.body)
+            .foregroundStyle(InboxTheme.textPrimary)
+            .padding(.horizontal, horizontalPadding)
+            .frame(minHeight: minHeight)
+            .background(InboxTheme.canvas, in: RoundedRectangle(cornerRadius: InboxTheme.fieldRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: InboxTheme.fieldRadius, style: .continuous)
+                    .strokeBorder(invalid ? InboxTheme.dangerText : focused ? InboxTheme.link : InboxTheme.controlBorder,
+                                  lineWidth: invalid || focused ? 2 : 1)
+            )
+    }
+}
+
+extension View {
+    func inboxField(focused: Bool = false, invalid: Bool = false, minHeight: CGFloat = 48, horizontalPadding: CGFloat = 14) -> some View {
+        modifier(InboxFieldStyle(focused: focused, invalid: invalid, minHeight: minHeight, horizontalPadding: horizontalPadding))
+    }
+}
+
+/// Placeholder text in the readable `textQuiet` role. iOS's default placeholder is too faint
+/// for this palette. Pass it as a field's `prompt:`; the field title stays its accessible name.
+func inboxPrompt(_ text: String) -> Text {
+    Text(text).foregroundStyle(InboxTheme.textQuiet)
+}
+
+/// A visible label above a field; placeholder text never serves as the only label.
+struct InboxFieldLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).inboxFont(.control).foregroundStyle(InboxTheme.textPrimary)
+    }
+}
+
+// MARK: - Appearance
+
+/// The Settings choice between following iOS and a fixed light or dark look.
+/// It is applied as the window's style so sheets, alerts, and UIKit screens follow it too.
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, dark, light
+    static let storageKey = "appearanceMode"
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .dark: "Dark"
+        case .light: "Light"
+        }
+    }
+    var style: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .dark: .dark
+        case .light: .light
+        }
+    }
+    @MainActor func apply() {
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] { window.overrideUserInterfaceStyle = style }
+        }
+    }
+}
+
+// MARK: - Native chrome
+
+enum InboxChrome {
+    /// A quiet opaque tab bar with a hairline top edge. On iOS versions whose tab bar is
+    /// system-owned glass, iOS keeps its own material; the selection colors still apply.
+    @MainActor static func configure() {
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = UIColor(InboxTheme.canvas)
+        tab.shadowColor = UIColor(InboxTheme.separator)
+        for layout in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            layout.normal.iconColor = UIColor(InboxTheme.textSecondary)
+            layout.normal.titleTextAttributes = [.foregroundColor: UIColor(InboxTheme.textSecondary)]
+            layout.selected.iconColor = UIColor(InboxTheme.textPrimary)
+            layout.selected.titleTextAttributes = [.foregroundColor: UIColor(InboxTheme.textPrimary)]
+        }
+        UITabBar.appearance().standardAppearance = tab
+        UITabBar.appearance().scrollEdgeAppearance = tab
+        UITabBar.appearance().unselectedItemTintColor = UIColor(InboxTheme.textSecondary)
+
+        let bar = UINavigationBarAppearance()
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = UIColor(InboxTheme.canvas)
+        bar.shadowColor = .clear
+        bar.titleTextAttributes = [.foregroundColor: UIColor(InboxTheme.textPrimary)]
+        UINavigationBar.appearance().standardAppearance = bar
+        UINavigationBar.appearance().scrollEdgeAppearance = bar
+        UINavigationBar.appearance().compactAppearance = bar
+    }
+}
+
+// MARK: - Icons
+
+/// App-drawn icons are Lucide line icons (ISC license, `Resources/LUCIDE-LICENSE.txt`) at a
+/// 1.5 stroke, stored as template SVGs in `Assets.xcassets/Lucide`. Code keeps the familiar
+/// SF Symbol names as keys. iOS-owned surfaces (Back, alerts, AlarmKit, Live Activities,
+/// App Shortcuts) keep SF Symbols.
+enum InboxIcons {
+    static let lucide: [String: String] = [
+        "alarm": "alarm-clock", "alarm.fill": "alarm-clock-check",
+        "arrow.clockwise": "rotate-cw", "arrow.triangle.2.circlepath": "refresh-cw",
+        "arrow.down.forward": "arrow-down-right", "arrow.right": "arrow-right", "arrow.up.right": "arrow-up-right",
+        "arrow.up.forward.app": "external-link", "arrow.up.right.square": "external-link",
+        "arrowshape.turn.up.left": "reply", "arrowshape.turn.up.left.fill": "reply",
+        "bell": "bell", "bell.slash": "bell-off", "briefcase": "briefcase", "briefcase.fill": "briefcase",
+        "bubble.left.and.bubble.right": "messages-square", "bubble.left.and.bubble.right.fill": "messages-square",
+        "calendar": "calendar", "checkmark": "check", "checkmark.shield": "shield-check",
+        "chevron.left": "chevron-left", "chevron.right": "chevron-right", "chevron.up.chevron.down": "chevrons-up-down",
+        "clock": "clock",
+        "sun.max": "sun", "sun.max.fill": "sun", "moon.stars.fill": "moon-star",
+        "cloud": "cloud", "cloud.fill": "cloud", "cloud.sun.fill": "cloud-sun", "cloud.moon.fill": "cloud-moon",
+        "cloud.fog.fill": "cloud-fog", "cloud.rain.fill": "cloud-rain", "cloud.snow.fill": "cloud-snow",
+        "cloud.bolt.rain.fill": "cloud-lightning", "wind": "wind", "location.slash": "map-pin-off",
+        "doc.fill": "file", "doc.text": "file-text", "drop": "droplet", "dumbbell": "dumbbell", "ellipsis": "ellipsis",
+        "exclamationmark.circle": "circle-alert", "exclamationmark.circle.fill": "circle-alert",
+        "exclamationmark.triangle": "triangle-alert", "exclamationmark.triangle.fill": "triangle-alert",
+        "eye": "eye", "eye.slash": "eye-off", "gauge.with.dots.needle.33percent": "gauge", "gearshape": "settings",
+        "globe": "globe", "graduationcap": "graduation-cap", "info.circle": "info", "info.circle.fill": "info",
+        "keyboard": "keyboard", "keyboard.chevron.compact.down": "keyboard-off",
+        "link": "link", "link.badge.plus": "link", "list.bullet": "list", "lock": "lock", "lock.fill": "lock",
+        "magnifyingglass": "search", "mic": "mic", "mic.fill": "mic", "paperclip": "paperclip",
+        "pause.fill": "pause", "play.fill": "play", "pencil": "pencil",
+        "photo": "image", "photo.on.rectangle": "images", "plus": "plus", "safari": "compass",
+        "slider.horizontal.3": "sliders-horizontal", "sparkles": "sparkles", "square.and.pencil": "square-pen",
+        "text.bubble": "message-square-text", "timer": "timer", "trash": "trash-2", "tray": "inbox",
+        "washer": "washing-machine", "xmark": "x", "xmark.circle.fill": "circle-x"
+    ]
+
+    /// Asset name for a symbol key; an unmapped key falls back to a neutral mark.
+    static func asset(_ symbol: String) -> String {
+        "lucide-" + (lucide[symbol] ?? "circle-alert")
+    }
+}
+
+/// A Lucide icon sized in points and scaled with Dynamic Type. Decorative unless given a label.
+struct InboxSymbol: View {
+    let name: String
+    var size: CGFloat = 17
+    var label: String?
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    init(_ name: String, size: CGFloat = 17, label: String? = nil) {
+        self.name = name; self.size = size; self.label = label
+    }
+
+    var body: some View {
+        let icon = Image(InboxIcons.asset(name))
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size * scale, height: size * scale)
+            // Sit on the text baseline like an SF Symbol would: the glyph's lower edge
+            // hangs slightly below the baseline of neighboring text.
+            .alignmentGuide(.firstTextBaseline) { $0.height * 0.82 }
+            .alignmentGuide(.lastTextBaseline) { $0.height * 0.82 }
+        if let label {
+            icon.accessibilityLabel(Text(label))
+        } else {
+            icon.accessibilityHidden(true)
+        }
+    }
+}
+
+extension Label where Title == Text, Icon == InboxSymbol {
+    /// A text label with a Lucide icon sized to sit beside control text.
+    init(_ title: String, icon: String, size: CGFloat = 16) {
+        self.init { Text(title) } icon: { InboxSymbol(icon, size: size) }
+    }
+}
+
+extension Label where Title == Text, Icon == Image {
+    /// For menus and tab items, where iOS sizes the image itself.
+    init(_ title: String, menuIcon: String) {
+        self.init(title, image: InboxIcons.asset(menuIcon))
+    }
+}

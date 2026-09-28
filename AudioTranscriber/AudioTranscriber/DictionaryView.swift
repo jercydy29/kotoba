@@ -52,7 +52,7 @@ enum HorizontalNavigationGestureProfile {
     static let resultTapSuppressionHorizontalMovement: CGFloat = 2
     static let resultTapSuppressionVerticalMovement: CGFloat = 8
     static let resultTapSuppressionTotalMovement: CGFloat = 8
-    static let settleAnimation: Animation = .spring(response: 0.26, dampingFraction: 0.88)
+    static let settleAnimation: Animation = .easeOut(duration: 0.2)
     static let dismissDuration: Double = 0.22
     static let cancelDuration: Double = 0.18
     static let resultTapSuppressionResetDelay: Duration = .milliseconds(120)
@@ -149,45 +149,7 @@ struct DictionaryView: View {
         _searchHistory = StateObject(wrappedValue: searchHistoryStore)
     }
 
-    private var glassTint: Color {
-        AppTheme.glassTint(for: colorScheme)
-    }
-
-    private var chromeStroke: Color {
-        AppTheme.chromeStroke(for: colorScheme)
-    }
-
-    private var surfaceShadow: Color {
-        AppTheme.surfaceShadow(for: colorScheme)
-    }
-
-    private var primaryIconColor: Color {
-        AppTheme.primaryIconColor(for: colorScheme)
-    }
-
-    private var secondaryIconColor: Color {
-        AppTheme.secondaryIconColor(for: colorScheme)
-    }
-
-    private var tertiaryIconColor: Color {
-        AppTheme.tertiaryIconColor(for: colorScheme)
-    }
-
-    private var dictionaryCardFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
-    }
-
-    private var dictionaryCardBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var historySeparatorTint: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var resultsSectionHeaderText: Color {
-        AppTheme.secondaryIconColor(for: colorScheme)
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var currentBottomSafeAreaInset: CGFloat {
         for scene in UIApplication.shared.connectedScenes {
@@ -202,24 +164,14 @@ struct DictionaryView: View {
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                HStack {
-                    Text("Dictionary")
-                        .font(.system(.title2, design: .serif, weight: .semibold))
-                        .foregroundStyle(primaryIconColor)
-
-                    Spacer()
-
+                KotobaPageHeader("Dictionary") {
                     Button("Done", action: dismissDictionary)
-                        .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
-                        .foregroundStyle(primaryIconColor)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
-                        .buttonStyle(.plain)
+                        .buttonStyle(.kotobaTertiary)
+                        .accessibilityLabel("Close dictionary")
                 }
-                .padding(.horizontal, 20)
+                .kotobaPageInsets()
                 .padding(.top, 16)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
 
                 Group {
                     if !hasSearched {
@@ -230,15 +182,18 @@ struct DictionaryView: View {
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .animation(.easeInOut(duration: 0.18), value: hasSearched)
                 .simultaneousGesture(navigationSwipeGesture(containerWidth: proxy.size.width))
 
-                searchBar
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 16)
+                VStack(spacing: 0) {
+                    KotobaSeparator()
+                    searchBar
+                        .kotobaPageInsets()
+                        .padding(.top, 12)
+                        .padding(.bottom, 12)
+                }
+                .background(KotobaTheme.canvas)
             }
-            .background(AppTheme.screenBackground(for: colorScheme).ignoresSafeArea(.all))
+            .background(KotobaTheme.canvas.ignoresSafeArea(.all))
             .compositingGroup()
             .contentShape(Rectangle())
             .overlay {
@@ -253,7 +208,7 @@ struct DictionaryView: View {
                     }
                     .allowsHitTesting(showDetail)
                     .offset(x: detailOverlayOffset)
-                    .animation(.spring(response: 0.32, dampingFraction: 0.88), value: detailOverlayOffset)
+                    .animation(KotobaMotion.move(reduceMotion), value: detailOverlayOffset)
                     .zIndex(1)
                 }
             }
@@ -270,7 +225,7 @@ struct DictionaryView: View {
                         )
                     )
                     .offset(x: kanjiDetailPresentationOffset)
-                    .animation(.spring(response: 0.32, dampingFraction: 0.88), value: kanjiDetailPresentationOffset)
+                    .animation(KotobaMotion.move(reduceMotion), value: kanjiDetailPresentationOffset)
                     .zIndex(2)
                 }
             }
@@ -325,113 +280,98 @@ struct DictionaryView: View {
                 )
                 .ignoresSafeArea(.container, edges: .bottom)
                 .padding(.bottom, -currentBottomSafeAreaInset)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: inputMode)
-        .font(AppTypography.ui(size: 17, relativeTo: .body))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: inputMode)
+        .kotobaFont(.body)
     }
 
     private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(secondaryIconColor)
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                KotobaSymbol(.search, size: 17)
+                    .foregroundStyle(KotobaTheme.textSecondary)
 
-            TextField("Search word or phrase...", text: $query)
-                .font(JapaneseFont.font(
-                    for: query,
-                    size: 15,
-                    weight: .regular,
-                    fallback: AppTypography.ui(size: 15, relativeTo: .body)
-                ))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focused($isSearchFocused)
-                .textInputAutocapitalization(.never)
-                .submitLabel(.search)
-                .onChange(of: query) { newValue in
-                    // Save to history when search is cleared (user tapped X)
-                    if newValue.isEmpty, !lastMeaningfulQuery.isEmpty, lastMeaningfulQuery.count >= 2 {
-                        searchHistory.add(lastMeaningfulQuery)
-                    }
-                    // Track the last non-empty query for clear detection
-                    lastMeaningfulQuery = newValue
-
-                    if suppressNextLiveSearch {
-                        suppressNextLiveSearch = false
-                        return
-                    }
-                    scheduleLiveSearch(for: newValue)
-                }
-                .onSubmit {
-                    performSearch(addToHistory: true, dismissKeyboard: true)
-                }
-                .onChange(of: isSearchFocused) { focused in
-                    if !focused {
-                        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if trimmed.count >= 2 {
-                            searchHistory.add(trimmed)
+                TextField("Search dictionary", text: $query, prompt: kotobaPrompt("Search a word or phrase…"))
+                    .kotobaFont(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focused($isSearchFocused)
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    .onChange(of: query) { newValue in
+                        // Save to history when search is cleared (user tapped X)
+                        if newValue.isEmpty, !lastMeaningfulQuery.isEmpty, lastMeaningfulQuery.count >= 2 {
+                            searchHistory.add(lastMeaningfulQuery)
                         }
-                    }
-                }
-                .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        if isPresented {
-                            Spacer()
+                        // Track the last non-empty query for clear detection
+                        lastMeaningfulQuery = newValue
 
-                            Button {
-                                toggleInputMode()
-                            } label: {
-                                Label(inputModeToggleAccessibilityLabel, systemImage: inputModeToggleIcon)
+                        if suppressNextLiveSearch {
+                            suppressNextLiveSearch = false
+                            return
+                        }
+                        scheduleLiveSearch(for: newValue)
+                    }
+                    .onSubmit {
+                        performSearch(addToHistory: true, dismissKeyboard: true)
+                    }
+                    .onChange(of: isSearchFocused) { focused in
+                        if !focused {
+                            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if trimmed.count >= 2 {
+                                searchHistory.add(trimmed)
                             }
-                            .accessibilityLabel(inputModeToggleAccessibilityLabel)
                         }
                     }
-                }
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            if isPresented {
+                                Spacer()
 
-            Button {
-                liveSearchTask?.cancel()
-                handwritingCompositionBaseQuery = nil
-                query = ""
-                searchResults = .empty
-                isSearching = false
-                lastVisibleSearchQuery = ""
-                hasSearched = false
-                errorMessage = nil
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18, weight: .regular))
-                    .foregroundStyle(secondaryIconColor)
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                                Button {
+                                    toggleInputMode()
+                                } label: {
+                                    Label(inputModeToggleAccessibilityLabel, menuIcon: inputModeToggleIcon)
+                                }
+                                .accessibilityLabel(inputModeToggleAccessibilityLabel)
+                            }
+                        }
+                    }
+
+                if !query.isEmpty {
+                    KotobaIconButton(icon: .clear, label: "Clear search", tint: KotobaTheme.textSecondary) {
+                        liveSearchTask?.cancel()
+                        handwritingCompositionBaseQuery = nil
+                        query = ""
+                        searchResults = .empty
+                        isSearching = false
+                        lastVisibleSearchQuery = ""
+                        hasSearched = false
+                        errorMessage = nil
+                    }
+                    .padding(.trailing, -10)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Clear search")
-            .opacity(query.isEmpty ? 0 : 1)
-            .allowsHitTesting(!query.isEmpty)
-        }
-        .frame(minHeight: 56)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .textInputSurface(colorScheme: colorScheme, cornerRadius: 24)
-        .overlay(
-            RoundedRectangle(cornerRadius: 24)
-                .stroke(
-                    isSearchFocused ? .brandSecondary.opacity(0.85) : Color.clear,
-                    lineWidth: 1.5
-                )
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 24))
-        .onTapGesture {
-            switchToKeyboard(focusSearch: true)
+            .kotobaField(focused: isSearchFocused, minHeight: 48, horizontalPadding: 12)
+            .contentShape(RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius))
+            .onTapGesture {
+                switchToKeyboard(focusSearch: true)
+            }
+
+            // The handwriting pad has its own keyboard and hide controls.
+            if inputMode == .keyboard {
+                KotobaIconButton(icon: .handwriting, label: "Switch to handwriting") {
+                    toggleInputMode()
+                }
+            }
         }
     }
 
     // MARK: - Input Mode
 
-    private var inputModeToggleIcon: String {
-        inputMode == .keyboard ? "pencil.tip" : "keyboard"
+    private var inputModeToggleIcon: KotobaIcon {
+        inputMode == .keyboard ? .handwriting : .keyboard
     }
 
     private var inputModeToggleAccessibilityLabel: String {
@@ -663,70 +603,73 @@ struct DictionaryView: View {
     private func searchResultsScrollView(containerWidth: CGFloat) -> some View {
         Group {
             if let error = errorMessage, !isSearching {
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     ScrollViewGestureBlocker(isBlocking: isNavigationScrollBlocked)
                         .frame(width: 0, height: 0)
-                    VStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(tertiaryIconColor)
-                        Text(error)
-                            .font(AppTypography.content(for: error, size: 14, weight: .medium))
-                            .foregroundStyle(secondaryIconColor)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 60)
+                    KotobaEmptyState(
+                        icon: .search,
+                        title: error,
+                        message: "Check the spelling, or try a shorter word or its dictionary form. The dictionary works offline."
+                    )
+                    .kotobaReadingWidth()
+                    .kotobaPageInsets()
+                    .padding(.top, 24)
                     .padding(.bottom, 40)
                 }
+            } else if isSearching && searchResults.isEmpty {
+                ScrollView {
+                    KotobaLoadingLine(text: "Searching…")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .kotobaPageInsets()
+                        .padding(.top, 24)
+                }
+                .scrollDisabled(true)
             } else {
                 List {
                     if let kanjiMatch = searchResults.kanjiMatch {
                         searchSectionHeader("Kanji")
-                            .listRowBackground(Color.clear)
+                            .listRowBackground(KotobaTheme.canvas)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
 
                         kanjiRow(kanjiMatch)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                            .listRowBackground(KotobaTheme.canvas)
+                            .listRowSeparatorTint(KotobaTheme.separator)
+                            .listRowInsets(resultRowInsets)
                     }
 
                     if !searchResults.primaryMatches.isEmpty, searchResults.kanjiMatch != nil {
                         searchSectionHeader("Words")
-                            .listRowBackground(Color.clear)
+                            .listRowBackground(KotobaTheme.canvas)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
                     }
 
                     ForEach(searchResults.primaryMatches) { match in
                         wordRow(match)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowSeparatorTint(historySeparatorTint)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                            .listRowBackground(KotobaTheme.canvas)
+                            .listRowSeparatorTint(KotobaTheme.separator)
+                            .listRowInsets(resultRowInsets)
                     }
 
                     if !searchResults.partialMatches.isEmpty {
-                        searchSectionHeader(searchResults.isPhraseBreakdown ? "Words in phrase" : "Partial matches")
-                            .listRowBackground(Color.clear)
+                        searchSectionHeader(searchResults.isPhraseBreakdown ? "Words in this phrase" : "Partial matches")
+                            .listRowBackground(KotobaTheme.canvas)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
 
                         ForEach(searchResults.partialMatches) { match in
                             wordRow(match)
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowSeparatorTint(historySeparatorTint)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                .listRowBackground(KotobaTheme.canvas)
+                                .listRowSeparatorTint(KotobaTheme.separator)
+                                .listRowInsets(resultRowInsets)
                         }
                     }
                 }
                 .listStyle(.plain)
                 .environment(\.defaultMinListRowHeight, 1)
                 .scrollContentBackground(.hidden)
-                .background(Color.clear)
+                .background(KotobaTheme.canvas)
                 .overlay(alignment: .topLeading) {
                     ScrollViewGestureBlocker(isBlocking: isNavigationScrollBlocked)
                         .frame(width: 0, height: 0)
@@ -737,15 +680,19 @@ struct DictionaryView: View {
         .simultaneousGesture(scrollLockGesture)
     }
 
+    private var resultRowInsets: EdgeInsets {
+        EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset)
+    }
+
     private func searchSectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
-            .tracking(1.5)
-            .foregroundStyle(resultsSectionHeaderText)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text(title)
+            .kotobaFont(.sectionHeading)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, KotobaTheme.pageInset)
+            .padding(.top, 20)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var isNavigationScrollBlocked: Bool {
@@ -770,7 +717,7 @@ struct DictionaryView: View {
         detailReading = reading
         detailPrefetchedWord = prefetchedWord
         lastViewedDetail = DetailSnapshot(word: word, reading: reading, prefetchedWord: prefetchedWord)
-        guard animateInFromRight else {
+        guard animateInFromRight, !reduceMotion else {
             detailPresentationOffset = 0
             showDetail = true
             return
@@ -778,7 +725,7 @@ struct DictionaryView: View {
 
         detailPresentationOffset = UIScreen.main.bounds.width
         showDetail = true
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             detailPresentationOffset = 0
         }
     }
@@ -883,7 +830,7 @@ struct DictionaryView: View {
     private func showInteractiveReopen() {
         showDetail = true
 
-        withAnimation(HorizontalNavigationGestureProfile.settleAnimation) {
+        withKotobaAnimation(reduceMotion ? nil : HorizontalNavigationGestureProfile.settleAnimation) {
             interactiveReopenOffset = 0
         }
 
@@ -894,7 +841,7 @@ struct DictionaryView: View {
     }
 
     private func cancelInteractiveReopen(to containerWidth: CGFloat) {
-        withAnimation(.easeOut(duration: HorizontalNavigationGestureProfile.cancelDuration)) {
+        withKotobaAnimation(reduceMotion ? nil : .easeOut(duration: HorizontalNavigationGestureProfile.cancelDuration)) {
             interactiveReopenOffset = containerWidth
         }
 
@@ -940,62 +887,53 @@ struct DictionaryView: View {
             addCurrentQueryToHistory()
             presentKanjiDetail(kanji)
         } label: {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
                 Text(kanji.kanji)
-                    .font(JapaneseFont.font(size: 40, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 52)
+                    .kotobaFont(KotobaTextStyle.studyCharacter.size(36))
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .frame(minWidth: 48)
 
                 VStack(alignment: .leading, spacing: 4) {
                     if !kanji.meanings.isEmpty {
                         Text(meanings)
-                            .font(AppTypography.content(for: meanings, size: 16, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
+                            .kotobaFont(.listTitle, weight: .semibold)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .lineLimit(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     if !kanji.kunReadings.isEmpty {
-                        (
-                            Text("Kun: ").font(AppTypography.ui(size: 14, weight: .medium))
-                            + Text(kanji.kunReadings.joined(separator: ", "))
-                                .font(JapaneseFont.font(size: 14, weight: .medium))
-                        )
-                            .foregroundStyle(secondaryIconColor)
-                            .lineLimit(1)
+                        readingLine(label: "Kun", value: kanji.kunReadings.joined(separator: ", "))
                     }
 
                     if !kanji.onReadings.isEmpty {
-                        (
-                            Text("On: ").font(AppTypography.ui(size: 14, weight: .medium))
-                            + Text(kanji.onReadings.joined(separator: ", "))
-                                .font(JapaneseFont.font(size: 14, weight: .medium))
-                        )
-                            .foregroundStyle(secondaryIconColor)
-                            .lineLimit(1)
+                        readingLine(label: "On", value: kanji.onReadings.joined(separator: ", "))
                     }
                 }
 
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(secondaryIconColor)
-                    .padding(.top, 10)
+                KotobaSymbol(.chevronRight, size: 16)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .padding(.top, 4)
             }
             .padding(.vertical, 12)
-            .padding(.horizontal, 13)
-            .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
-            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KotobaPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Open kanji details for \(kanji.kanji)")
+        .accessibilityHint("Opens kanji details")
+    }
+
+    private func readingLine(label: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .kotobaFont(.listPreview, weight: .medium)
+                .foregroundStyle(KotobaTheme.textSecondary)
+            Text(value)
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .lineLimit(2)
+        }
     }
 
     private func presentKanjiDetail(_ kanji: KanjiDetail) {
@@ -1005,11 +943,11 @@ struct DictionaryView: View {
         // Show the summary immediately and slide in. The expanded data
         // (compounds + stroke-order SVG) is fetched below and merged in
         // when ready, so the user never sees a loading spinner.
-        kanjiDetailPresentationOffset = UIScreen.main.bounds.width
+        kanjiDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
         selectedKanjiDetail = kanji
 
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                 kanjiDetailPresentationOffset = 0
             }
         }
@@ -1048,7 +986,7 @@ struct DictionaryView: View {
             addCurrentQueryToHistory()
             presentDetail(word: word.word, reading: word.reading, prefetchedWord: word)
         } label: {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if shouldHighlightEnglish && !shouldPreferJapaneseForRomaji {
                         primaryGlossLine(firstDefinition: firstDef, otherDefinitions: otherDefs)
@@ -1060,81 +998,87 @@ struct DictionaryView: View {
                         primaryJapaneseLine(displayWord: match.displayWord, displayReading: match.displayReading)
                         secondaryGlossLine(firstDefinition: firstDef, otherDefinitions: otherDefs)
                     }
-                }
 
-                Spacer()
-
-                if word.isCommon {
-                    Text("C")
-                        .font(AppTypography.ui(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.jade)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
-                        .accessibilityLabel("Common")
+                    resultMetadata(for: word)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                KotobaSymbol(.chevronRight, size: 16)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .padding(.top, 4)
             }
             .padding(.vertical, 12)
-            .padding(.horizontal, 14)
-            .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
-            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KotobaPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens word details")
+    }
+
+    @ViewBuilder
+    private func resultMetadata(for word: JishoWord) -> some View {
+        let partOfSpeech = word.senses.first?.partsOfSpeech.first
+        if word.jlptLevel != nil || word.isCommon || partOfSpeech != nil {
+            FlowLayout(spacing: 6, lineSpacing: 4) {
+                if let jlpt = word.jlptLevel {
+                    KotobaTag(text: jlpt)
+                }
+                if word.isCommon {
+                    KotobaTag(text: "Common")
+                }
+                if let partOfSpeech {
+                    Text(partOfSpeech)
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.top, 2)
+        }
     }
 
     @ViewBuilder
     private func primaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        FlowLayout(spacing: 8, lineSpacing: 2) {
             Text(highlightedText(displayWord))
-                .font(JapaneseFont.font(size: 18, relativeTo: .title3, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .kotobaFont(.listTitle, weight: .semibold)
+                .foregroundStyle(KotobaTheme.textPrimary)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(JapaneseFont.font(size: 17, relativeTo: .body, weight: .medium))
-                    .foregroundStyle(Color.brandSecondary)
-                    .lineLimit(1)
-                }
+                    .kotobaFont(.property)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+            }
         }
     }
 
     @ViewBuilder
     private func secondaryJapaneseLine(displayWord: String, displayReading: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        FlowLayout(spacing: 8, lineSpacing: 2) {
             Text(highlightedText(displayWord))
-                .font(JapaneseFont.font(size: 16, relativeTo: .body, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .kotobaFont(.property, weight: .medium)
+                .foregroundStyle(KotobaTheme.textPrimary)
 
             if !displayReading.isEmpty && displayReading != displayWord {
                 Text(highlightedReading(displayReading))
-                    .font(JapaneseFont.font(size: 15, relativeTo: .body, weight: .medium))
-                    .foregroundStyle(secondaryIconColor)
-                    .lineLimit(1)
+                    .kotobaFont(.property)
+                    .foregroundStyle(KotobaTheme.textSecondary)
             }
         }
     }
 
     @ViewBuilder
     private func primaryKanaJapaneseLine(primaryText: String, variantForms: [String]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        FlowLayout(spacing: 8, lineSpacing: 2) {
             Text(highlightedText(primaryText))
-                .font(JapaneseFont.font(size: 18, relativeTo: .title3, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .kotobaFont(.listTitle, weight: .semibold)
+                .foregroundStyle(KotobaTheme.textPrimary)
 
             if !variantForms.isEmpty {
                 Text(highlightedReading(variantForms.joined(separator: ", ")))
-                    .font(JapaneseFont.font(size: 17, relativeTo: .body, weight: .medium))
-                    .foregroundStyle(Color.brandSecondary)
-                    .lineLimit(1)
+                    .kotobaFont(.property)
+                    .foregroundStyle(KotobaTheme.textSecondary)
             }
         }
     }
@@ -1146,9 +1090,9 @@ struct DictionaryView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: "; ")
             Text(highlightedText(glossText))
-                .font(AppTypography.content(for: glossText, size: 18, relativeTo: .headline, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .kotobaFont(.listTitle, weight: .semibold)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .lineLimit(2)
         }
     }
 
@@ -1160,14 +1104,14 @@ struct DictionaryView: View {
                 .joined(separator: ", ")
 
             Text(highlightedText(glossText))
-                .font(AppTypography.content(for: glossText, size: 16, relativeTo: .body, weight: .medium))
-                .foregroundStyle(secondaryIconColor)
-                .lineLimit(1)
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .lineLimit(2)
         }
     }
 
     private var matchHighlightColor: Color {
-        AppTheme.highlight.opacity(colorScheme == .dark ? 0.34 : 0.45)
+        KotobaTheme.highlight
     }
 
     private func highlightedText(_ text: String) -> AttributedString {
@@ -1444,35 +1388,34 @@ struct DictionaryView: View {
     private var searchHistoryList: some View {
         Group {
             if searchHistory.groupedEntries.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "character.book.closed")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundStyle(tertiaryIconColor)
-                    Text("Search for a Japanese or English word")
-                        .font(AppTypography.ui(size: 14, weight: .medium))
-                        .foregroundStyle(secondaryIconColor)
+                ScrollView {
+                    KotobaEmptyState(
+                        icon: .wordBook,
+                        title: "Search the dictionary",
+                        message: "Look up a Japanese or English word, or write kanji by hand. The dictionary works offline, and your searches appear here."
+                    )
+                    .kotobaReadingWidth()
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
             } else {
                 List {
                     ForEach(searchHistory.groupedEntries) { group in
                         historyDateRow(for: group.date)
-                            .listRowBackground(Color.clear)
+                            .listRowBackground(KotobaTheme.canvas)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
 
                         ForEach(group.entries) { entry in
                             historyRow(entry)
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowSeparatorTint(historySeparatorTint)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                .listRowBackground(KotobaTheme.canvas)
+                                .listRowSeparatorTint(KotobaTheme.separator)
+                                .listRowInsets(resultRowInsets)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         searchHistory.remove(entry)
                                     } label: {
-                                        Image(systemName: "trash")
+                                        Label("Delete", menuIcon: .trash)
                                     }
                                 }
                         }
@@ -1482,7 +1425,7 @@ struct DictionaryView: View {
                 .environment(\.defaultMinListRowHeight, 1)
                 .scrollDisabled(isNavigationScrollBlocked)
                 .scrollContentBackground(.hidden)
-                .background(Color.clear)
+                .background(KotobaTheme.canvas)
                 .overlay(alignment: .topLeading) {
                     ScrollViewGestureBlocker(isBlocking: isNavigationScrollBlocked)
                         .frame(width: 0, height: 0)
@@ -1492,62 +1435,43 @@ struct DictionaryView: View {
     }
 
     private func historyRow(_ entry: SearchHistoryEntry) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(secondaryIconColor)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            KotobaSymbol(.history, size: 16)
+                .foregroundStyle(KotobaTheme.textSecondary)
             Text(entry.query)
-                .font(JapaneseFont.font(
-                    for: entry.query,
-                    size: 16,
-                    weight: .semibold,
-                    fallback: AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold)
-                ))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            Spacer()
+                .kotobaFont(.listTitle)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 13)
-        .background(dictionaryCardFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(dictionaryCardBorder, lineWidth: 0.8)
-        }
+        .frame(minHeight: 44)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture {
             guard !isRowSelectionBlocked else { return }
             handleHistorySelection(entry.query)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Searches again")
     }
 
     private func historyDateRow(for date: Date) -> some View {
-        Text(date.formatted(.dateTime.month(.abbreviated).day().year()))
-            .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
-            .tracking(1.3)
-            .textCase(.uppercase)
-            .foregroundStyle(resultsSectionHeaderText)
+        Text(historyDateTitle(for: date))
+            .kotobaFont(.sectionHeading)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .accessibilityAddTraits(.isHeader)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 7)
+            .padding(.horizontal, KotobaTheme.pageInset)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
     }
 
-    @ViewBuilder
-    private func circularControlButton(icon: String, iconSize: CGFloat, size: CGFloat) -> some View {
-        let shape = Circle()
-
-        Image(systemName: icon)
-            .font(.system(size: iconSize, weight: .bold))
-            .foregroundStyle(primaryIconColor)
-            .frame(width: size, height: size)
-            .iconSurface(colorScheme: colorScheme, shape: shape, tint: AppTheme.iconGlassTint(for: colorScheme))
-            .overlay {
-                shape.strokeBorder(chromeStroke, lineWidth: 0.75)
-            }
-            .shadow(color: surfaceShadow, radius: 8, y: 4)
-            .minimumTapTarget()
+    private func historyDateTitle(for date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     // MARK: - Search
@@ -1787,16 +1711,8 @@ private struct DictionaryHandwritingInputPanel: View {
     let onDismissPad: () -> Void
     let onKeyboard: () -> Void
 
-    private var panelBackground: Color {
-        colorScheme == .dark ? Color(uiColor: .systemGray6) : Color(uiColor: .systemGray5)
-    }
-
-    private var keyBackground: Color {
-        colorScheme == .dark ? Color(uiColor: .secondarySystemBackground) : Color.white.opacity(0.92)
-    }
-
     private var handwritingInkColor: UIColor {
-        colorScheme == .dark ? .white : .black
+        KotobaTheme.UI.textPrimary.resolvedColor(with: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light))
     }
 
     private var handwritingPencilKitInkColor: UIColor {
@@ -1804,32 +1720,37 @@ private struct DictionaryHandwritingInputPanel: View {
         return PKInkingTool.convertColor(handwritingInkColor, from: .light, to: .dark)
     }
 
-    private var handwritingPadColor: Color {
-        colorScheme == .dark ? Color(uiColor: .systemGray6) : .white
-    }
-
     private var handwritingCanvasBackgroundColor: UIColor {
-        colorScheme == .dark ? .systemGray6 : .white
+        .clear
     }
 
     private var handwritingCanvasInterfaceStyle: UIUserInterfaceStyle {
         colorScheme == .dark ? .dark : .light
     }
 
-    private var handwritingGridColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
+    /// A status for the recognizer and its model: reading, no match, downloading, or unavailable.
+    private var statusIcon: KotobaIcon? {
+        guard let message else { return nil }
+        if message.localizedCaseInsensitiveContains("download") { return .download }
+        if message.localizedCaseInsensitiveContains("connection") { return .offline }
+        if message.localizedCaseInsensitiveContains("unavailable") || message.hasPrefix("Could not") { return .alert }
+        return nil
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            KotobaSeparator()
+
             candidateBar
+
+            KotobaSeparator()
 
             HStack(spacing: 0) {
                 ZStack {
-                    handwritingPadColor
+                    KotobaTheme.canvas
 
                     HandwritingGridView()
-                        .stroke(handwritingGridColor, lineWidth: 0.7)
+                        .stroke(KotobaTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
                     HandwritingCanvasView(
                         drawing: $drawing,
@@ -1839,81 +1760,89 @@ private struct DictionaryHandwritingInputPanel: View {
                         onDrawingChanged: onDrawingChanged,
                         onStrokeEnded: onStrokeEnded
                     )
+                    .accessibilityLabel("Handwriting area")
+                    .accessibilityHint("Write a Japanese character with your finger")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+                Rectangle()
+                    .fill(KotobaTheme.separator)
+                    .frame(width: 1)
+
                 VStack(spacing: 0) {
-                    handwritingControlButton("delete.left.fill", action: onDelete)
-                    Divider()
-                    handwritingControlButton("arrow.uturn.backward", action: onUndo)
-                    Divider()
-                    handwritingControlButton("chevron.down", action: onDismissPad)
+                    handwritingControlButton(.deleteBackward, label: "Delete last character", action: onDelete)
+                    KotobaSeparator()
+                    handwritingControlButton(.undo, label: "Undo last stroke", action: onUndo)
+                        .disabled(drawing.strokes.isEmpty)
+                    KotobaSeparator()
+                    handwritingControlButton(.chevronDown, label: "Hide handwriting pad", action: onDismissPad)
                 }
-                .frame(width: 58)
-                .background(Color(uiColor: .systemGray4).opacity(colorScheme == .dark ? 0.45 : 0.7))
+                .frame(width: 60)
+                .background(KotobaTheme.surfaceSubtle)
             }
         }
         .frame(height: 310 + bottomSafeAreaInset)
-        .background(panelBackground)
-        .overlay(alignment: .top) {
-            Divider()
-        }
+        .background(KotobaTheme.surfaceSubtle)
         .accessibilityElement(children: .contain)
     }
 
     private var candidateBar: some View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     if candidates.isEmpty {
-                        Text(message ?? "Write kanji")
-                            .font(AppTypography.content(for: message ?? "Write kanji", size: 15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(height: 44)
-                            .padding(.horizontal, 8)
+                        HStack(spacing: 8) {
+                            if let statusIcon {
+                                KotobaSymbol(statusIcon, size: 16)
+                                    .foregroundStyle(KotobaTheme.textSecondary)
+                            }
+                            Text(message ?? "Write a character")
+                                .kotobaFont(.control)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                        }
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 8)
+                        .accessibilityElement(children: .combine)
                     } else {
                         ForEach(candidates, id: \.self) { candidate in
                             Button {
                                 onCandidateSelected(candidate)
                             } label: {
                                 Text(candidate)
-                                    .font(JapaneseFont.font(size: 24, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(minWidth: 46, minHeight: 44)
-                                    .padding(.horizontal, 6)
-                                    .background(keyBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .kotobaFont(KotobaTextStyle.learning.size(24))
+                                    .foregroundStyle(KotobaTheme.textPrimary)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .padding(.horizontal, 4)
+                                    .background(KotobaTheme.canvas, in: RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous)
+                                            .strokeBorder(KotobaTheme.controlBorder)
+                                    }
                             }
                             .buttonStyle(.plain)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                             .accessibilityLabel("Use \(candidate)")
                         }
                     }
                 }
+                .padding(.vertical, 6)
             }
 
-            Button(action: onKeyboard) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.brandSecondary)
-                    .frame(width: 46, height: 44)
-                    .background(keyBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Switch to keyboard")
+            KotobaIconButton(icon: .keyboard, label: "Switch to keyboard", action: onKeyboard)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(panelBackground)
+        .background(KotobaTheme.surfaceSubtle)
     }
 
-    private func handwritingControlButton(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func handwritingControlButton(_ icon: KotobaIcon, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.primary)
+            KotobaSymbol(icon, size: 20)
+                .foregroundStyle(KotobaTheme.textPrimary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KotobaPressStyle())
+        .accessibilityLabel(label)
     }
 }
 
@@ -1938,7 +1867,7 @@ private struct HandwritingCanvasView: UIViewRepresentable {
         canvasView.delegate = context.coordinator
         canvasView.backgroundColor = backgroundColor
         canvasView.overrideUserInterfaceStyle = interfaceStyle
-        canvasView.isOpaque = true
+        canvasView.isOpaque = false
         canvasView.drawingPolicy = .anyInput
         canvasView.tool = PKInkingTool(.pen, color: inkColor, width: 8)
         canvasView.alwaysBounceVertical = false
@@ -2212,17 +2141,24 @@ private func containsJapaneseWritingCharacter(_ character: Character) -> Bool {
 
 struct DictionaryAccessButton: View {
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "book.closed")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                KotobaSymbol(.dictionary, size: 18)
+                Text("Dictionary")
+                    .kotobaFont(.control)
+            }
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KotobaPressStyle(radius: KotobaTheme.controlRadius))
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityShowsLargeContentViewer {
+            Label("Dictionary", menuIcon: .dictionary)
+        }
         .accessibilityIdentifier("dictionary-access-button")
         .accessibilityLabel("Open dictionary")
         .accessibilityHint("Search for a Japanese or English word")
@@ -2272,33 +2208,28 @@ private struct DictionarySheetContent: View {
 private struct DictionaryAccessModifier: ViewModifier {
     @Binding var isPresented: Bool
     let showsButton: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsButton {
-                    HStack {
-                        Spacer()
-                        DictionaryAccessButton {
-                            isPresented = true
-                        }
-                        .padding(4)
-                        .background(AppTheme.cardFill(for: colorScheme), in: Circle())
-                        .overlay {
-                            Circle().strokeBorder(
-                                AppTheme.chromeStroke(for: colorScheme),
-                                lineWidth: 0.75
-                            )
-                        }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
+                    // A reserved, opaque bar rather than a floating button over content.
+                    VStack(spacing: 0) {
+                        KotobaSeparator()
+                        HStack {
+                            Spacer()
+                            DictionaryAccessButton {
+                                isPresented = true
+                            }
 #if DEBUG
-                        .dictionaryAccessLayoutFrame("dictionary-access-button")
+                            .dictionaryAccessLayoutFrame("dictionary-access-button")
 #endif
-                        Spacer()
+                            Spacer()
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, DictionaryAccessLayout.minimumBottomClearance)
                     }
-                    .padding(.top, 8)
-                    .padding(.bottom, DictionaryAccessLayout.minimumBottomClearance)
+                    .background(KotobaTheme.canvas.ignoresSafeArea(edges: .bottom))
                 }
             }
             .sheet(isPresented: $isPresented) {

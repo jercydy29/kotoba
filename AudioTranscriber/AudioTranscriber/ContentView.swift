@@ -125,11 +125,10 @@ struct ContentView: View {
     @StateObject private var recentPhrases = RecentPhraseStore.shared
     @StateObject private var favorites = FavoritesStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var brandTitleSize: CGFloat = 46
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var showTranslationHistory = false
-    @State private var heartScale: [String: CGFloat] = [:]
     @State private var showCompletionCheck = false
     @State private var dragOffset: CGSize = .zero
     @State private var cancelled = false
@@ -138,8 +137,7 @@ struct ContentView: View {
     @State private var micHintDismissalTask: Task<Void, Never>?
     @State private var micHint: String?
     @State private var transcriptionBeforeHold = ""
-    @State private var pulseScale: CGFloat = 1.0
-    @State private var pulseOpacity: Double = 0.6
+    @State private var isRecordingPulseDimmed = false
     @State private var hasTriggeredCancelHaptic = false
     @State private var copiedId: String?
     @State private var isSuggestedReplyVisible = true
@@ -225,19 +223,21 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
 
-    private let micVisualSize: CGFloat = 72
+    /// The visible recording control sits inside the existing, larger hold-gesture target.
+    private let micVisualSize: CGFloat = KotobaTheme.recordControlSize
     private let micHitTargetSize: CGFloat = 104
 
     private var bottomBarThemeRefreshID: String {
         "\(appTheme)-\(colorScheme == .dark ? "dark" : "light")"
     }
 
-    private var cardMaterial: AnyShapeStyle {
-        AppTheme.cardFill(for: colorScheme)
+    /// While the keyboard is up, editing owns the screen; the bottom controls return on dismissal.
+    private var isEditingText: Bool {
+        isTranscriptionFocused || isContextFocused
     }
 
-    private var surfaceBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
+    private var sourceScript: KotobaScript {
+        KotobaScript.forSourceLanguage(selectedLanguageRaw)
     }
 
     private let cancelThreshold: CGFloat = 80
@@ -245,37 +245,39 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { _ in
             ZStack {
-                backgroundGradient
+                KotobaTheme.canvas
+                    .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    headerBar
-
                     ScrollViewReader { scrollProxy in
-                        ScrollView(showsIndicators: false) {
-                            VStack(spacing: 16) {
-                                if !recentPhrases.phrases.isEmpty {
-                                    recentChips
-                                }
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 28) {
+                                headerBar
 
-                                sourceCard
+                                sourceSection
                                     .id(transcriptionScrollID)
 
-                                contextCard
+                                if !recentPhrases.phrases.isEmpty {
+                                    recentSection
+                                }
+
+                                contextSection
                                     .id(contextScrollID)
 
                                 if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
-                                    errorBanner(error)
+                                    errorCallout(error, isSpeechError: speechRecognizer.errorMessage != nil)
                                 }
 
                                 if translationService.isTranslating || !translationService.translatedText.isEmpty {
-                                    translationCards
+                                    translationSection
                                         .id(translationScrollID)
-                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                        .transition(.opacity)
                                 }
                             }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
-                            .padding(.bottom, 16)
+                            .kotobaReadingWidth()
+                            .kotobaPageInsets()
+                            .padding(.top, KotobaTheme.rootTopInset)
+                            .padding(.bottom, 32)
                         }
                         .scrollDismissesKeyboard(.interactively)
                         .onChange(of: isTranscriptionFocused) { isFocused in
@@ -291,13 +293,15 @@ struct ContentView: View {
                                   !translationService.translatedText.isEmpty,
                                   !isTranscriptionFocused,
                                   !isContextFocused else { return }
-                            withAnimation(.easeOut(duration: 0.3)) {
+                            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                                 scrollProxy.scrollTo(translationScrollID, anchor: .top)
                             }
                         }
                     }
 
-                    bottomBar
+                    if !isEditingText {
+                        bottomBar
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -348,7 +352,7 @@ struct ContentView: View {
                         isPresented: $showWordDetail
                     )
                         .offset(x: wordDetailPresentationOffset)
-                        .animation(.spring(response: 0.32, dampingFraction: 0.88), value: wordDetailPresentationOffset)
+                        .animation(KotobaMotion.move(reduceMotion), value: wordDetailPresentationOffset)
                         .zIndex(1)
                 }
             }
@@ -382,12 +386,12 @@ struct ContentView: View {
             }
             .onChange(of: translationService.isTranslating) { isTranslating in
                 if !isTranslating && !translationService.translatedText.isEmpty {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                    withAnimation(KotobaMotion.fade(reduceMotion)) {
                         showCompletionCheck = true
                     }
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        withAnimation(.easeOut(duration: 0.3)) {
+                        withAnimation(KotobaMotion.fade(reduceMotion)) {
                             showCompletionCheck = false
                         }
                     }
@@ -465,7 +469,7 @@ struct ContentView: View {
             meaning: meaning
         ) ?? DictionaryDatabase.shared.resolve(word) ?? DictionaryDatabase.shared.resolve(reading)
 
-        guard animateInFromRight else {
+        guard animateInFromRight, !reduceMotion else {
             wordDetailPresentationOffset = 0
             showWordDetail = true
             return
@@ -473,7 +477,7 @@ struct ContentView: View {
 
         wordDetailPresentationOffset = UIScreen.main.bounds.width
         showWordDetail = true
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             wordDetailPresentationOffset = 0
         }
     }
@@ -485,50 +489,36 @@ struct ContentView: View {
         showDictionarySheet = true
     }
 
-    // MARK: - Background
-
-    private var backgroundGradient: some View {
-        AppThemeBackground()
-    }
-
     // MARK: - Header
 
     private var headerBar: some View {
-        ZStack(alignment: .topTrailing) {
-            KotobaHeroArtwork()
-                .frame(width: 182, height: 132)
-                .padding(.trailing, -10)
-                .padding(.top, 22)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
                     headerTitle
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 12)
                     quotaButton
                 }
 
-                Text("Speak  ·  Translate  ·  Learn")
-                    .font(AppTypography.brand(size: 12, relativeTo: .caption, weight: .medium))
-                    .tracking(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1.7)
-                    .foregroundColor(colorScheme == .dark ? AppTheme.highlight : AppTheme.primary.opacity(0.72))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, -1)
+                VStack(alignment: .leading, spacing: 8) {
+                    headerTitle
+                    quotaButton
+                }
             }
+
+            Text("Speak, translate, and learn")
+                .kotobaFont(.meta)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: 140)
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 4)
     }
 
     private var headerTitle: some View {
         Text("Kotoba")
-            .font(.system(size: brandTitleSize, weight: .bold, design: .serif))
-            .tracking(-1.5)
-            .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.96) : AppTheme.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.68)
+            .kotobaFont(.rootTitle)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -537,30 +527,27 @@ struct ContentView: View {
             Button {
                 showPaywall = true
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(freeUsesRemaining)")
-                        .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
-                        .foregroundColor(freeUsesRemaining <= 1 ? .red : AppTheme.secondary)
+                        .kotobaFont(.control, weight: .semibold)
+                        .monospacedDigit()
                     Text("left today")
-                        .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.78) : AppTheme.primary.opacity(0.82))
+                        .kotobaFont(.control)
                 }
+                .foregroundStyle(freeUsesRemaining <= 1 ? KotobaTheme.warningText : KotobaTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
-                .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
-                .minimumTapTarget()
             }
+            .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+            .accessibilityLabel("\(freeUsesRemaining) free \(freeUsesRemaining == 1 ? "translation" : "translations") left today")
+            .accessibilityHint("Shows Kotoba Pro")
         }
     }
 
     // MARK: - Recent Phrases
 
-    private var recentChips: some View {
+    private var recentSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                sectionHeader("Recent", systemImage: "clock.arrow.circlepath")
-                Spacer()
+            KotobaSectionHeading("Recent") {
                 Button {
                     guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                     guard !isRecentSwipeSuppressingSelection else {
@@ -569,22 +556,14 @@ struct ContentView: View {
                     }
                     showTranslationHistory = true
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "list.bullet")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("View all")
-                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
-                    }
-                    .foregroundColor(.secondary.opacity(0.75))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
+                    KotobaLinkLabel(title: "View all", icon: nil)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("View all translation history")
             }
-            .padding(.horizontal, 4)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(Array(recentPhrases.phrases.prefix(5))) { phrase in
                         Button {
                             guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
@@ -595,23 +574,16 @@ struct ContentView: View {
                             restoreRecentPhrase(phrase)
                         } label: {
                             Text(phrase.sourceText)
-                                .font(AppTypography.content(
-                                    for: phrase.sourceText,
-                                    size: 13,
-                                    relativeTo: .footnote,
-                                    weight: .medium
-                                ))
-                                .foregroundColor(.primary)
+                                .kotobaFont(.listPreview, script: KotobaScript.forSourceLanguage(phrase.sourceLanguage))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                                 .frame(maxWidth: 220, alignment: .leading)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(cardMaterial, in: Capsule())
-                                .contentShape(Capsule())
                         }
+                        .buttonStyle(KotobaChoiceStyle(isSelected: false))
+                        .accessibilityHint("Restores this translation")
                     }
                 }
+                .padding(.vertical, 1)
             }
         }
         .background(
@@ -628,141 +600,110 @@ struct ContentView: View {
         .simultaneousGesture(recentSwipeSuppressionGesture)
     }
 
-    // MARK: - Context Card
+    // MARK: - Context
 
-    private var contextCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 8) {
+    private var contextSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withKotobaAnimation(KotobaMotion.expand(reduceMotion)) {
                     isToneExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 8) {
-                    sectionHeader("Tone", systemImage: "text.quote")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    KotobaSymbol(.quote, size: 16)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                    Text("Context")
+                        .kotobaFont(.sectionHeading)
+                        .foregroundStyle(KotobaTheme.textPrimary)
                     Text(appliedContextSummary ?? "Neutral")
-                        .font(AppTypography.content(
-                            for: appliedContextSummary ?? "Neutral",
-                            size: 15,
-                            relativeTo: .subheadline
-                        ))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .rotationEffect(.degrees(isToneExpanded ? 180 : 0))
+                        .kotobaFont(.property)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    KotobaSymbol(isToneExpanded ? .chevronUp : .chevronDown, size: 16)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Context, \(appliedContextSummary ?? "Neutral")")
+            .accessibilityValue(isToneExpanded ? "Expanded" : "Collapsed")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Shows tone presets and custom context")
 
             if isToneExpanded {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Tone")
+                            .kotobaFont(.control)
+                            .foregroundStyle(KotobaTheme.textSecondary)
 
-            FlowLayout(spacing: 8) {
-                ForEach(contextTags, id: \.self) { tag in
-                    Button {
-                        guard !isContextChipSwipeSuppressingSelection else {
-                            resetContextChipSwipeSuppression()
-                            return
+                        FlowLayout(spacing: 8) {
+                            ForEach(contextTags, id: \.self) { tag in
+                                Button(tag.isEmpty ? "Neutral" : tag) {
+                                    guard !isContextChipSwipeSuppressingSelection else {
+                                        resetContextChipSwipeSuppression()
+                                        return
+                                    }
+                                    guard effectiveContextTag != tag else { return }
+                                    recentPhraseContextRestoration.invalidate()
+                                    selectedContextTag = tag
+                                    triggerContextRetranslation(immediate: true)
+                                }
+                                .buttonStyle(KotobaChoiceStyle(isSelected: effectiveContextTag == tag))
+                            }
                         }
-                        guard effectiveContextTag != tag else { return }
-                        recentPhraseContextRestoration.invalidate()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                            selectedContextTag = tag
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear.preference(
+                                    key: ContextChipsFramePreferenceKey.self,
+                                    value: proxy.frame(in: .global)
+                                )
+                            }
+                        )
+                        .simultaneousGesture(contextChipSwipeSuppressionGesture)
+                        .onPreferenceChange(ContextChipsFramePreferenceKey.self) { frame in
+                            contextChipsFrame = frame
                         }
-                        triggerContextRetranslation(immediate: true)
-                    } label: {
-                        Text(tag.isEmpty ? "Neutral" : tag)
-                            .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
-                            .foregroundColor(effectiveContextTag == tag ? .white : .primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(
-                                effectiveContextTag == tag
-                                    ? AppTheme.selectedFill(for: colorScheme)
-                                    : AppTheme.chipFill(for: colorScheme),
-                                in: Capsule()
-                            )
-                            .contentShape(Capsule())
                     }
-                }
-            }
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: ContextChipsFramePreferenceKey.self,
-                        value: proxy.frame(in: .global)
-                    )
-                }
-            )
-            .simultaneousGesture(contextChipSwipeSuppressionGesture)
-            .onPreferenceChange(ContextChipsFramePreferenceKey.self) { frame in
-                contextChipsFrame = frame
-            }
 
-            if let appliedContextSummary {
-                HStack(spacing: 6) {
-                    Text("Applied")
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
-                        .foregroundColor(.secondary)
-                    Text(appliedContextSummary)
-                        .font(AppTypography.content(
-                            for: appliedContextSummary,
-                            size: 12,
-                            relativeTo: .caption,
-                            weight: .medium
-                        ))
-                        .foregroundColor(colorScheme == .dark ? .brandHighlight : .brandPrimary)
-                }
-                .padding(.horizontal, 4)
-            } else {
-                Text("Applied: Neutral / default")
-                    .font(AppTypography.ui(size: 12, relativeTo: .caption))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 4)
-            }
+                    Text("Applied: \(appliedContextSummary ?? "Neutral (default)")")
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
+                    customContextEditor
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var customContextEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text("Custom context")
-                            .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                            .foregroundColor(.secondary)
-                        Text("PRO")
-                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
-                            .foregroundColor(colorScheme == .dark ? .brandHighlight : .brandPrimary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(cardMaterial, in: Capsule())
-                    }
+                Text("Custom context")
+                    .kotobaFont(.control)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                KotobaTag(text: "Pro", icon: isSubscribed ? nil : .lock)
+            }
 
-                    ZStack(alignment: .trailing) {
-                    TextField("Add guidance", text: $translationContext, axis: .vertical)
-                        .font(AppTypography.content(
-                            for: translationContext.isEmpty ? "Add guidance" : translationContext,
-                            size: 17,
-                            relativeTo: .body
-                        ))
-                        .padding(12)
-                        .padding(.trailing, translationContext.isEmpty ? 0 : 28)
-                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            if isSubscribed {
+                HStack(alignment: .top, spacing: 8) {
+                    ZStack(alignment: .topTrailing) {
+                        TextField(
+                            "Custom context",
+                            text: $translationContext,
+                            prompt: kotobaPrompt("Add guidance, like “talking to my manager”"),
+                            axis: .vertical
+                        )
+                        .kotobaFont(.body)
                         .textInputAutocapitalization(.never)
                         .lineLimit(1...6)
-                        .textInputSurface(colorScheme: colorScheme, cornerRadius: 24)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24)
-                                .stroke(
-                                    isContextFocused ? .brandSecondary.opacity(0.85) : Color.clear,
-                                    lineWidth: 1.5
-                                )
-                        )
                         .submitLabel(.done)
                         .focused($isContextFocused)
-                        .disabled(!isSubscribed)
                         .onChange(of: translationContext) { newValue in
                             recentPhraseContextRestoration.invalidateIfCustomContextDraftChanged(to: newValue)
                             if newValue.count > 500 {
@@ -779,168 +720,142 @@ struct ContentView: View {
                             isContextFocused = false
                             applyCustomContext()
                         }
+                        .padding(.vertical, 12)
+                        .padding(.trailing, translationContext.isEmpty ? 0 : 34)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .kotobaField(focused: isContextFocused)
 
-                    if !translationContext.isEmpty {
-                        Button {
-                            recentPhraseContextRestoration.invalidate()
-                            translationContext = ""
-                            appliedCustomContext = ""
-                            triggerContextRetranslation(immediate: true)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16))
-                                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                        if !translationContext.isEmpty {
+                            KotobaIconButton(icon: .clear, label: "Clear custom context", tint: KotobaTheme.textSecondary) {
+                                recentPhraseContextRestoration.invalidate()
+                                translationContext = ""
+                                appliedCustomContext = ""
+                                triggerContextRetranslation(immediate: true)
+                            }
+                            .padding(.top, 2)
+                            .padding(.trailing, 2)
                         }
-                        .padding(.trailing, 10)
                     }
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 24))
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear.preference(
-                            key: InputFramePreferenceKey.self,
-                            value: ["context": proxy.frame(in: .named(rootCoordinateSpace))]
-                        )
-                    }
-                )
-                .onTapGesture {
-                    if isSubscribed {
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: InputFramePreferenceKey.self,
+                                value: ["context": proxy.frame(in: .named(rootCoordinateSpace))]
+                            )
+                        }
+                    )
+                    .onTapGesture {
                         isContextFocused = true
-                    } else {
-                        showPaywall = true
                     }
-                }
 
-                Button {
-                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                    guard featureGate.proFeatureDecision() == .allowed else {
-                        showPaywall = true
-                        return
-                    }
-                    isContextFocused = false
-                    applyCustomContext()
-                } label: {
-                    let shape = Circle()
-
-                    Text("Set")
-                        .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                        .frame(width: 56, height: 56)
-                        .iconSurface(
-                            colorScheme: colorScheme,
-                            shape: shape,
-                            tint: AppTheme.iconGlassTint(for: colorScheme)
-                        )
-                        .overlay {
-                            shape.strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+                    Button("Set") {
+                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                        guard featureGate.proFeatureDecision() == .allowed else {
+                            showPaywall = true
+                            return
                         }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-                        .minimumTapTarget()
+                        isContextFocused = false
+                        applyCustomContext()
+                    }
+                    .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 48))
+                    .accessibilityLabel("Set custom context")
                 }
-                .buttonStyle(.plain)
-            }
+            } else {
+                KotobaCallout(icon: .lock) {
+                    Text("Guide tone, setting, and phrasing with your own context. Included with Kotoba Pro.")
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        showPaywall = true
+                    } label: {
+                        KotobaLinkLabel(title: "See Kotoba Pro")
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .padding(14)
-        .background(cardMaterial, in: shape)
-        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 12, y: 4)
     }
 
-    // MARK: - Source Card
+    // MARK: - Source
 
-    private var sourceCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    private var showsSourceClearButton: Bool {
+        !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording
+    }
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(selectedLanguage.displayName.uppercased())
-                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                    .tracking(1.5)
-                    .foregroundColor(AppTheme.secondary.opacity(colorScheme == .dark ? 0.96 : 0.88))
-
-                sourceLanguageSelector
-
-                if speechRecognizer.isRecording {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 6, height: 6)
-                        Text("Recording")
-                            .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
-                            .foregroundColor(.red)
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    sourceLanguageLabel.fixedSize()
+                    sourceLanguageSelector.fixedSize()
+                    Spacer(minLength: 4)
+                    recordingStatusTag
                 }
 
-                Spacer()
+                VStack(alignment: .leading, spacing: 4) {
+                    sourceLanguageLabel
+                    sourceLanguageSelector
+                    recordingStatusTag
+                }
             }
-            .animation(.easeInOut(duration: 0.2), value: speechRecognizer.isRecording)
 
-            ZStack(alignment: .trailing) {
-                TextField("Type a phrase to translate…", text: $speechRecognizer.transcribedText, axis: .vertical)
-                    .font(AppTypography.content(
-                        for: speechRecognizer.transcribedText.isEmpty ? "Type a phrase" : speechRecognizer.transcribedText,
-                        size: 19,
-                        relativeTo: .body
-                    ))
-                    .foregroundColor(.primary)
-                    .focused($isTranscriptionFocused)
-                    .textInputAutocapitalization(.never)
-                    .lineLimit(1...6)
-                    .submitLabel(.done)
-                    .onChange(of: speechRecognizer.transcribedText) { newValue in
-                        recentPhraseContextRestoration.invalidateIfSourceChanged(to: newValue)
-                        if newValue.count > 500 {
-                            speechRecognizer.transcribedText = String(newValue.prefix(500))
-                        }
-                        if newValue.contains("\n") {
-                            speechRecognizer.transcribedText = newValue.replacingOccurrences(of: "\n", with: "")
-                            submitTranscription()
-                        }
+            ZStack(alignment: .topTrailing) {
+                TextField(
+                    "Phrase to translate",
+                    text: $speechRecognizer.transcribedText,
+                    prompt: kotobaPrompt("Type a phrase to translate…"),
+                    axis: .vertical
+                )
+                .kotobaFont(.body, script: sourceScript)
+                .focused($isTranscriptionFocused)
+                .textInputAutocapitalization(.never)
+                .lineLimit(1...8)
+                .submitLabel(.done)
+                .onChange(of: speechRecognizer.transcribedText) { newValue in
+                    recentPhraseContextRestoration.invalidateIfSourceChanged(to: newValue)
+                    if newValue.count > 500 {
+                        speechRecognizer.transcribedText = String(newValue.prefix(500))
                     }
-                    .onSubmit {
+                    if newValue.contains("\n") {
+                        speechRecognizer.transcribedText = newValue.replacingOccurrences(of: "\n", with: "")
                         submitTranscription()
                     }
-                    .padding(.vertical, 8)
-                    .padding(.trailing, !speechRecognizer.transcribedText.isEmpty ? 34 : 0)
-                    .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
-                    .animation(.easeInOut(duration: 0.3), value: speechRecognizer.isRecording)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        isTranscriptionFocused = true
-                    }
+                }
+                .onSubmit {
+                    submitTranscription()
+                }
+                .padding(.vertical, 12)
+                .padding(.trailing, showsSourceClearButton ? 34 : 0)
+                .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isTranscriptionFocused = true
+                }
+                .kotobaField(focused: isTranscriptionFocused, minHeight: 96)
 
-                if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
-                    Button {
+                if showsSourceClearButton {
+                    KotobaIconButton(
+                        icon: translationService.isTranslating ? .close : .clear,
+                        label: translationService.isTranslating ? "Cancel translation" : "Clear text",
+                        tint: KotobaTheme.textSecondary
+                    ) {
                         guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                         if translationService.isTranslating {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                translationService.cancelTranslation()
-                            }
+                            translationService.cancelTranslation()
                         } else {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                restoreContextAfterClearingActiveRecentPhrase()
-                                speechRecognizer.transcribedText = ""
-                                translationService.translatedText = ""
-                                replyCoachService.cancel()
-                                replyCoachThreads.removeAll()
-                                activeReplyCoachSheet = nil
-                                activeReplyCoachSource = ""
-                                isTranscriptionFocused = false
-                            }
+                            restoreContextAfterClearingActiveRecentPhrase()
+                            speechRecognizer.transcribedText = ""
+                            translationService.translatedText = ""
+                            replyCoachService.cancel()
+                            replyCoachThreads.removeAll()
+                            activeReplyCoachSheet = nil
+                            activeReplyCoachSource = ""
+                            isTranscriptionFocused = false
                         }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(translationService.isTranslating ? Color.red.opacity(0.7) : AppTheme.secondaryIconColor(for: colorScheme))
-                            .frame(width: 40, height: 44)
-                            .contentShape(Rectangle())
                     }
-                    .padding(.trailing, 4)
+                    .padding(.top, 2)
+                    .padding(.trailing, 2)
                 }
             }
             .background(
@@ -955,205 +870,205 @@ struct ContentView: View {
                 isTranscriptionFocused = true
             }
 
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
                 if speechRecognizer.transcribedText.isEmpty {
                     Text("Type above, or hold the microphone to speak.")
-                        .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("\(speechRecognizer.transcribedText.count)/500")
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
-                        .foregroundColor(speechRecognizer.transcribedText.count > 450 ? AppTheme.secondary : .secondary.opacity(0.7))
+                        .kotobaFont(.meta)
+                        .monospacedDigit()
+                        .foregroundStyle(speechRecognizer.transcribedText.count > 450 ? KotobaTheme.warningText : KotobaTheme.textSecondary)
+                        .accessibilityLabel("\(speechRecognizer.transcribedText.count) of 500 characters")
                 }
 
                 Spacer(minLength: 8)
 
-                if !speechRecognizer.transcribedText.isEmpty && !speechRecognizer.isRecording {
-                    Button {
-                        submitTranscription()
-                    } label: {
-                        Group {
-                            if submitButtonStyle == "text" {
-                                Text("Translate")
-                                    .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .semibold))
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 42)
-                                    .background(AppTheme.heroFill(for: colorScheme), in: Capsule())
-                            } else {
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .frame(width: 42, height: 42)
-                                    .background(AppTheme.heroFill(for: colorScheme), in: Circle())
-                            }
-                        }
-                        .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                    .minimumTapTarget()
-                    .accessibilityLabel("Translate")
-                    .disabled(translationService.isTranslating)
-                    .opacity(translationService.isTranslating ? 0.5 : 1.0)
+                if showsSourceClearButton {
+                    translateButton
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background(cardMaterial, in: shape)
-        .overlay(shape.stroke(speechRecognizer.isRecording ? Color.red.opacity(0.42) : surfaceBorder, lineWidth: 1))
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 14, y: 5)
     }
 
-    // MARK: - Translation Cards
+    private var sourceLanguageLabel: some View {
+        Text(selectedLanguage.displayName)
+            .kotobaFont(.sectionHeading)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .accessibilityLabel("Source language, \(selectedLanguage.displayName)")
+            .accessibilityAddTraits(.isHeader)
+    }
 
-    private var translationCards: some View {
-        Group {
-            if translationService.translatedText.isEmpty && translationService.isTranslating {
-                VStack(spacing: 12) {
-                    ProgressView().tint(AppTheme.secondary)
-                    Text("Translating…")
-                        .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
-                        .foregroundColor(.secondary)
+    @ViewBuilder
+    private var recordingStatusTag: some View {
+        if isCancelling {
+            KotobaTag(text: "Release to cancel", icon: .close)
+        } else if speechRecognizer.isRecording {
+            KotobaTag(text: "Recording", tone: .danger, icon: .mic)
+        } else if speechRecognizer.isFinalizing {
+            KotobaTag(text: "Transcribing…")
+        }
+    }
+
+    @ViewBuilder
+    private var translateButton: some View {
+        if submitButtonStyle == "text" {
+            Button("Translate") {
+                submitTranscription()
+            }
+            .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
+            .disabled(translationService.isTranslating)
+            .accessibilityLabel("Translate")
+        } else {
+            Button {
+                submitTranscription()
+            } label: {
+                KotobaSymbol(.arrowUp, size: 20)
+            }
+            .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
+            .disabled(translationService.isTranslating)
+            .accessibilityLabel("Translate")
+        }
+    }
+
+    // MARK: - Translation
+
+    @ViewBuilder
+    private var translationSection: some View {
+        if translationService.translatedText.isEmpty && translationService.isTranslating {
+            VStack(alignment: .leading, spacing: 8) {
+                KotobaSectionHeading("Translation")
+                HStack(spacing: 12) {
+                    KotobaLoadingLine(text: "Translating…")
+                    Spacer(minLength: 8)
+                    Button("Cancel") {
+                        translationService.cancelTranslation()
+                    }
+                    .buttonStyle(.kotobaTertiary)
+                    .accessibilityLabel("Cancel translation")
                 }
-                .frame(maxWidth: .infinity, minHeight: 132)
-                .background(cardMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(surfaceBorder, lineWidth: 1))
-            } else if !translationService.translatedText.isEmpty {
+            }
+        } else if !translationService.translatedText.isEmpty {
+            VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Text("TRANSLATION")
-                            .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                            .tracking(1.5)
-                            .foregroundStyle(AppTheme.secondary)
-
+                    KotobaSectionHeading("Translation") {
                         if translationService.isTranslating {
-                            ProgressView().scaleEffect(0.65).tint(AppTheme.secondary)
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel("Updating translation")
                         } else if showCompletionCheck {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(AppTheme.success)
+                            KotobaSymbol(.checkCircle, size: 18, label: "Translation complete")
+                                .foregroundStyle(KotobaTheme.successText)
                         }
 
-                        Spacer()
-                        translationSectionCopyButton(text: translationService.translatedText, id: "all")
-                            .accessibilityLabel("Copy full translation")
-                    }
-                    .padding(.horizontal, 4)
-
-                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { _, section in
-                        translationCard(for: section)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        KotobaIconButton(
+                            icon: copiedId == "all" ? .check : .copy,
+                            label: copiedId == "all" ? "Copied full translation" : "Copy full translation"
+                        ) {
+                            copyTranslationContent(translationService.translatedText, id: "all")
+                        }
                     }
 
-                    if let japanese = filteredSections.first(where: { $0.kind == .japanese })?.content {
-                        suggestedReplyCard(japanese: japanese)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    if let japanese = filteredSections.first(where: { $0.kind == .japanese }) {
+                        FuriganaSentenceText(
+                            text: japanese.content,
+                            tokens: japanese.furiganaTokens,
+                            baseStyle: .learning,
+                            rubyStyle: .ruby
+                        )
+
+                        japaneseActionBar(for: japanese.content)
+
+                        // The result belongs beside the Reply action that requested it.
+                        if !suggestReplyService.suggestedReply.isEmpty || suggestReplyService.isLoading || suggestReplyService.errorMessage != nil {
+                            suggestedReplySection(japanese: japanese.content)
+                                .padding(.top, 8)
+                        }
                     }
                 }
-                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: translationService.translatedText)
+
+                ForEach(filteredSections.filter { $0.kind != .japanese }) { section in
+                    translationBlock(for: section)
+                }
+
+                if let japanese = filteredSections.first(where: { $0.kind == .japanese })?.content {
+                    replyCoachButton(japanese: japanese)
+                }
             }
         }
     }
 
-    private func translationCard(for section: TranslationSection) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let title = section.kind == .vocabulary ? "KEY VOCABULARY" : section.kind.displayTitle.uppercased()
-
-        return VStack(alignment: .leading, spacing: section.kind == .japanese ? 16 : 12) {
-            HStack {
-                Text(title)
-                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                    .tracking(1.5)
-                    .foregroundStyle(AppTheme.secondary)
-
-                Spacer()
-
-                if section.kind != .japanese {
-                    translationSectionCopyButton(text: section.content, id: section.id)
-                }
-            }
-
-            if section.kind == .vocabulary {
+    @ViewBuilder
+    private func translationBlock(for section: TranslationSection) -> some View {
+        if section.kind == .vocabulary {
+            VStack(alignment: .leading, spacing: 4) {
+                KotobaSectionHeading("Key vocabulary")
                 vocabularyList(for: section)
-            } else if section.kind == .japanese {
-                FuriganaSentenceText(
-                    text: section.content,
-                    tokens: section.furiganaTokens,
-                    baseFont: JapaneseFont.font(size: 27, relativeTo: .title3, weight: .medium),
-                    readingFont: JapaneseFont.font(size: 11, relativeTo: .caption2, weight: .semibold),
-                    readingColor: colorScheme == .dark
-                        ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68),
-                    alignment: .center
-                )
-                .padding(.vertical, 2)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                KotobaSectionHeading(section.kind.displayTitle) {
+                    KotobaIconButton(
+                        icon: copiedId == section.id ? .check : .copy,
+                        label: copiedId == section.id ? "Copied \(section.kind.displayTitle)" : "Copy \(section.kind.displayTitle)"
+                    ) {
+                        copyTranslationContent(section.content, id: section.id)
+                    }
+                }
 
-                Divider().overlay(surfaceBorder)
-                japaneseActionBar(for: section.content)
-            } else {
                 Text(section.content)
-                    .font(AppTypography.content(for: section.content, size: 18, relativeTo: .body))
-                    .foregroundColor(.primary)
+                    .kotobaFont(.body)
+                    .foregroundStyle(KotobaTheme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(section.kind.lineSpacing)
+                    .textSelection(.enabled)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, section.kind == .japanese ? 20 : 16)
-        .background(cardMaterial, in: shape)
-        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 14, y: 5)
     }
 
     private func japaneseActionBar(for japanese: String) -> some View {
-        HStack(spacing: 2) {
-            quickActionButton(title: "Listen", icon: "speaker.wave.2.fill") {
+        let isSpeaking = speechPlayback.isSpeaking && speechPlayback.activeText == japanese
+        let isCopied = copiedId == "japanese"
+        let proHint = isSubscribed ? "" : "Included with Kotoba Pro"
+
+        return FlowLayout(spacing: 4, lineSpacing: 4) {
+            KotobaInlineAction(
+                title: isSpeaking ? "Stop" : "Listen",
+                icon: isSpeaking ? .stop : .speaker,
+                isSelected: isSpeaking,
+                accessibilityLabel: isSpeaking ? "Stop reading Japanese" : "Read Japanese aloud"
+            ) {
                 guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                 speechPlayback.toggleJapaneseSpeech(for: japanese)
             }
 
-            quickActionButton(title: copiedId == "japanese" ? "Copied" : "Copy", icon: copiedId == "japanese" ? "checkmark" : "doc.on.doc") {
+            KotobaInlineAction(
+                title: isCopied ? "Copied" : "Copy",
+                icon: isCopied ? .check : .copy,
+                accessibilityLabel: isCopied ? "Copied Japanese" : "Copy Japanese"
+            ) {
                 copyTranslationContent(japanese, id: "japanese")
             }
 
-            quickActionButton(title: isCurrentTranslationSaved ? "Saved" : "Save", icon: isCurrentTranslationSaved ? "heart.fill" : "heart") {
+            KotobaInlineAction(
+                title: isCurrentTranslationSaved ? "Saved" : "Save",
+                icon: .heart,
+                isSelected: isCurrentTranslationSaved,
+                accessibilityLabel: isCurrentTranslationSaved ? "Saved. Remove from favorites" : "Save to favorites"
+            ) {
                 toggleCurrentTranslationSaved()
             }
+            .accessibilityHint(proHint)
 
-            quickActionButton(title: "Reply", icon: "arrowshape.turn.up.left.fill") {
-                guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                guard featureGate.proFeatureDecision() == .allowed else {
-                    showPaywall = true
-                    return
-                }
-                toggleReplyCoach(for: japanese)
+            KotobaInlineAction(title: "Reply", icon: .reply, accessibilityLabel: "Suggest reply") {
+                generateSuggestedReply(japanese: japanese)
             }
+            .disabled(suggestReplyService.isLoading)
+            .accessibilityHint(proHint)
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func quickActionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(AppTheme.secondary)
-                    .frame(width: 52, height: 52)
-                    .background(AppTheme.iconSurfaceFill(for: colorScheme), in: Circle())
-                    .overlay(Circle().stroke(surfaceBorder, lineWidth: 1))
-
-                Text(title)
-                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
-                    .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.86) : AppTheme.primary.opacity(0.86))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .minimumTapTarget()
-        .accessibilityElement(children: .combine)
+        .padding(.leading, -10)
     }
 
     private func toggleCurrentTranslationSaved() {
@@ -1162,163 +1077,93 @@ struct ContentView: View {
             showPaywall = true
             return
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-            favorites.toggleTranslation(
-                sourceText: speechRecognizer.transcribedText,
-                translatedText: translationService.translatedText,
-                sourceLanguage: selectedLanguageRaw,
-                contextTag: effectiveContextTag,
-                customContext: effectiveCustomContext
-            )
-            heartScale["translation"] = 1.3
-        }
+        favorites.toggleTranslation(
+            sourceText: speechRecognizer.transcribedText,
+            translatedText: translationService.translatedText,
+            sourceLanguage: selectedLanguageRaw,
+            contextTag: effectiveContextTag,
+            customContext: effectiveCustomContext
+        )
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                heartScale["translation"] = 1.0
-            }
-        }
     }
 
-    private func suggestedReplyCard(japanese: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text("SUGGESTED REPLY")
-                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                    .tracking(1.5)
-                    .foregroundStyle(AppTheme.secondary)
-
-                Spacer()
-
-                Text("PRO")
-                    .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
-                    .foregroundStyle(AppTheme.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
-            }
+    private func suggestedReplySection(japanese: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KotobaSectionHeading("Suggested reply")
 
             if !suggestReplyService.suggestedReply.isEmpty && isSuggestedReplyVisible {
                 FuriganaSentenceText(
                     text: suggestReplyService.suggestedReply,
-                    baseFont: JapaneseFont.font(size: 20, relativeTo: .title3, weight: .medium),
-                    readingFont: JapaneseFont.font(size: 10, relativeTo: .caption2, weight: .semibold),
-                    readingColor: colorScheme == .dark ? AppTheme.highlight : AppTheme.primary.opacity(0.68)
+                    baseStyle: KotobaTextStyle.body.weight(.medium),
+                    rubyStyle: .ruby
                 )
 
                 if !suggestReplyService.suggestedTranslation.isEmpty {
                     Text(suggestReplyService.suggestedTranslation)
-                        .font(AppTypography.content(for: suggestReplyService.suggestedTranslation, size: 16, relativeTo: .body))
-                        .foregroundStyle(.secondary)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
 
-                HStack(spacing: 8) {
-                    replyCardAction("Suggest another", icon: "arrow.clockwise") {
+                FlowLayout(spacing: 4, lineSpacing: 4) {
+                    KotobaInlineAction(title: "Suggest another", icon: .retry) {
                         requestSuggestReply(japanese: japanese)
                     }
-                    replyCardAction("Copy", icon: "doc.on.doc") {
+
+                    KotobaInlineAction(
+                        title: copiedId == "suggestedReply" ? "Copied" : "Copy",
+                        icon: copiedId == "suggestedReply" ? .check : .copy,
+                        accessibilityLabel: copiedId == "suggestedReply" ? "Copied suggested reply" : "Copy suggested reply"
+                    ) {
                         copyTranslationContent(suggestReplyService.suggestedReply, id: "suggestedReply")
                     }
-                    Spacer(minLength: 0)
                 }
+                .padding(.leading, -10)
             } else if !suggestReplyService.suggestedReply.isEmpty {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { isSuggestedReplyVisible = true }
+                    withKotobaAnimation(KotobaMotion.expand(reduceMotion)) { isSuggestedReplyVisible = true }
                 } label: {
-                    Label("Show suggested reply", systemImage: "chevron.down")
-                        .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
-                        .foregroundStyle(AppTheme.secondary)
+                    KotobaLinkLabel(title: "Show suggested reply", icon: .chevronDown)
                 }
                 .buttonStyle(.plain)
             } else if suggestReplyService.isLoading {
-                HStack(spacing: 10) {
-                    ProgressView().tint(AppTheme.secondary)
-                    Text("Creating a natural reply…")
-                        .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
+                KotobaLoadingLine(text: "Creating a natural reply…")
+                    .frame(minHeight: 44, alignment: .leading)
             } else if let error = suggestReplyService.errorMessage {
-                Text(error)
-                    .font(AppTypography.content(for: error, size: 14, relativeTo: .footnote))
-                    .foregroundStyle(.red.opacity(0.85))
-
-                generateSuggestedReplyButton(japanese: japanese)
-            } else {
-                Text("Get a natural Japanese response for this conversation.")
-                    .font(AppTypography.ui(size: 14, relativeTo: .footnote))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                generateSuggestedReplyButton(japanese: japanese)
+                KotobaCallout(icon: .alert, tone: .danger) {
+                    Text(error)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    generateSuggestedReplyButton(japanese: japanese, title: "Try again")
+                }
             }
         }
-        .padding(18)
-        .background(cardMaterial, in: shape)
-        .overlay(shape.stroke(surfaceBorder, lineWidth: 1))
     }
 
-    private func generateSuggestedReplyButton(japanese: String) -> some View {
+    private func generateSuggestedReplyButton(japanese: String, title: String) -> some View {
         Button {
-            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            guard featureGate.proFeatureDecision() == .allowed else {
-                showPaywall = true
-                return
-            }
-            requestSuggestReply(japanese: japanese)
+            generateSuggestedReply(japanese: japanese)
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                Text("Generate suggested reply")
-                    .font(AppTypography.ui(size: 14, relativeTo: .footnote, weight: .semibold))
-            }
-            .foregroundStyle(AppTheme.secondary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+            Label(title, icon: .sparkles)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
         .disabled(suggestReplyService.isLoading)
+        .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
     }
 
-    private func replyCardAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .medium))
-                .foregroundStyle(AppTheme.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+    private func generateSuggestedReply(japanese: String) {
+        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+        guard featureGate.proFeatureDecision() == .allowed else {
+            showPaywall = true
+            return
         }
-        .buttonStyle(.plain)
-    }
-
-    private func suggestReplyButton(japanese: String) -> some View {
-        Button {
-            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            guard featureGate.proFeatureDecision() == .allowed else {
-                showPaywall = true
-                return
-            }
-            requestSuggestReply(japanese: japanese)
-        } label: {
-            translationSectionActionIcon(
-                systemName: suggestReplyService.isLoading ? "sparkles" : "sparkle",
-                opacity: suggestReplyService.isLoading ? 0.55 : 1.0
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(suggestReplyService.isLoading)
-        .accessibilityLabel("Suggest reply")
+        requestSuggestReply(japanese: japanese)
     }
 
     private func replyCoachButton(japanese: String) -> some View {
-        let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isActive = activeReplyCoachSheet?.source == trimmed
-
-        return Button {
+        Button {
             guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
             guard featureGate.proFeatureDecision() == .allowed else {
                 showPaywall = true
@@ -1326,174 +1171,11 @@ struct ContentView: View {
             }
             toggleReplyCoach(for: japanese)
         } label: {
-            translationSectionActionIcon(
-                systemName: isActive ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right",
-                isActive: isActive,
-                activeForeground: Color.white.opacity(0.98),
-                activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18),
-                activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22)
-            )
+            Label("Reply Coach", icon: .conversation)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isActive ? "Hide reply coach" : "Open reply coach")
-    }
-
-    private func hasSuggestedReply(for japanese: String) -> Bool {
-        let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return suggestedReplyCache[trimmed] != nil || !suggestReplyService.suggestedReply.isEmpty
-    }
-
-    private func speechPlaybackButton(for japanese: String) -> some View {
-        let isActive = speechPlayback.isSpeaking && speechPlayback.activeText == japanese
-        let isDisabled = speechRecognizer.isRecording || speechRecognizer.isFinalizing
-
-        return Button {
-            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            speechPlayback.toggleJapaneseSpeech(for: japanese)
-        } label: {
-            translationSectionActionIcon(
-                systemName: isActive ? "speaker.wave.2.fill" : "speaker.wave.2",
-                isActive: isActive,
-                opacity: isDisabled ? 0.45 : 1.0,
-                activeForeground: Color.white.opacity(0.98),
-                activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.28 : 0.22),
-                activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.52 : 0.28)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .accessibilityLabel(isActive ? "Stop reading Japanese" : "Read Japanese aloud")
-    }
-
-    @ViewBuilder
-    private func suggestedReplyView(japanese: String) -> some View {
-        if !suggestReplyService.suggestedReply.isEmpty, isSuggestedReplyVisible {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider().opacity(0.25)
-                HStack(spacing: 8) {
-                    Text("SUGGESTED REPLY")
-                        .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
-                        .tracking(1.3)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button {
-                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        requestSuggestReply(japanese: japanese)
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: "arrow.clockwise",
-                            opacity: suggestReplyService.isLoading ? 0.55 : 1.0,
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(suggestReplyService.isLoading)
-                    .accessibilityLabel("Suggest another reply")
-
-                    translationSectionCopyButton(text: suggestReplyService.suggestedReply, id: "suggestedReply")
-
-                    Button {
-                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isSuggestedReplyVisible = false
-                        }
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: "chevron.up",
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hide suggested reply")
-                }
-                FuriganaSentenceText(
-                    text: suggestReplyService.suggestedReply,
-                    baseFont: JapaneseFont.font(size: 19, weight: .medium),
-                    readingFont: JapaneseFont.font(size: 10, weight: .semibold),
-                    readingColor: colorScheme == .dark
-                        ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68)
-                )
-
-                if !suggestReplyService.suggestedTranslation.isEmpty {
-                    Text(suggestReplyService.suggestedTranslation)
-                        .font(AppTypography.content(
-                            for: suggestReplyService.suggestedTranslation,
-                            size: 14,
-                            relativeTo: .footnote,
-                            weight: .medium
-                        ))
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .lineSpacing(4)
-                }
-            }
-        } else if !suggestReplyService.suggestedReply.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider().opacity(0.25)
-
-                HStack(spacing: 8) {
-                    Text("SUGGESTED REPLY")
-                        .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
-                        .tracking(1.3)
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    Button {
-                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        requestSuggestReply(japanese: japanese)
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: "arrow.clockwise",
-                            opacity: suggestReplyService.isLoading ? 0.55 : 1.0,
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(suggestReplyService.isLoading)
-                    .accessibilityLabel("Suggest another reply")
-
-                    Button {
-                        guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isSuggestedReplyVisible = true
-                        }
-                    } label: {
-                        translationSectionActionIcon(
-                            systemName: "chevron.down",
-                            iconSize: 12,
-                            visualSize: 28
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Show suggested reply")
-                }
-            }
-        } else if suggestReplyService.isLoading {
-            HStack(spacing: 8) {
-                ProgressView().scaleEffect(0.7)
-                Text("Generating reply…")
-                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.top, 4)
-        } else if let errorMsg = suggestReplyService.errorMessage {
-            Text(errorMsg)
-                .font(AppTypography.content(
-                    for: errorMsg,
-                    size: 12,
-                    relativeTo: .caption,
-                    weight: .medium
-                ))
-                .foregroundColor(.red.opacity(0.85))
-                .padding(.top, 4)
-        }
+        .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+        .accessibilityLabel("Open reply coach")
+        .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
     }
 
     private func replyCoachSheet(for japanese: String) -> some View {
@@ -1648,7 +1330,7 @@ struct ContentView: View {
 
         replyCoachService.cancel()
         activeReplyCoachSource = trimmed
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(KotobaMotion.fade(reduceMotion)) {
             replyCoachThreads[trimmed] = [
                 ReplyCoachMessage(
                     speaker: .them,
@@ -1706,10 +1388,10 @@ struct ContentView: View {
     }
 
     private func vocabularyList(for section: TranslationSection) -> some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(section.vocabularyEntries.enumerated()), id: \.element.id) { index, entry in
                 if index > 0 {
-                    Divider().opacity(0.15).padding(.vertical, 6)
+                    KotobaSeparator()
                 }
                 vocabularyRow(entry)
             }
@@ -1724,107 +1406,56 @@ struct ContentView: View {
             alternateReading: parsed.reading
         )
 
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .vocabularyPrimaryRow, spacing: 8) {
-                Button {
-                    presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
-                } label: {
+        return HStack(alignment: .center, spacing: 8) {
+            Button {
+                presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(parsed.word)
-                        .font(JapaneseFont.font(
-                            for: parsed.word,
-                            size: 16,
-                            weight: .bold,
-                            fallback: AppTypography.ui(size: 16, weight: .bold)
-                        ))
-                        .foregroundColor(.primary)
+                        .kotobaFont(.listTitle, weight: .semibold)
+                        .foregroundStyle(KotobaTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .alignmentGuide(.vocabularyPrimaryRow) { dimensions in
-                    dimensions[VerticalAlignment.center]
-                }
-                .layoutPriority(1)
 
-                Spacer(minLength: 8)
-
-                if !parsed.meaning.isEmpty {
-                    Button {
-                        presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
-                    } label: {
-                        Text(parsed.meaning)
-                            .font(AppTypography.content(
-                                for: parsed.meaning,
-                                size: 13,
-                                relativeTo: .footnote,
-                                weight: .medium
-                            ))
-                            .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
-                            .multilineTextAlignment(.trailing)
+                    if !parsed.reading.isEmpty && parsed.reading != parsed.word {
+                        Text(parsed.reading)
+                            .kotobaFont(.listPreview)
+                            .foregroundStyle(KotobaTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .alignmentGuide(.vocabularyPrimaryRow) { dimensions in
-                        dimensions[VerticalAlignment.center]
-                    }
-                }
 
-                Button {
-                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                    guard featureGate.proFeatureDecision() == .allowed else {
-                        showPaywall = true
-                        return
+                    if !parsed.meaning.isEmpty {
+                        Text(parsed.meaning)
+                            .kotobaFont(.listPreview)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                        favorites.toggleWord(
-                            word: parsed.favoriteWord,
-                            reading: parsed.favoriteReading,
-                            meaning: parsed.favoriteMeaning,
-                            alternateWord: parsed.word,
-                            alternateReading: parsed.reading
-                        )
-                        heartScale[parsed.heartKey] = 1.3
-                    }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                            heartScale[parsed.heartKey] = 1.0
-                        }
-                    }
-                } label: {
-                    translationSectionActionIcon(
-                        systemName: isWordSaved ? "heart.fill" : "heart",
-                        isActive: isWordSaved,
-                        scale: heartScale[parsed.heartKey] ?? 1.0,
-                        activeForeground: Color.white.opacity(0.98),
-                        inactiveForeground: AppTheme.secondaryIconColor(for: colorScheme),
-                        activeTint: Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18),
-                        activeStroke: Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22),
-                        activeBackground: AppTheme.selectedFill(for: colorScheme),
-                        iconSize: 12,
-                        visualSize: 28
-                    )
                 }
-                .buttonStyle(.plain)
-                .alignmentGuide(.vocabularyPrimaryRow) { dimensions in
-                    dimensions[VerticalAlignment.center]
-                }
-                .padding(.trailing, -14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(KotobaPressStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens word details")
 
-            if !parsed.reading.isEmpty {
-                Button {
-                    presentWordDetail(word: parsed.word, reading: parsed.reading, meaning: parsed.meaning)
-                } label: {
-                    Text(parsed.reading)
-                        .font(JapaneseFont.font(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentShape(Rectangle())
+            KotobaIconButton(
+                icon: .heart,
+                label: isWordSaved ? "Saved. Remove \(parsed.word) from saved words" : "Save \(parsed.word)",
+                isSelected: isWordSaved
+            ) {
+                guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+                guard featureGate.proFeatureDecision() == .allowed else {
+                    showPaywall = true
+                    return
                 }
-                .buttonStyle(.plain)
-                .padding(.top, -9)
+                favorites.toggleWord(
+                    word: parsed.favoriteWord,
+                    reading: parsed.favoriteReading,
+                    meaning: parsed.favoriteMeaning,
+                    alternateWord: parsed.word,
+                    alternateReading: parsed.reading
+                )
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1926,16 +1557,17 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Copy Button
+    // MARK: - Focus
 
+    /// Keeps the focused editor visible above the keyboard. Immediate under Reduce Motion.
     private func revealCard(with scrollProxy: ScrollViewProxy, id: String) {
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             scrollProxy.scrollTo(id, anchor: .top)
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             guard isTranscriptionFocused || isContextFocused else { return }
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                 scrollProxy.scrollTo(id, anchor: .top)
             }
         }
@@ -2362,354 +1994,177 @@ struct ContentView: View {
         }
     }
 
-    private func sectionHeader(_ title: String, systemImage: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
-            Text(title)
-                .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
-        }
-        .foregroundStyle(.secondary)
-    }
-
     private var sourceLanguageSelector: some View {
         Button {
             showLanguagePicker = true
         } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
-                .frame(width: 34, height: 34)
-                .background(AppTheme.controlFill(for: colorScheme), in: Circle())
-                .overlay(Circle().stroke(surfaceBorder, lineWidth: 0.8))
-                .minimumTapTarget()
-        }
-        .disabled(speechRecognizer.isRecording)
-        .opacity(speechRecognizer.isRecording ? 0.4 : 1.0)
-        .accessibilityLabel("Choose source language, \(selectedLanguage.displayName)")
-    }
-
-    private func copyButton(text: String, id: String) -> some View {
-        Button {
-            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-            UIPasteboard.general.string = text
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    if copiedId == id { copiedId = nil }
-                }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: copiedId == id ? "checkmark" : "doc.on.doc")
-                if copiedId == id {
-                    Text("Copied")
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .semibold))
-                }
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(copiedId == id ? AppTheme.success : AppTheme.secondaryIconColor(for: colorScheme))
-            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-            .contentShape(Rectangle())
-        }
-    }
-
-    private func translationSectionCopyButton(text: String, id: String) -> some View {
-        Button {
-            copyTranslationContent(text, id: id)
-        } label: {
-            translationSectionActionIcon(
-                systemName: copiedId == id ? "checkmark" : "doc.on.doc",
-                isActive: copiedId == id,
-                activeForeground: AppTheme.success,
-                activeTint: AppTheme.success.opacity(colorScheme == .dark ? 0.22 : 0.14),
-                activeStroke: AppTheme.success.opacity(colorScheme == .dark ? 0.48 : 0.24)
-            )
+            KotobaLinkLabel(title: "Change", icon: .chevronDown)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(copiedId == id ? "Copied" : "Copy")
+        .disabled(speechRecognizer.isRecording)
+        .opacity(speechRecognizer.isRecording ? 0.5 : 1.0)
+        .accessibilityLabel("Choose source language, \(selectedLanguage.displayName)")
     }
 
     private func copyTranslationContent(_ text: String, id: String) {
         guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
         UIPasteboard.general.string = text
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(.easeInOut(duration: 0.2)) { copiedId = id }
+        withAnimation(KotobaMotion.quick(reduceMotion)) { copiedId = id }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(KotobaMotion.quick(reduceMotion)) {
                 if copiedId == id { copiedId = nil }
             }
         }
     }
 
-    @ViewBuilder
-    private func translationSectionActionIcon(
-        systemName: String,
-        isActive: Bool = false,
-        scale: CGFloat = 1.0,
-        opacity: Double = 1.0,
-        activeForeground: Color = Color.white.opacity(0.98),
-        inactiveForeground: Color? = nil,
-        activeTint: Color? = nil,
-        activeStroke: Color? = nil,
-        activeBackground: AnyShapeStyle? = nil,
-        iconSize: CGFloat = 14,
-        visualSize: CGFloat = 32
-    ) -> some View {
-        let shape = Circle()
-        let resolvedForeground = isActive
-            ? activeForeground
-            : (inactiveForeground ?? AppTheme.primaryIconColor(for: colorScheme))
-        let resolvedTint = isActive
-            ? (activeTint ?? Color.brandSecondary.opacity(colorScheme == .dark ? 0.24 : 0.18))
-            : AppTheme.iconGlassTint(for: colorScheme)
-        let resolvedStroke = isActive
-            ? (activeStroke ?? Color.brandHighlight.opacity(colorScheme == .dark ? 0.48 : 0.22))
-            : AppTheme.chromeStroke(for: colorScheme)
+    // MARK: - Errors
 
-        Image(systemName: systemName)
-            .font(.system(size: iconSize, weight: .semibold))
-            .foregroundStyle(resolvedForeground)
-            .frame(width: visualSize, height: visualSize)
-            .scaleEffect(scale)
-            .opacity(opacity)
-            .background {
-                if isActive, let activeBackground {
-                    shape.fill(activeBackground)
-                }
-            }
-            .iconSurface(colorScheme: colorScheme, shape: shape, tint: resolvedTint)
-            .overlay {
-                shape.strokeBorder(resolvedStroke, lineWidth: isActive ? 0.9 : 0.75)
-            }
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-            .minimumTapTarget()
-    }
+    private func errorCallout(_ message: String, isSpeechError: Bool) -> some View {
+        let isNoSpeech = message == "No speech detected."
+        let needsPermission = message.localizedCaseInsensitiveContains("permission denied")
+        let canRetryTranslation = !isSpeechError
+            && !translationService.isTranslating
+            && !speechRecognizer.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (message.localizedCaseInsensitiveContains("try again")
+                || message.hasPrefix("Connection failed")
+                || message == "No response from server.")
 
-    // MARK: - Error Banner
-
-    private func errorBanner(_ message: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let accent = colorScheme == .dark ? AppTheme.highlight : AppTheme.primary
-
-        return HStack(spacing: 12) {
-            Image(systemName: "exclamationmark")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(accent)
-                .frame(width: 30, height: 30)
-                .background(accent.opacity(colorScheme == .dark ? 0.15 : 0.10), in: Circle())
-                .overlay {
-                    Circle()
-                        .strokeBorder(accent.opacity(colorScheme == .dark ? 0.26 : 0.18), lineWidth: 0.75)
-                }
-
+        return KotobaCallout(icon: isNoSpeech ? .info : .alert, tone: isNoSpeech ? .warning : .danger) {
             Text(message)
-                .font(AppTypography.content(for: message, size: 14, relativeTo: .footnote, weight: .semibold))
-                .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.86 : 0.78))
-                .multilineTextAlignment(.leading)
-                .lineSpacing(2)
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if needsPermission {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+                .accessibilityHint("Opens Kotoba in the Settings app to allow access")
+            } else if isNoSpeech {
+                Text("Hold the microphone while you speak, or type your phrase.")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if canRetryTranslation {
+                Button("Try again") {
+                    submitTranscription()
+                }
+                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+                .accessibilityLabel("Try translating again")
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(cardMaterial, in: shape)
-        .overlay {
-            shape.strokeBorder(accent.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: 0.9)
-        }
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 10, y: 5)
     }
 
-    // MARK: - Bottom Bar
+    // MARK: - Bottom Controls
 
+    /// An opaque, separated control area. It sits below the scroll view, so content
+    /// always scrolls above it rather than underneath it.
     private var bottomBar: some View {
-        Group {
-            if #available(iOS 26, *) {
-                GlassEffectContainer(spacing: 6) {
-                    floatingBottomControls
+        VStack(spacing: 0) {
+            KotobaSeparator()
+
+            ZStack {
+                micButton
+
+                HStack(alignment: .center, spacing: 0) {
+                    bottomItem(title: "Settings", icon: .settings) {
+                        showSettings = true
+                    }
+
+                    Spacer(minLength: micHitTargetSize)
+
+                    HStack(spacing: 4) {
+                        bottomItem(title: "Favorites", icon: .heart) {
+                            if featureGate.proFeatureDecision() == .allowed {
+                                showFavorites = true
+                            } else {
+                                showPaywall = true
+                            }
+                        }
+                        .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
+
+                        bottomItem(title: "Dictionary", icon: .dictionary, isActive: showDictionarySheet) {
+                            presentDictionary()
+                        }
+                        .accessibilityLabel("Open dictionary")
+                    }
                 }
-            } else {
-                floatingBottomControls
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
         }
         .id(bottomBarThemeRefreshID)
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 28)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .background(KotobaTheme.canvas.ignoresSafeArea(edges: .bottom))
     }
 
-    private var floatingBottomControls: some View {
-        ZStack {
-            micButton
-
-            HStack {
-                floatingBottomItem(title: "Settings", icon: "gearshape.fill", iconSize: 20) {
-                    showSettings = true
-                }
-
-                Spacer()
-
-                HStack(spacing: 12) {
-                    floatingBottomItem(title: "Favorites", icon: "heart.fill", iconSize: 20) {
-                        if featureGate.proFeatureDecision() == .allowed {
-                            showFavorites = true
-                        } else {
-                            showPaywall = true
-                        }
-                    }
-
-                    floatingBottomItem(title: "Dictionary", icon: "book.closed", iconSize: 18, isActive: showDictionarySheet) {
-                        presentDictionary()
-                    }
-                    .accessibilityLabel("Open dictionary")
-                }
-            }
-        }
-    }
-
-    private func floatingBottomItem(
+    private func bottomItem(
         title: String,
-        icon: String,
-        iconSize: CGFloat,
+        icon: KotobaIcon,
         isActive: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        VStack(spacing: 1) {
-            floatingBottomButton(icon: icon, iconSize: iconSize, isActive: isActive, action: action)
-
-            Text(title)
-                .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .medium))
-                .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.78) : AppTheme.primary.opacity(0.76))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityHidden(true)
+        Button(action: action) {
+            VStack(spacing: 4) {
+                KotobaSymbol(icon, size: 20)
+                Text(title)
+                    .kotobaFont(.tag)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(isActive ? KotobaTheme.textPrimary : KotobaTheme.textSecondary)
+            .frame(minWidth: 64, minHeight: 56)
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: 60)
+        .buttonStyle(KotobaPressStyle(radius: KotobaTheme.controlRadius))
+        // Like a tab bar, the control row keeps its size at accessibility text sizes; the
+        // large-content viewer shows the enlarged label and icon on long press.
+        .accessibilityShowsLargeContentViewer {
+            Label(title, menuIcon: icon)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
     }
 
-    @ViewBuilder
-    private func floatingBottomButton(
-        icon: String,
-        iconSize: CGFloat,
-        isActive: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        let shape = Circle()
-        let visualSize: CGFloat = 48
-        let hitTargetSize: CGFloat = 60
-        let tint = isActive
-            ? (colorScheme == .dark ? AppTheme.secondary.opacity(0.34) : AppTheme.primary.opacity(0.85))
-            : AppTheme.iconGlassTint(for: colorScheme)
-
-        if #available(iOS 26, *) {
-            Button(action: action) {
-                ZStack {
-                    Color.clear
-
-                    Image(systemName: icon)
-                        .font(.system(size: iconSize, weight: .semibold))
-                        .foregroundStyle(isActive ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
-                        .frame(width: visualSize, height: visualSize)
-                        .iconSurface(colorScheme: colorScheme, shape: shape, tint: tint)
-                        .overlay {
-                            shape.strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-                        }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-                        .animation(.easeInOut(duration: 0.2), value: isActive)
-                }
-                .frame(width: hitTargetSize, height: hitTargetSize)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        } else {
-            Button(action: action) {
-                ZStack {
-                    Color.clear
-
-                    Image(systemName: icon)
-                        .font(.system(size: iconSize, weight: .semibold))
-                        .foregroundStyle(isActive ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
-                        .frame(width: visualSize, height: visualSize)
-                        .background(isActive ? AnyShapeStyle(AppTheme.heroFill(for: colorScheme)) : AppTheme.iconSurfaceFill(for: colorScheme), in: shape)
-                        .animation(.easeInOut(duration: 0.2), value: isActive)
-                }
-                .frame(width: hitTargetSize, height: hitTargetSize)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: - Mic Button
+    // MARK: - Recording Control
 
     private var micButton: some View {
         ZStack {
-            if speechRecognizer.isRecording && !isCancelling {
-                ForEach(0..<2, id: \.self) { i in
-                    Circle()
-                        .stroke(Color.red.opacity(0.3), lineWidth: 2)
-                        .frame(width: micVisualSize, height: micVisualSize)
-                        .scaleEffect(pulseScale + CGFloat(i) * 0.15)
-                        .opacity(pulseOpacity - Double(i) * 0.2)
-                        .onAppear {
-                            withAnimation(.easeInOut(duration: 1.2)
-                                .repeatForever(autoreverses: true)) {
-                                pulseScale = 1.5
-                                pulseOpacity = 0.0
-                            }
-                        }
-                        .onDisappear {
-                            pulseScale = 1.0
-                            pulseOpacity = 0.6
-                        }
-                }
-            }
+            Circle()
+                .fill(micFill)
+                .frame(width: micVisualSize, height: micVisualSize)
 
-            if #available(iOS 26, *),
-               !speechRecognizer.isRecording,
-               !isMicGestureActive,
-               !isCancelling {
-                idleGlassMicButton
-            } else {
-                Circle()
-                    .fill(micButtonFill)
-                    .frame(width: micVisualSize, height: micVisualSize)
-                    .shadow(color: micShadowColor,
-                            radius: speechRecognizer.isRecording ? 20 : 8, y: 4)
-                    .scaleEffect(speechRecognizer.isRecording ? 1.12 : (isMicArming ? 1.06 : 1.0))
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6),
-                               value: micGestureState.phase)
-            }
-
-            if isCancelling {
-                Image(systemName: "xmark")
-                    .font(.system(size: 28, weight: .medium))
-                    .foregroundColor(.white)
-            } else if speechRecognizer.isRecording {
-                WaveformBars()
-            } else if !usesIdleGlassMicButton {
-                idleMicGlyph
-            }
+            micGlyph
         }
         .frame(width: micHitTargetSize, height: micHitTargetSize)
         .contentShape(Circle())
+        // The control follows the user's actual cancellation drag and returns without bounce.
         .offset(x: isMicGestureActive ? clampedDragOffset.width : 0,
                 y: isMicGestureActive ? clampedDragOffset.height : 0)
-        .animation(.interactiveSpring(), value: dragOffset)
+        .animation(isMicGestureActive ? nil : KotobaMotion.move(reduceMotion), value: dragOffset)
         .overlay(alignment: .top) {
             if let micHint {
                 Text(micHint)
-                    .font(AppTypography.ui(size: 12, relativeTo: .caption, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .kotobaFont(.meta, weight: .medium)
+                    .foregroundStyle(KotobaTheme.textPrimary)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(.regularMaterial, in: Capsule())
+                    .padding(.vertical, 8)
+                    .background(KotobaTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous)
+                            .strokeBorder(KotobaTheme.controlBorder.opacity(0.6))
+                    }
                     .fixedSize()
-                    .offset(y: -36)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    .offset(y: -40)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: micHint)
         .onLongPressGesture(
             minimumDuration: 0,
             maximumDistance: .greatestFiniteMagnitude,
@@ -2733,14 +2188,58 @@ struct ContentView: View {
                     }
                 }
         )
+        .onChange(of: speechRecognizer.isRecording) { _ in
+            updateRecordingPulse()
+        }
+        .onChange(of: reduceMotion) { _ in
+            updateRecordingPulse()
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Record speech")
-        .accessibilityValue(speechRecognizer.isRecording ? "Recording" : "Stopped")
+        .accessibilityValue(micAccessibilityValue)
         .accessibilityHint("Double tap to start or stop recording. Touch and hold when using the onscreen button.")
         .accessibilityAction {
             toggleAccessibleRecording()
         }
+    }
+
+    @ViewBuilder
+    private var micGlyph: some View {
+        if isCancelling {
+            KotobaSymbol(.close, size: 26)
+                .foregroundStyle(KotobaTheme.textPrimary)
+        } else if speechRecognizer.isRecording {
+            KotobaSymbol(.mic, size: 26)
+                .foregroundStyle(KotobaTheme.onAction)
+                .opacity(isRecordingPulseDimmed ? 0.55 : 1)
+        } else if speechRecognizer.isFinalizing && !isMicGestureActive {
+            ProgressView()
+                .tint(KotobaTheme.onAction)
+        } else {
+            KotobaSymbol(.mic, size: 26)
+                .foregroundStyle(KotobaTheme.onAction)
+        }
+    }
+
+    /// A bounded opacity pulse while recording; static under Reduce Motion.
+    private func updateRecordingPulse() {
+        guard speechRecognizer.isRecording, !reduceMotion else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isRecordingPulseDimmed = false }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+            isRecordingPulseDimmed = true
+        }
+    }
+
+    private var micAccessibilityValue: String {
+        if isCancelling { return "Release to cancel" }
+        if speechRecognizer.isRecording { return "Recording" }
+        if speechRecognizer.isFinalizing { return "Transcribing" }
+        return "Stopped"
     }
 
     private func handleMicPressChanged(_ isPressing: Bool) {
@@ -2847,13 +2346,14 @@ struct ContentView: View {
 
     private func showMicHint(_ message: String) {
         micHintDismissalTask?.cancel()
-        withAnimation {
+        withAnimation(KotobaMotion.fade(reduceMotion)) {
             micHint = message
         }
+        UIAccessibility.post(notification: .announcement, argument: message)
         micHintDismissalTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation {
+            withAnimation(KotobaMotion.fade(reduceMotion)) {
                 micHint = nil
             }
         }
@@ -2897,70 +2397,12 @@ struct ContentView: View {
         return CGSize(width: dragOffset.width * scale, height: dragOffset.height * scale)
     }
 
-    private var usesIdleGlassMicButton: Bool {
-        if #available(iOS 26, *) {
-            return !speechRecognizer.isRecording && !isMicGestureActive && !isCancelling
-        }
-        return false
-    }
-
-    @available(iOS 26, *)
-    private var idleGlassMicButton: some View {
-        Image(systemName: "mic.fill")
-            .font(.system(size: 30, weight: .medium))
-            .foregroundStyle(.white)
-            .frame(width: micVisualSize, height: micVisualSize)
-            .background(AppTheme.heroFill(for: colorScheme), in: Circle())
-            .overlay {
-                Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 2)
-            }
-            .padding(5)
-            .overlay {
-                Circle().strokeBorder(AppTheme.highlight.opacity(colorScheme == .dark ? 0.35 : 0.6), lineWidth: 4)
-            }
-            .shadow(color: AppTheme.secondary.opacity(0.18), radius: 12, y: 5)
-    }
-
-    private var idleMicGlyph: some View {
-        ZStack {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 30, weight: .black))
-                .foregroundStyle(Color.black.opacity(colorScheme == .dark ? 0.42 : 0.10))
-                .offset(y: 0.8)
-
-            Image(systemName: "mic.fill")
-                .font(.system(size: 30, weight: .black))
-                .foregroundColor(micIconColor)
-        }
-    }
-
-    private var micButtonFill: some ShapeStyle {
-        if isCancelling {
-            return AnyShapeStyle(Color.gray)
-        } else if speechRecognizer.isRecording {
-            return AnyShapeStyle(Color.red)
-        } else if isMicArming {
-            return AnyShapeStyle(Color.red)
-        } else {
-            return AnyShapeStyle(AppTheme.heroFill(for: colorScheme))
-        }
-    }
-
-    private var micShadowColor: Color {
-        if isCancelling { return .clear }
-        if speechRecognizer.isRecording { return .red.opacity(0.4) }
-        if isMicArming { return .red.opacity(0.4) }
-        return .brandSecondary.opacity(0.34)
-    }
-
-    private var micIconColor: Color {
-        if #available(iOS 26, *),
-           !speechRecognizer.isRecording,
-           !isMicGestureActive,
-           !isCancelling {
-            return AppTheme.primaryIconColor(for: colorScheme)
-        }
-        return .white
+    /// Neutral at rest, a localized danger accent while arming or recording, and a
+    /// quiet selected surface while a release would cancel.
+    private var micFill: Color {
+        if isCancelling { return KotobaTheme.surfaceSelected }
+        if speechRecognizer.isRecording || isMicArming { return KotobaTheme.dangerText }
+        return KotobaTheme.actionFill
     }
 
     private var filteredSections: [TranslationSection] {
@@ -3001,7 +2443,6 @@ struct TranslationHistoryView: View {
     let onDelete: (RecentPhrase) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var searchText = ""
     @State private var showClearAllAlert = false
     @State private var showDictionarySheet = false
@@ -3035,30 +2476,26 @@ struct TranslationHistoryView: View {
             .sorted { $0.date > $1.date }
     }
 
-    private var historyHeaderBackground: Color {
-        colorScheme == .dark
-            ? AppTheme.secondary.opacity(0.14)
-            : AppTheme.highlight.opacity(0.26)
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.backgroundGradient(for: colorScheme)
+                KotobaTheme.canvas
                     .ignoresSafeArea()
 
                 Group {
                     if recentPhrases.phrases.isEmpty {
                         emptyState(
-                            icon: "clock.arrow.circlepath",
+                            icon: .history,
                             title: "No history yet",
-                            message: "Translations will appear here."
+                            message: "Phrases you translate appear here, so you can restore them with their language and context.",
+                            showsBackAction: true
                         )
                     } else if filteredPhrases.isEmpty {
                         emptyState(
-                            icon: "magnifyingglass",
+                            icon: .search,
                             title: "No matches",
-                            message: "Try another word or phrase."
+                            message: "No saved phrase matches “\(searchText)”. Try another word or phrase.",
+                            showsBackAction: false
                         )
                     } else {
                         historyList
@@ -3081,10 +2518,13 @@ struct TranslationHistoryView: View {
                         Button(role: .destructive) {
                             showClearAllAlert = true
                         } label: {
-                            Label("Clear All", systemImage: "trash")
+                            Label("Clear All History", menuIcon: .trash)
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        KotobaSymbol(.more, size: 20)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .disabled(recentPhrases.phrases.isEmpty)
                     .accessibilityLabel("History actions")
@@ -3093,9 +2533,7 @@ struct TranslationHistoryView: View {
             .alert("Clear History?", isPresented: $showClearAllAlert) {
                 Button("Cancel", role: .cancel) {}
                 Button("Clear All", role: .destructive) {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        recentPhrases.clear()
-                    }
+                    recentPhrases.clear()
                 }
             } message: {
                 Text("This removes all saved translation history. Your current draft stays unchanged.")
@@ -3106,30 +2544,38 @@ struct TranslationHistoryView: View {
     private var historyList: some View {
         List {
             ForEach(groupedPhrases) { group in
-                dateHeader(group.date)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
-
-                ForEach(group.phrases) { phrase in
-                    historyRow(phrase)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                onDelete(phrase)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+                Section {
+                    ForEach(group.phrases) { phrase in
+                        historyRow(phrase)
+                            .listRowBackground(KotobaTheme.canvas)
+                            .listRowSeparatorTint(KotobaTheme.separator)
+                            .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    onDelete(phrase)
+                                } label: {
+                                    Label("Delete", menuIcon: .trash)
+                                }
                             }
-                        }
+                    }
+                } header: {
+                    Text(dateTitle(for: group.date))
+                        .kotobaFont(.sectionHeading)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .textCase(nil)
+                        .padding(.top, 12)
+                        .padding(.bottom, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
+                        .accessibilityAddTraits(.isHeader)
                 }
+                .listSectionSeparator(.hidden)
             }
         }
         .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, 1)
+        .environment(\.defaultMinListRowHeight, 44)
         .scrollContentBackground(.hidden)
-        .background(Color.clear)
+        .background(KotobaTheme.canvas)
     }
 
     private func historyRow(_ phrase: RecentPhrase) -> some View {
@@ -3137,101 +2583,50 @@ struct TranslationHistoryView: View {
             onSelect(phrase)
             dismiss()
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(phrase.sourceText)
-                        .font(AppTypography.content(
-                            for: phrase.sourceText,
-                            size: 15,
-                            relativeTo: .subheadline,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    Spacer(minLength: 8)
-
-                    Text(timeTitle(for: phrase.timestamp))
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption2, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(phrase.sourceText)
+                    .kotobaFont(.listTitle, script: KotobaScript.forSourceLanguage(phrase.sourceLanguage))
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
 
                 let preview = japanesePreview(from: phrase.translatedText)
                 if !preview.isEmpty {
                     Text(preview)
-                        .font(JapaneseFont.font(size: 14, weight: .medium))
-                        .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
 
-                if let metadata = metadataLabel(for: phrase) {
-                    Text(metadata)
-                        .font(AppTypography.content(
-                            for: metadata,
-                            size: 11,
-                            relativeTo: .caption2,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
+                Text(metadataLabel(for: phrase))
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KotobaPressStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Restores this translation")
+    }
+
+    private func emptyState(icon: KotobaIcon, title: String, message: String, showsBackAction: Bool) -> some View {
+        ScrollView {
+            KotobaEmptyState(icon: icon, title: title, message: message) {
+                if showsBackAction {
+                    Button("Back to translation") {
+                        dismiss()
+                    }
+                    .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .contentShape(Rectangle())
-            .background(AppTheme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AppTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
-            }
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 3)
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.top, 24)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Restore translation")
-    }
-
-    private func dateHeader(_ date: Date) -> some View {
-        Text(dateTitle(for: date))
-            .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .semibold))
-            .foregroundStyle(.primary.opacity(colorScheme == .dark ? 0.82 : 0.88))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(historyHeaderBackground, in: Capsule())
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-    }
-
-    private func emptyState(icon: String, title: String, message: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
-            Text(title)
-                .font(AppTypography.content(
-                    for: title,
-                    size: 16,
-                    relativeTo: .subheadline,
-                    weight: .semibold
-                ))
-                .foregroundStyle(.primary)
-            Text(message)
-                .font(AppTypography.content(
-                    for: message,
-                    size: 13,
-                    relativeTo: .footnote,
-                    weight: .medium
-                ))
-                .foregroundStyle(.secondary)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 28)
     }
 
     private func dateTitle(for date: Date) -> String {
@@ -3249,20 +2644,17 @@ struct TranslationHistoryView: View {
         date.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute())
     }
 
-    private func metadataLabel(for phrase: RecentPhrase) -> String? {
+    private func metadataLabel(for phrase: RecentPhrase) -> String {
         var parts = [languageTitle(for: phrase)]
         let customContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let tag = phrase.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !customContext.isEmpty {
             parts.append("Custom context")
-            return parts.joined(separator: " · ")
-        }
-
-        let tag = phrase.contextTag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !tag.isEmpty {
+        } else if !tag.isEmpty {
             parts.append(tag)
         }
-
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        parts.append(timeTitle(for: phrase.timestamp))
+        return parts.joined(separator: " · ")
     }
 
     private func languageTitle(for phrase: RecentPhrase) -> String {
@@ -3275,97 +2667,6 @@ struct TranslationHistoryView: View {
 }
 
 // MARK: - Translation Section
-
-private struct KotobaHeroArtwork: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var ink: Color {
-        colorScheme == .dark ? AppTheme.highlight : AppTheme.secondary
-    }
-
-    private var branch: Color {
-        colorScheme == .dark ? Color(hex: 0xAFC6E5) : Color(hex: 0x253B5B)
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-
-            ZStack {
-                Circle()
-                    .trim(from: 0.035, to: 0.94)
-                    .stroke(
-                        AngularGradient(
-                            colors: [ink.opacity(0.98), ink.opacity(0.58), ink.opacity(0.92)],
-                            center: .center,
-                            startAngle: .degrees(-35),
-                            endAngle: .degrees(325)
-                        ),
-                        style: StrokeStyle(lineWidth: 12, lineCap: .round)
-                    )
-                    .frame(width: size.width * 0.68, height: size.width * 0.68)
-                    .rotationEffect(.degrees(-24))
-                    .position(x: size.width * 0.38, y: size.height * 0.68)
-
-                Circle()
-                    .trim(from: 0.10, to: 0.89)
-                    .stroke(ink.opacity(0.34), style: StrokeStyle(lineWidth: 1, dash: [1.5, 3]))
-                    .frame(width: size.width * 0.76, height: size.width * 0.76)
-                    .rotationEffect(.degrees(8))
-                    .position(x: size.width * 0.38, y: size.height * 0.68)
-
-                Canvas { context, canvasSize in
-                    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                        CGPoint(x: canvasSize.width * x, y: canvasSize.height * y)
-                    }
-
-                    var stems = Path()
-                    stems.move(to: point(0.25, 0.84))
-                    stems.addCurve(to: point(0.96, 0.06), control1: point(0.48, 0.72), control2: point(0.75, 0.23))
-                    stems.move(to: point(0.45, 0.62))
-                    stems.addCurve(to: point(0.40, 0.35), control1: point(0.49, 0.49), control2: point(0.44, 0.40))
-                    stems.move(to: point(0.51, 0.57))
-                    stems.addCurve(to: point(0.57, 0.31), control1: point(0.58, 0.47), control2: point(0.57, 0.39))
-                    stems.move(to: point(0.66, 0.42))
-                    stems.addCurve(to: point(0.67, 0.19), control1: point(0.72, 0.33), control2: point(0.68, 0.26))
-                    stems.move(to: point(0.77, 0.29))
-                    stems.addCurve(to: point(0.92, 0.30), control1: point(0.82, 0.36), control2: point(0.88, 0.32))
-                    stems.move(to: point(0.85, 0.18))
-                    stems.addCurve(to: point(0.84, 0.04), control1: point(0.81, 0.12), control2: point(0.83, 0.07))
-                    context.stroke(
-                        stems,
-                        with: .color(branch),
-                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
-                    )
-
-                    let buds: [(CGFloat, CGFloat, CGFloat, CGFloat, Color)] = [
-                        (0.36, 0.34, 0.055, 0.045, ink.opacity(0.88)),
-                        (0.41, 0.31, 0.052, 0.042, branch.opacity(0.76)),
-                        (0.55, 0.28, 0.055, 0.045, ink.opacity(0.78)),
-                        (0.60, 0.25, 0.052, 0.043, branch.opacity(0.75)),
-                        (0.65, 0.16, 0.054, 0.043, ink.opacity(0.84)),
-                        (0.70, 0.17, 0.050, 0.040, branch.opacity(0.74)),
-                        (0.90, 0.27, 0.052, 0.042, ink.opacity(0.82)),
-                        (0.95, 0.29, 0.046, 0.038, branch.opacity(0.74)),
-                        (0.82, 0.03, 0.048, 0.040, ink.opacity(0.82)),
-                        (0.86, 0.07, 0.044, 0.036, branch.opacity(0.72))
-                    ]
-
-                    for (x, y, width, height, color) in buds {
-                        let rect = CGRect(
-                            x: canvasSize.width * x,
-                            y: canvasSize.height * y,
-                            width: canvasSize.width * width,
-                            height: canvasSize.height * height
-                        )
-                        context.fill(Path(ellipseIn: rect), with: .color(color))
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
 
 struct TranslationSection: Identifiable, Sendable {
     let kind: TranslationSectionKind
@@ -3445,19 +2746,17 @@ enum TranslationSectionKind: String, Sendable {
         case .japanese: return "Japanese"
         case .furigana: return "Furigana"
         case .reading: return "Pronunciation"
-        case .vocabulary: return "Key Vocabulary"
+        case .vocabulary: return "Key vocabulary"
         case .plain: return "Translation"
         }
     }
 
-    var bodyFont: Font {
+    var bodyStyle: KotobaTextStyle {
         switch self {
-        case .japanese:
-            return JapaneseFont.font(size: 20, relativeTo: .title3, weight: .medium)
-        case .furigana:
-            return JapaneseFont.font(size: 17, relativeTo: .body)
+        case .japanese, .furigana:
+            return KotobaTextStyle.body.weight(.medium)
         case .reading, .correctedEnglish, .plain, .vocabulary:
-            return .body.monospaced()
+            return .body
         }
     }
 
@@ -3471,16 +2770,6 @@ enum TranslationSectionKind: String, Sendable {
             return 0
         }
     }
-}
-
-private struct VocabularyPrimaryRowAlignment: AlignmentID {
-    static func defaultValue(in dimensions: ViewDimensions) -> CGFloat {
-        dimensions[VerticalAlignment.center]
-    }
-}
-
-private extension VerticalAlignment {
-    static let vocabularyPrimaryRow = VerticalAlignment(VocabularyPrimaryRowAlignment.self)
 }
 
 // MARK: - Reply Coach Conversation
@@ -3514,11 +2803,11 @@ struct ReplyCoachSheetView: View {
                 )
                 .equatable()
 
-                Divider().opacity(0.18)
+                KotobaSeparator()
 
                 generateButton
             }
-            .background(AppThemeBackground())
+            .background(KotobaTheme.canvas.ignoresSafeArea())
             .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationTitle("Reply Coach")
             .navigationBarTitleDisplayMode(.inline)
@@ -3529,10 +2818,13 @@ struct ReplyCoachSheetView: View {
 
                 ToolbarItem(placement: .primaryAction) {
                     Button(role: .destructive, action: onClear) {
-                        Image(systemName: "trash")
+                        KotobaSymbol(.trash, size: 20)
+                            .foregroundStyle(canClearThread ? KotobaTheme.dangerText : KotobaTheme.textQuiet)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .disabled(!canClearThread)
-                    .accessibilityLabel("Clear conversation coach")
+                    .accessibilityLabel("Clear practice conversation")
                 }
             }
         }
@@ -3542,26 +2834,27 @@ struct ReplyCoachSheetView: View {
     private var generateButton: some View {
         Button(action: onGenerate) {
             HStack(spacing: 8) {
-                Image(systemName: isLoading ? "sparkles" : "sparkle")
-                    .font(.system(size: 14, weight: .semibold))
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(KotobaTheme.textSecondary)
+                } else {
+                    KotobaSymbol(.sparkles, size: 16)
+                }
                 Text(nextSpeaker == .me ? "Generate Me" : "Generate Them")
-                    .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .semibold))
             }
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(AppTheme.selectedFill(for: colorScheme), in: Capsule())
-            .opacity(canRequestSuggestion ? 1.0 : 0.55)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.kotobaPrimary)
         .disabled(!canRequestSuggestion)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .accessibilityLabel("Generate next conversation message")
+        .kotobaReadingWidth()
+        .padding(.horizontal, KotobaTheme.pageInset)
+        .padding(.vertical, 12)
+        .background(KotobaTheme.canvas)
+        .accessibilityLabel(nextSpeaker == .me ? "Generate my next practice message" : "Generate their next practice message")
 #if DEBUG
         .dictionaryAccessLayoutFrame("bottom-action-button")
 #endif
     }
-
 }
 
 private struct ReplyCoachConversationList: View, Equatable {
@@ -3571,6 +2864,7 @@ private struct ReplyCoachConversationList: View, Equatable {
     let errorMessage: String?
     let isScrollDisabled: Bool
     let colorScheme: ColorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var lastMessageID: UUID? {
         messages.last?.id
@@ -3587,10 +2881,16 @@ private struct ReplyCoachConversationList: View, Equatable {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 12) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text("Practice conversation. Messages are generated for study and are not sent to anyone.")
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 4)
+
                     ForEach(messages) { message in
-                        ReplyCoachMessageBubbleView(message: message, colorScheme: colorScheme)
+                        ReplyCoachMessageBubbleView(message: message)
                             .id(message.id)
                     }
 
@@ -3598,14 +2898,15 @@ private struct ReplyCoachConversationList: View, Equatable {
                         generationStatus
                     }
                 }
-                .padding(.horizontal, 20)
+                .kotobaReadingWidth()
+                .padding(.horizontal, KotobaTheme.pageInset)
                 .padding(.top, 16)
                 .padding(.bottom, 20)
             }
             .scrollDisabled(isScrollDisabled)
             .onChange(of: lastMessageID) { messageID in
                 guard let messageID else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
+                withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
                     proxy.scrollTo(messageID, anchor: .bottom)
                 }
             }
@@ -3615,118 +2916,70 @@ private struct ReplyCoachConversationList: View, Equatable {
     @ViewBuilder
     private var generationStatus: some View {
         if isLoading {
-            HStack(spacing: 8) {
-                ProgressView().scaleEffect(0.7)
-                Text("Generating...")
-                    .font(AppTypography.ui(size: 13, relativeTo: .footnote, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 6)
+            KotobaLoadingLine(text: "Generating…")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         } else if let errorMessage {
-            Text(errorMessage)
-                .font(AppTypography.content(
-                    for: errorMessage,
-                    size: 12,
-                    relativeTo: .caption,
-                    weight: .medium
-                ))
-                .foregroundColor(.red.opacity(0.85))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            KotobaCallout(icon: .alert, tone: .danger) {
+                Text(errorMessage)
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Use the button below to try again.")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+            }
         }
     }
 }
 
 private struct ReplyCoachMessageBubbleView: View, Equatable {
     let message: ReplyCoachMessage
-    let colorScheme: ColorScheme
 
     private var isMine: Bool {
         message.speaker == .me
     }
 
-    private var bubbleFill: AnyShapeStyle {
-        isMine
-            ? AnyShapeStyle(Color.brandSecondary.opacity(colorScheme == .dark ? 0.26 : 0.18))
-            : AppTheme.controlFill(for: colorScheme)
-    }
-
-    private var strokeColor: Color {
-        isMine
-            ? Color.brandHighlight.opacity(colorScheme == .dark ? 0.38 : 0.20)
-            : AppTheme.chromeStroke(for: colorScheme)
-    }
-
     var body: some View {
         HStack {
             if isMine {
-                Spacer(minLength: 34)
+                Spacer(minLength: 40)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(isMine ? "Me" : "Them")
-                    .font(AppTypography.ui(size: 10, relativeTo: .caption2, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .kotobaFont(.tag)
+                    .foregroundStyle(KotobaTheme.textSecondary)
 
                 FuriganaSentenceText(
                     text: message.japanese,
-                    baseFont: JapaneseFont.font(size: 16, relativeTo: .body, weight: .medium),
-                    readingFont: JapaneseFont.font(size: 9, relativeTo: .caption2, weight: .semibold),
-                    readingColor: colorScheme == .dark
-                        ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68)
+                    baseStyle: KotobaTextStyle.body.weight(.medium),
+                    rubyStyle: .ruby
                 )
 
                 if let translation = message.translation, !translation.isEmpty {
                     Text(translation)
-                        .font(AppTypography.content(
-                            for: translation,
-                            size: 12,
-                            relativeTo: .caption,
-                            weight: .medium
-                        ))
-                        .foregroundColor(.secondary)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 12)
-            .background(bubbleFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(strokeColor, lineWidth: 0.75)
+            .padding(12)
+            .background(
+                isMine ? KotobaTheme.surfaceSubtle : KotobaTheme.canvas,
+                in: RoundedRectangle(cornerRadius: KotobaTheme.bubbleRadius, style: .continuous)
             )
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 6, y: 3)
+            .overlay {
+                if !isMine {
+                    RoundedRectangle(cornerRadius: KotobaTheme.bubbleRadius, style: .continuous)
+                        .strokeBorder(KotobaTheme.separator)
+                }
+            }
+            .accessibilityElement(children: .combine)
 
             if !isMine {
-                Spacer(minLength: 34)
+                Spacer(minLength: 40)
             }
         }
-    }
-}
-
-// MARK: - Waveform Bars
-
-struct WaveformBars: View {
-    @State private var animating = false
-
-    private let heights: [CGFloat] = [16, 24, 20, 28, 14]
-    private let durations: [Double] = [0.5, 0.35, 0.45, 0.3, 0.55]
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<5, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.white)
-                    .frame(width: 3, height: animating ? heights[index] : 6)
-                    .animation(
-                        .easeInOut(duration: durations[index])
-                            .repeatForever(autoreverses: true),
-                        value: animating
-                    )
-            }
-        }
-        .onAppear { animating = true }
     }
 }
 
@@ -3744,8 +2997,11 @@ enum FlowHorizontalAlignment {
     case center
 }
 
+/// Places items in rows that wrap. An item wider than the row (a long choice at a large
+/// text size) is offered the row width so its text can wrap instead of overflowing.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    var lineSpacing: CGFloat? = nil
     var horizontalAlignment: FlowHorizontalAlignment = .leading
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -3758,17 +3014,22 @@ struct FlowLayout: Layout {
         for (index, position) in result.positions.enumerated() {
             subviews[index].place(
                 at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y),
-                proposal: .unspecified
+                proposal: result.proposals[index]
             )
         }
     }
 
-    private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (positions: [CGPoint], size: CGSize) {
+    private func arrange(
+        proposal: ProposedViewSize,
+        subviews: Subviews
+    ) -> (positions: [CGPoint], proposals: [ProposedViewSize], size: CGSize) {
         let proposedWidth = proposal.width
         let maxWidth = proposedWidth ?? .infinity
+        let rowSpacing = lineSpacing ?? spacing
         let shouldAlignRows = horizontalAlignment != .leading
             && proposedWidth.map { $0.isFinite } == true
         var positions: [CGPoint] = []
+        var proposals: [ProposedViewSize] = []
         var x: CGFloat = 0
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
@@ -3776,7 +3037,13 @@ struct FlowLayout: Layout {
         var rowStartIndex = 0
 
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            var itemProposal = ProposedViewSize.unspecified
+            var size = subview.sizeThatFits(.unspecified)
+            if maxWidth.isFinite, size.width > maxWidth {
+                itemProposal = ProposedViewSize(width: maxWidth, height: nil)
+                size = subview.sizeThatFits(itemProposal)
+            }
+
             if x + size.width > maxWidth, x > 0 {
                 alignRow(
                     positions: &positions,
@@ -3786,11 +3053,12 @@ struct FlowLayout: Layout {
                     availableWidth: proposedWidth
                 )
                 x = 0
-                y += rowHeight + spacing
+                y += rowHeight + rowSpacing
                 rowHeight = 0
                 rowStartIndex = positions.count
             }
             positions.append(CGPoint(x: x, y: y))
+            proposals.append(itemProposal)
             rowHeight = max(rowHeight, size.height)
             x += size.width + spacing
             maxX = max(maxX, x - spacing)
@@ -3804,8 +3072,10 @@ struct FlowLayout: Layout {
             availableWidth: proposedWidth
         )
 
-        let width = shouldAlignRows ? (proposedWidth ?? maxX) : maxX
-        return (positions, CGSize(width: width, height: y + rowHeight))
+        // Never report more than the offered width; an oversized item must not widen the page.
+        let naturalWidth = shouldAlignRows ? (proposedWidth ?? maxX) : maxX
+        let width = maxWidth.isFinite ? min(naturalWidth, maxWidth) : naturalWidth
+        return (positions, proposals, CGSize(width: width, height: y + rowHeight))
     }
 
     private func alignRow(

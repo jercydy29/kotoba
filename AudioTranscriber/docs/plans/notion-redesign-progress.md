@@ -1,0 +1,93 @@
+# Kotoba Notion-inspired redesign progress
+
+Updated September 28, 2026.
+
+**Current status: implemented and verified on a simulator fixture; signed build installed and launched on the iPhone; see remaining gaps below.**
+
+Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference: the implemented iPhone Inbox design, including the Lucide migration and readable-placeholder, Reduce Motion, and minimum-target corrections.
+
+## Preparation completed
+
+- Inspected the actual Kotoba app structure, typography, recording/translation flow, dictionary/kanji, Favorites/flashcards, Reply Coach, Settings, StoreKit, and build setup.
+- Replaced the old design guide with a single canonical blueprint and linked it from root/iOS agent instructions, the root README, and `CLAUDE.md`.
+- Removed 32 obsolete concept/blueprint files; see [the exact cleanup inventory](notion-design-cleanup.md).
+- Preserved the prior UI review and offline dictionary architecture as explicitly historical engineering records. Current product, build, readiness, security, and dictionary-data references remain available.
+- Added three inspected runtime Inbox captures and a source-code text snapshot with provenance, rather than generated Kotoba mockups.
+- Application implementation, running app appearance, font resources, backend/website behavior, and device deployment were not changed by preparation.
+
+## Implementation — September 28, 2026
+
+**Status: implemented across the app, verified on an arm64 simulator fixture, signed build installed and launched on the iPhone 16. Open items are listed below.**
+
+### Source changes
+- `AppTheme.swift` is the single design layer: semantic light/dark/Increase Contrast colors, Inter roles with Dynamic Type and Bold Text, a Hiragino Sans cascade for Japanese (system cascade for Chinese/Korean source text), `KotobaIcon`/`KotobaSymbol` Lucide wrapper, buttons, choices, fields with readable `kotobaPrompt` placeholders, callouts, tags, separators, empty/loading states, Reduce Motion–gated motion, and furigana that reserves real ruby height and lets Japanese wrap between characters.
+- Migrated: home, typing/recording, context, translation and vocabulary, history, Reply Coach, dictionary and handwriting, word/phrase/kanji detail, favorites, decks and import, flashcards (opacity reveal, no 3D flip), Settings, language picker, paywall, shared dictionary bar. Hero art, glass helpers, gradients, the old theme API, Manrope, and Noto Sans JP were removed. Gesture state machines, services, storage keys, and StoreKit logic are unchanged.
+- Resources: Inter 4.1 Regular/Medium/SemiBold/Bold (`Fonts/INTER-SOURCE.txt`, `Fonts/Inter-OFL.txt`); 59 Lucide 1.48.0 icons (`Resources/LUCIDE-LICENSE.txt`, `Resources/LUCIDE-SOURCE.txt`, same transform as Inbox).
+- Tests added: `KotobaDesignSystemTests` (font registration, role faces, Bold Text, Dynamic Type, Hiragino fallback, other scripts, every icon loads and draws, Reduce Motion, measured contrast in light/dark × normal/Increase Contrast) and `PaywallStoreKitTests` (SKTestSession with `Kotoba.storekit`: products/prices/trial eligibility, completed purchase, Ask to Buy pending, failed transaction).
+
+### Evidence
+- CocoaPods workspace, generic iOS device, unsigned `build-for-testing`: succeeded. Signed Debug build for `00008140-001115240C40801C` (`com.jercydy.kotoba`, team profile): succeeded, no app-source warnings.
+- The product workspace cannot run on the installed simulator (Pods exclude arm64 simulators; only an arm64 iOS 27 runtime exists). Tests and screenshots used an isolated scratch copy with CocoaPods stripped (ML Kit excluded by the existing `#if canImport`) and labeled synthetic fixture data. Handwriting therefore used the Vision fallback there.
+- Unit tests on that copy: 134 run; all pass except 6 `DictionaryDatabaseSearchTests` (12 assertions). The same 6 fail on the untouched HEAD source built the same way, so they predate the redesign.
+- Screenshots inspected (iPhone 17e simulator): light and dark home, typing with keyboard, loading/cancel, connection error with retry, permission-denied recovery, context disclosure, translation with furigana, history (Latin, Chinese, Korean, Arabic), favorites, flashcard front/answer/finish, dictionary history/results/no-match/handwriting, word, verb and kanji detail, Reply Coach, Settings, language picker, paywall with StoreKit test products.
+- Real simulator settings, confirmed by the app's own log: Accessibility XXXL text, Increase Contrast, Bold Text, Reduce Motion. Large-text defects found and fixed: words breaking in headers and rows, the page widening from unbreakable furigana, oversized bottom controls (now tab-bar sized with the large-content viewer), flashcard card squeezed to zero height (practice now scrolls as one unit), icons overflowing fixed columns.
+- Device: `devicectl device install app` succeeded without uninstalling; `devicectl device info apps` lists Kotoba 1.0 (1). The first `devicectl device process launch` failed because the phone was locked; a retry after unlock reported “Launched application with com.jercydy.kotoba bundle identifier.”
+
+### Remaining gaps
+- On the iPhone: real recording, microphone/speech permission flows, ML Kit handwriting, and App Attest on the device.
+- Not performed: VoiceOver walkthrough, iPad and landscape layouts (iPhone is portrait-only by existing configuration), iOS 16 runtime (compile-time only), a live sandbox purchase.
+- Recording visual states (arming, recording, cancel) are implemented from the real state machine but were not exercised on a simulator.
+- Settings privacy/terms URLs (`kotoba-app.com/privacy`, `/terms`) have no pages on the current website; unchanged.
+
+### Review — September 28, 2026 (Claude + Codex)
+- Verified unchanged against HEAD: mic hold/arming/cancel functions and gesture wiring, source/context editor bindings (500-character limit, newline submit), dictionary search field, flashcard grading/progress, StoreKit purchase/restore flow, and every `@AppStorage` key. No iOS 16 availability issues found.
+- Fixed: unselected choices, paywall plan rows, and handwriting candidates drew `controlBorder` at 55–60% opacity (about 2:1 against the canvas). They now use the full role (3.9:1 light, 4.5:1 dark), as Inbox does.
+- Open decisions:
+  - Home hides the whole bottom bar (microphone, Dictionary, Favorites, Settings) while an editor has focus. HEAD kept it visible.
+  - The paywall has no privacy, terms, or manage-subscription links (also absent in HEAD). The privacy and terms pages don't exist yet.
+  - Saved sentence rows lead with the source text rather than Japanese, as in HEAD.
+- Known limit (also in HEAD): a single word with furigana that is wider than the page at the largest text sizes cannot wrap inside its ruby group.
+
+### Reply actions — September 28, 2026
+
+- Moved the short-response action into the Japanese action row beside Listen, Copy, and Save. Shortened its visible label to “Reply” to fit the row; VoiceOver retains “Suggest reply” for clarity.
+- Moved the full conversation entry to the lower area as “Reply Coach,” with the Lucide conversation icon.
+- Removed the suggested-reply Pro badge and introductory description. The suggested-reply section appears when loading, showing a result, or reporting an error.
+- Retained the subscription gate, dictionary interaction guard, generated reply content, copy/retry controls, and conversation sheet.
+- Label follow-up: signed Debug build passed without warnings (`/tmp/kotoba-reply-label-build.log`); installed and launched the updated app on the same iPhone 16.
+- Result placement fix: the suggested-reply result (loading, reply, error/retry) was still drawn below the English translation and Key vocabulary, away from the Reply action that requests it. It now appears directly under the Japanese action row; Reply Coach remains at the bottom. Signed Debug build succeeded; installed and launched on the iPhone 16. Not yet exercised against the live reply API.
+- Validation: signed Debug build through the CocoaPods workspace succeeded without warnings; `git diff --check` passed for the edited files. Installed without uninstalling and launched `com.jercydy.kotoba` on the paired iPhone 16 (`00008140-001115240C40801C`). Build log: `/tmp/kotoba-reply-layout-build.log`. This small layout change was not separately screenshot-tested or exercised against the live reply API.
+
+## Implementation checklist
+
+| Area | Status | Evidence / remaining work |
+| --- | --- | --- |
+| Colors and shared components | Done | `AppTheme.swift`; contrast test in light/dark × Increase Contrast. |
+| Fonts and Japanese layout | Done | Inter 400–700 registered (test); Hiragino cascade (test); ruby height reserved; Japanese wraps per character. |
+| Lucide | Done | 59 licensed icons; every mapped asset loads as a template and draws (test). |
+| Home and navigation controls | Done | Screenshots light/dark/AX-XXXL; opaque bottom area below the scroll view. |
+| Source input and voice | Done, partly verified | Keyboard state captured; recording/arming/cancel states not exercised on a simulator or device. |
+| Context and translation | Done | Context disclosure, loading/cancel, error/retry, Japanese-first result captured. |
+| History | Done | Grouped flat list with script fallbacks captured. |
+| Dictionary and handwriting | Done, partly verified | Results, no-match, history, handwriting pad captured; ML Kit path not run. |
+| Word and kanji detail | Done | Word, verb, kanji stroke-order screens captured. |
+| Favorites | Done | Sentences expanded captured. |
+| Decks and import | Done, partly verified | Deck list and protected deck marking implemented; import sheet not captured. |
+| Flashcard practice | Done | Front, answer, finish, AX-XXXL captured. |
+| Reply Coach | Done | Captured with practice-only note. |
+| Settings and language picker | Done | Captured light/dark/AX-XXXL. |
+| StoreKit/paywall | Done | SKTestSession tests 4/4; paywall with test products captured; no live sandbox purchase. |
+| Accessibility and compatibility | Partial | Real AX-XXXL, Bold Text, Increase Contrast, Reduce Motion applied; VoiceOver, iPad, iOS 16 runtime pending. |
+| Physical-device delivery | Done | Signed, installed without uninstalling, launched on the iPhone 16. |
+
+## Validation boundary
+
+This preparation is a documentation and concept-cleanup change. No app/backend tests or physical deployment were required or performed. Document-link, reference-hash, deletion-scope, and source-preservation checks belong to this preparation; application behavior and visual acceptance require fresh validation after implementation.
+
+Preparation checks passed: `git diff --check`; 27 local links in the active documentation resolve; all four copied reference hashes match their manifest; all 32 retired paths belong to the inspected concept/specification/plan set. SHA-256 comparison against the pre-edit inventory confirms all tracked non-documentation files outside the retired concept gallery are unchanged, including app/backend source, build configuration, fonts, icons, and website assets. The donor Inbox repository remains unchanged.
+
+Old Inbox or Kotoba screenshots, earlier build results, and prior test counts do not validate this redesign. Existing `PROJECT_REVIEW.md`, `PROJECT_FIXES.md`, `APP_READINESS_TODO.md`, and build setup describe historical engineering work and unresolved prerequisites; check current source/environment before carrying their status forward.
+
+## Next authorized implementation
+
+Use the implementation handoff at the end of the [blueprint](notion-app-redesign-prompt.md). Preserve current functionality and unrelated changes, complete the screen inventory, and replace each Pending entry above with an honest outcome and evidence location. Keep the target bundle `com.jercydy.kotoba` distinct from Inbox's bundle.

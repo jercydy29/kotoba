@@ -1,0 +1,28 @@
+{
+  "copied_on": "2026-09-28",
+  "source_project": "/Users/jercydy/ClaudeCode/iPhone Inbox",
+  "source_commit": "fe60bcdf48068d547077af9860fae7347c608e33",
+  "meaning": "Implemented Inbox design references, not Kotoba screenshots or compiled app source.",
+  "files": [
+    {
+      "file": "InboxDesign.swift.txt",
+      "donor_path": "ios/Inbox/InboxDesign.swift",
+      "sha256": "3f64236e52867ca54c8f8f42b4ed7381df0ca85620984423142c466584543d46"
+    },
+    {
+      "file": "inbox-light.png",
+      "donor_path": "outputs/notion-validation/gallery-2026-09-27/02-Inbox-placeholder-fix-light.png",
+      "sha256": "d2ad7d979b6a68d3686677fa4974eb027983b03c2ff6b6a9bb4a67d26b46eef3"
+    },
+    {
+      "file": "inbox-dark.png",
+      "donor_path": "outputs/notion-validation/gallery-2026-09-27/02-Inbox-placeholder-fix-dark.png",
+      "sha256": "c9fe5dec647353e8c016fdbfc13d90c678870526247eb4b450cb0980e255e4b5"
+    },
+    {
+      "file": "sessions-light.png",
+      "donor_path": "outputs/notion-validation/gallery-2026-09-27/12-Sessions-lucide.png",
+      "sha256": "4b57c1792a20d4ba05364f110fe4bf03106e2c7fef06349ef882a77d903498f1"
+    }
+  ]
+}

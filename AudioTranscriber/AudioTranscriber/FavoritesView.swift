@@ -6,7 +6,7 @@ struct FavoritesView: View {
 
     @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("favoritesSelectedTab") private var selectedTab = 0
     @State private var expandedSentenceId: UUID?
     @State private var showWordDetail = false
@@ -21,61 +21,38 @@ struct FavoritesView: View {
     @State private var isFlashcardAnswerVisible = false
     @State private var showDictionarySheet = false
 
-    private var cardMaterial: AnyShapeStyle {
-        AppTheme.cardFill(for: colorScheme)
-    }
-
-    private var surfaceBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var tertiaryIconColor: Color {
-        AppTheme.tertiaryIconColor(for: colorScheme)
-    }
-
-    private var secondaryIconColor: Color {
-        AppTheme.secondaryIconColor(for: colorScheme)
-    }
-
-    private var primaryIconColor: Color {
-        AppTheme.primaryIconColor(for: colorScheme)
-    }
-
-    private var chromeStroke: Color {
-        AppTheme.chromeStroke(for: colorScheme)
-    }
-
-    private var surfaceShadow: Color {
-        AppTheme.surfaceShadow(for: colorScheme)
-    }
-
     var body: some View {
         NavigationView {
             ZStack {
-                backgroundGradient
+                KotobaTheme.canvas
+                    .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    customHeader
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        KotobaPageHeader("Favorites") {
+                            Button("Done") { dismiss() }
+                                .buttonStyle(.kotobaTertiary)
+                        }
 
-                    Picker("Tab", selection: $selectedTab) {
-                        Text("Sentences").tag(0)
-                        Text("Words").tag(1)
-                        Text("Flashcards").tag(2)
+                        KotobaSegmentedChoice(
+                            options: [(0, "Sentences"), (1, "Words"), (2, "Flashcards")],
+                            selection: $selectedTab
+                        )
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Saved content")
+
+                        if let error = store.storageError {
+                            KotobaCallout(icon: .alert, tone: .danger) {
+                                Text(error)
+                                    .kotobaFont(.listPreview)
+                                    .foregroundStyle(KotobaTheme.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-
-                    if let error = store.storageError {
-                        Text(error)
-                            .font(AppTypography.content(for: error, size: 13, relativeTo: .footnote))
-                            .foregroundStyle(.red)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 8)
-                    }
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
 
                     if selectedTab == 0 {
                         sentencesTab
@@ -90,10 +67,12 @@ struct FavoritesView: View {
                         )
                     }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
                 .dictionaryAccess(isPresented: $showDictionarySheet)
             }
             .navigationBarHidden(true)
         }
+        .navigationViewStyle(.stack)
         .overlay {
             if showWordDetail {
                 WordDetailView(
@@ -104,7 +83,7 @@ struct FavoritesView: View {
                     isPresented: $showWordDetail
                 )
                 .offset(x: wordDetailPresentationOffset)
-                .animation(.spring(response: 0.32, dampingFraction: 0.88), value: wordDetailPresentationOffset)
+                .animation(KotobaMotion.move(reduceMotion), value: wordDetailPresentationOffset)
                 .zIndex(1)
             }
         }
@@ -132,45 +111,7 @@ struct FavoritesView: View {
         .onDisappear {
             persistFlashcardGrades(flashcardGrades)
         }
-        .font(AppTypography.ui(size: 17, relativeTo: .body))
-    }
-
-    // MARK: - Background
-
-    private var backgroundGradient: some View {
-        AppThemeBackground()
-    }
-
-    // MARK: - Header
-
-    private var customHeader: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Favorites")
-                .font(.system(.largeTitle, design: .serif))
-                .foregroundStyle(primaryIconColor)
-
-            Spacer(minLength: 12)
-
-            Button(action: { dismiss() }) {
-                Text("Done")
-                    .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
-                    .foregroundStyle(primaryIconColor)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .iconSurface(
-                        colorScheme: colorScheme,
-                        shape: Capsule(),
-                        tint: AppTheme.iconGlassTint(for: colorScheme),
-                        interactive: false
-                    )
-                    .overlay {
-                        Capsule().strokeBorder(chromeStroke, lineWidth: 0.75)
-                    }
-                    .shadow(color: surfaceShadow, radius: 8, y: 4)
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .kotobaFont(.body)
     }
 
     // MARK: - Sentences Tab
@@ -179,9 +120,9 @@ struct FavoritesView: View {
         Group {
             if store.translations.isEmpty {
                 emptyState(
-                    icon: "heart.text.square",
+                    icon: .heart,
                     title: "No saved sentences yet",
-                    message: "Save a translation with the heart button to find it here."
+                    message: "After you translate a phrase, choose Save below the Japanese to keep it here."
                 )
             } else {
                 List {
@@ -196,16 +137,16 @@ struct FavoritesView: View {
                                 }
                             }
                         )
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    store.removeTranslation(translation)
-                                } label: {
-                                    Image(systemName: "trash")
-                                }
+                        .listRowBackground(KotobaTheme.canvas)
+                        .listRowSeparatorTint(KotobaTheme.separator)
+                        .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                store.removeTranslation(translation)
+                            } label: {
+                                Label("Remove", menuIcon: .trash)
                             }
+                        }
                     }
                 }
                 .listStyle(.plain)
@@ -220,9 +161,9 @@ struct FavoritesView: View {
         Group {
             if store.words.isEmpty {
                 emptyState(
-                    icon: "character.book.closed",
+                    icon: .wordBook,
                     title: "No saved words yet",
-                    message: "Save a word from Key Vocabulary to build your list."
+                    message: "Save a word from Key vocabulary or from a dictionary entry to build your list."
                 )
             } else {
                 List {
@@ -233,18 +174,19 @@ struct FavoritesView: View {
                         } label: {
                             wordRow(savedWord)
                         }
-                        .buttonStyle(.plain)
-                        .contentShape(Rectangle())
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    store.removeWord(savedWord)
-                                } label: {
-                                    Image(systemName: "trash")
-                                }
+                        .buttonStyle(KotobaPressStyle())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("Opens word details")
+                        .listRowBackground(KotobaTheme.canvas)
+                        .listRowSeparatorTint(KotobaTheme.separator)
+                        .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                store.removeWord(savedWord)
+                            } label: {
+                                Label("Remove", menuIcon: .trash)
                             }
+                        }
                     }
                 }
                 .listStyle(.plain)
@@ -254,43 +196,34 @@ struct FavoritesView: View {
     }
 
     private func wordRow(_ savedWord: SavedWord) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(savedWord.word)
-                .font(JapaneseFont.font(
-                    for: savedWord.word,
-                    size: 16,
-                    weight: .bold,
-                    fallback: AppTypography.ui(size: 16, weight: .bold)
-                ))
-                .foregroundColor(.primary)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(savedWord.word)
+                    .kotobaFont(.listTitle, weight: .semibold)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            if !savedWord.reading.isEmpty {
-                Text("  \(savedWord.reading)")
-                    .font(JapaneseFont.font(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
+                if !savedWord.reading.isEmpty && savedWord.reading != savedWord.word {
+                    Text(savedWord.reading)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !savedWord.meaning.isEmpty {
+                    Text(savedWord.meaning)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .lineLimit(3)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer()
-
-            if !savedWord.meaning.isEmpty {
-                Text(savedWord.meaning)
-                    .font(AppTypography.content(for: savedWord.meaning, size: 13, weight: .medium))
-                    .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
-                    .multilineTextAlignment(.trailing)
-            }
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.secondary.opacity(0.45))
-                .padding(.leading, 8)
+            KotobaSymbol(.chevronRight, size: 16)
+                .foregroundStyle(KotobaTheme.textSecondary)
         }
-        .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(surfaceBorder, lineWidth: 1)
-        }
+        .contentShape(Rectangle())
     }
 
     private func presentWordDetail(for savedWord: SavedWord) {
@@ -302,9 +235,9 @@ struct FavoritesView: View {
             meaning: savedWord.meaning
         )
         selectedWordData = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
-        wordDetailPresentationOffset = UIScreen.main.bounds.width
+        wordDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
         showWordDetail = true
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             wordDetailPresentationOffset = 0
         }
     }
@@ -333,29 +266,18 @@ struct FavoritesView: View {
 
     // MARK: - Empty State
 
-    private func emptyState(icon: String, title: String, message: String) -> some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: icon)
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(tertiaryIconColor)
-            Text(title)
-                .font(AppTypography.content(for: title, size: 17, relativeTo: .headline, weight: .semibold))
-                .foregroundStyle(.primary)
-            Text(message)
-                .font(AppTypography.content(for: message, size: 17, relativeTo: .body))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Back to translation") {
-                dismiss()
+    private func emptyState(icon: KotobaIcon, title: String, message: String) -> some View {
+        ScrollView {
+            KotobaEmptyState(icon: icon, title: title, message: message) {
+                Button("Back to translation") {
+                    dismiss()
+                }
+                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
             }
-            .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-            .buttonStyle(.borderedProminent)
-            Spacer()
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.top, 16)
         }
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -367,7 +289,6 @@ private struct FlashcardDecksTab: View {
     @Binding var isAnswerVisible: Bool
     @Binding var grades: [UUID: Bool]
 
-    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedDeckID: UUID?
     @State private var showFileImporter = false
     @State private var importRows: [FlashcardImportRow] = []
@@ -387,25 +308,21 @@ private struct FlashcardDecksTab: View {
     var body: some View {
         Group {
             if let deck = selectedDeck {
-                VStack(spacing: 0) {
-                    HStack {
-                        Button {
-                            selectedDeckID = nil
-                            isAnswerVisible = false
-                        } label: {
-                            Label("Decks", systemImage: "chevron.left")
-                                .font(AppTypography.ui(size: 14, weight: .semibold))
+                VStack(alignment: .leading, spacing: 0) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            decksBackButton.fixedSize()
+                            deckTitle(deck.name)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         }
-                        Spacer()
-                        Text(deck.name)
-                            .font(AppTypography.content(for: deck.name, size: 15, weight: .semibold))
-                            .lineLimit(1)
-                        Spacer()
-                        Color.clear.frame(width: 62, height: 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            decksBackButton
+                            deckTitle(deck.name)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 4)
+                    .kotobaPageInsets()
 
                     FlashcardsTab(
                         deckID: deck.id,
@@ -446,7 +363,6 @@ private struct FlashcardDecksTab: View {
         } message: {
             let message = importError ?? "Unknown error"
             Text(message)
-                .font(AppTypography.content(for: message, size: 17, relativeTo: .body))
         }
         .alert("Import Complete", isPresented: Binding(
             get: { importSummary != nil },
@@ -456,7 +372,6 @@ private struct FlashcardDecksTab: View {
         } message: {
             let summary = importSummary ?? ""
             Text(summary)
-                .font(AppTypography.content(for: summary, size: 17, relativeTo: .body))
         }
         .alert("Some Cards Will Be Excluded", isPresented: $showImportLimitWarning) {
             if !importRows.isEmpty {
@@ -470,7 +385,6 @@ private struct FlashcardDecksTab: View {
             }
         } message: {
             Text(importLimitWarningMessage)
-                .font(AppTypography.content(for: importLimitWarningMessage, size: 17, relativeTo: .body))
         }
         .confirmationDialog(
             "Delete \(deckPendingDeletion?.name ?? "Deck")?",
@@ -494,82 +408,102 @@ private struct FlashcardDecksTab: View {
         }
     }
 
+    private var decksBackButton: some View {
+        KotobaBackButton(title: "Decks") {
+            selectedDeckID = nil
+            isAnswerVisible = false
+        }
+        .padding(.leading, -8)
+    }
+
+    private func deckTitle(_ name: String) -> some View {
+        Text(name)
+            .kotobaFont(.listTitle, weight: .semibold)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private var deckList: some View {
-        VStack(spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Your decks".uppercased())
-                        .font(AppTypography.ui(size: 11, relativeTo: .caption, weight: .semibold))
-                        .tracking(1.4)
-                        .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Decks")
+                        .kotobaFont(.sectionHeading)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Choose a deck to practice")
-                        .font(AppTypography.ui(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
-                        .font(AppTypography.ui(size: 14, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(AppTheme.cardFill(for: colorScheme), in: Capsule())
+                    Label("Import", icon: .importFile)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Import flashcards from a CSV file")
+                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+                .accessibilityLabel("Import flashcards")
+                .accessibilityHint("Choose a UTF-8 CSV or TSV file. You can review the cards before anything is added.")
             }
-            .padding(.horizontal, 20)
+            .kotobaPageInsets()
+            .padding(.top, 8)
 
             if store.flashcardDecks.isEmpty {
-                Spacer()
+                ScrollView {
+                    KotobaEmptyState(
+                        icon: .cards,
+                        title: "No decks yet",
+                        message: "Save words to build the Saved Words deck, or import a CSV or TSV file."
+                    )
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
+                }
             } else {
                 List {
                     ForEach(store.flashcardDecks) { deck in
+                        let isSavedWordsDeck = deck.id == FavoritesStore.savedWordsDeckID
                         Button {
                             isAnswerVisible = false
                             selectedDeckID = deck.id
                         } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: deck.id == FavoritesStore.savedWordsDeckID ? "heart.fill" : "rectangle.stack.fill")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                                    .frame(width: 38, height: 38)
-                                    .background(AppTheme.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
-                                VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .center, spacing: 14) {
+                                KotobaSymbol(isSavedWordsDeck ? .heart : .cards, size: 18)
+                                    .foregroundStyle(KotobaTheme.textSecondary)
+                                    .frame(minWidth: 24)
+
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text(deck.name)
-                                        .font(JapaneseFont.font(
-                                            for: deck.name,
-                                            size: 16,
-                                            weight: .semibold,
-                                            fallback: AppTypography.ui(size: 16, weight: .semibold)
-                                        ))
-                                        .foregroundStyle(.primary)
-                                    Text("\(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s")")
-                                        .font(AppTypography.ui(size: 12, weight: .medium))
-                                        .foregroundStyle(.secondary)
+                                        .kotobaFont(.listTitle, weight: .semibold)
+                                        .foregroundStyle(KotobaTheme.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 8) {
+                                        Text("\(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s")")
+                                            .kotobaFont(.meta)
+                                            .monospacedDigit()
+                                            .foregroundStyle(KotobaTheme.textSecondary)
+                                        if isSavedWordsDeck {
+                                            KotobaTag(text: "Built-in")
+                                        }
+                                    }
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(.secondary.opacity(0.5))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                KotobaSymbol(.chevronRight, size: 16)
+                                    .foregroundStyle(KotobaTheme.textSecondary)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.cardFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(AppTheme.surfaceBorder(for: colorScheme), lineWidth: 1)
-                            }
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                        .buttonStyle(KotobaPressStyle())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(isSavedWordsDeck ? "Built-in deck of your saved words. Opens practice." : "Opens practice")
+                        .listRowBackground(KotobaTheme.canvas)
+                        .listRowSeparatorTint(KotobaTheme.separator)
+                        .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            if deck.id != FavoritesStore.savedWordsDeckID {
+                            if !isSavedWordsDeck {
                                 Button(role: .destructive) { deckPendingDeletion = deck } label: {
-                                    Image(systemName: "trash")
+                                    Label("Delete Deck", menuIcon: .trash)
                                 }
                                 .accessibilityLabel("Delete deck")
                             }
@@ -580,7 +514,6 @@ private struct FlashcardDecksTab: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .padding(.top, 6)
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
@@ -659,6 +592,7 @@ private struct FlashcardImportSheet: View {
     @State private var newDeckName = ""
     @State private var updateDuplicates = false
     @State private var showDictionarySheet = false
+    @FocusState private var isNewDeckNameFocused: Bool
 
     init(
         rows: [FlashcardImportRow],
@@ -676,54 +610,108 @@ private struct FlashcardImportSheet: View {
         _selectedDeckID = State(initialValue: initialID)
     }
 
+    private var destinationName: String {
+        let trimmed = newDeckName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return "New deck “\(trimmed)”" }
+        return store.flashcardDecks.first { $0.id == selectedDeckID }?.name ?? "Selected deck"
+    }
+
     var body: some View {
         NavigationView {
-            Form {
-                Section("Import \(rows.count) cards") {
-                    ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { _, row in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(row.word)
-                                .font(JapaneseFont.font(
-                                    for: row.word,
-                                    size: 17,
-                                    weight: .semibold,
-                                    fallback: AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold)
-                                ))
-                            Text(row.meaning)
-                                .font(AppTypography.content(for: row.meaning, size: 15, relativeTo: .subheadline))
-                                .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        KotobaSectionHeading("\(rows.count) card\(rows.count == 1 ? "" : "s") ready to import")
+                        if excludedCardCount > 0 {
+                            Text("\(excludedCardCount) card\(excludedCardCount == 1 ? " is" : "s are") excluded because an example is over the length limit.")
+                                .kotobaFont(.meta)
+                                .foregroundStyle(KotobaTheme.warningText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { index, row in
+                                if index > 0 { KotobaSeparator() }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.word)
+                                        .kotobaFont(.listTitle, weight: .semibold)
+                                        .foregroundStyle(KotobaTheme.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(row.meaning)
+                                        .kotobaFont(.listPreview)
+                                        .foregroundStyle(KotobaTheme.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(.vertical, 10)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        if rows.count > 5 {
+                            Text("And \(rows.count - 5) more")
+                                .kotobaFont(.meta)
+                                .foregroundStyle(KotobaTheme.textSecondary)
                         }
                     }
-                    if rows.count > 5 {
-                        Text("And \(rows.count - 5) more…")
-                            .foregroundStyle(.secondary)
-                    }
-                }
 
-                Section("Destination") {
-                    Picker("Existing deck", selection: $selectedDeckID) {
-                        ForEach(store.flashcardDecks) { deck in
-                            Text(deck.name)
-                                .font(AppTypography.content(for: deck.name, size: 17, relativeTo: .body))
-                                .tag(deck.id)
+                    VStack(alignment: .leading, spacing: 12) {
+                        KotobaSectionHeading("Destination")
+
+                        HStack(alignment: .center, spacing: 12) {
+                            Text("Existing deck")
+                                .kotobaFont(.property)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                            Spacer(minLength: 8)
+                            Picker("Existing deck", selection: $selectedDeckID) {
+                                ForEach(store.flashcardDecks) { deck in
+                                    Text(deck.name).tag(deck.id)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .disabled(!newDeckName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                    }
-                    TextField("Or enter a new deck name", text: $newDeckName)
-                        .font(JapaneseFont.font(
-                            for: newDeckName,
-                            size: 17,
-                            weight: .regular,
-                            fallback: AppTypography.ui(size: 17, relativeTo: .body)
-                        ))
-                }
+                        .frame(minHeight: 44)
 
-                Section("Duplicates") {
-                    Toggle("Update existing cards", isOn: $updateDuplicates)
-                    Text(updateDuplicates ? "Existing meanings and examples will be replaced." : "Existing cards will be skipped.")
-                        .font(AppTypography.ui(size: 13, relativeTo: .footnote))
-                        .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 6) {
+                            KotobaFieldLabel("Or create a new deck")
+                            TextField("New deck name", text: $newDeckName, prompt: kotobaPrompt("New deck name"))
+                                .kotobaFont(.body)
+                                .focused($isNewDeckNameFocused)
+                                .submitLabel(.done)
+                                .kotobaField(focused: isNewDeckNameFocused)
+                        }
+
+                        Text("Cards will go to: \(destinationName)")
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        KotobaSectionHeading("Duplicates")
+                        Toggle(isOn: $updateDuplicates) {
+                            Text("Update existing cards")
+                                .kotobaFont(.body)
+                                .foregroundStyle(KotobaTheme.textPrimary)
+                        }
+                        .frame(minHeight: 44)
+                        Text(updateDuplicates
+                             ? "Cards that already exist will have their meanings and examples replaced."
+                             : "Cards that already exist will be skipped and stay unchanged.")
+                            .kotobaFont(.meta)
+                            .foregroundStyle(updateDuplicates ? KotobaTheme.warningText : KotobaTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Text("Nothing is added until you tap Import.")
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
                 }
+                .kotobaReadingWidth()
+                .kotobaPageInsets()
+                .padding(.vertical, 16)
             }
+            .background(KotobaTheme.canvas.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
             .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationTitle("Import Flashcards")
             .navigationBarTitleDisplayMode(.inline)
@@ -734,9 +722,11 @@ private struct FlashcardImportSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import") { performImport() }
                         .fontWeight(.semibold)
+                        .disabled(rows.isEmpty)
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private func performImport() {
@@ -766,7 +756,8 @@ private struct FlashcardsTab: View {
     @Binding var isAnswerVisible: Bool
     @Binding var grades: [UUID: Bool]
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue
     @AppStorage("flashcardShowPartOfSpeech") private var showPartOfSpeech = true
     @AppStorage("flashcardShowExample") private var showExample = true
@@ -775,12 +766,6 @@ private struct FlashcardsTab: View {
     @State private var resolvedWord: JishoWord?
     @State private var exampleSentence: ExampleSentence?
     @State private var orderedCards: [Flashcard] = []
-    @State private var flashcardContentHeights: [FlashcardFlipSide: CGFloat] = [:]
-
-    private let minimumCardHeight: CGFloat = 340
-    private let flashcardChromeHeight: CGFloat = 120
-    private let reviewChromeHeight: CGFloat = 172
-    private let cardAnimation = Animation.spring(response: 0.38, dampingFraction: 0.9)
 
     init(
         deckID: UUID,
@@ -795,14 +780,6 @@ private struct FlashcardsTab: View {
         _isAnswerVisible = isAnswerVisible
         _grades = grades
         _orderedCards = State(initialValue: cards)
-    }
-
-    private var cardMaterial: AnyShapeStyle {
-        AppTheme.cardFill(for: colorScheme)
-    }
-
-    private var surfaceBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
     }
 
     private var readingLocation: FlashcardReadingLocation {
@@ -835,15 +812,8 @@ private struct FlashcardsTab: View {
         orderedCards.reduce(0) { $0 + ((grades[$1.id] == true) ? 1 : 0) }
     }
 
-    private var progressDotRange: Range<Int> {
-        let totalCount = orderedCards.count
-        let visibleCount = min(totalCount, 8)
-        guard visibleCount > 0 else { return 0..<0 }
-
-        let centeredStart = currentPosition - (visibleCount / 2)
-        let maxStart = max(totalCount - visibleCount, 0)
-        let start = min(max(centeredStart, 0), maxStart)
-        return start..<(start + visibleCount)
+    private var gradedCount: Int {
+        orderedCards.reduce(0) { $0 + (grades[$1.id] != nil ? 1 : 0) }
     }
 
     var body: some View {
@@ -852,32 +822,44 @@ private struct FlashcardsTab: View {
                 emptyState
             } else if isDeckFinished {
                 finishScreen
-            } else if let card = currentCard {
-                GeometryReader { proxy in
-                    VStack(spacing: 18) {
+            } else if let card = currentCard, dynamicTypeSize.isAccessibilitySize {
+                ScrollView {
+                    VStack(spacing: 16) {
                         progressRow
-
-                        flashcard(
-                            for: card,
-                            maximumHeight: maximumCardHeight(in: proxy.size.height)
-                        )
-                        .onTapGesture {
-                            toggleAnswer()
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(isAnswerVisible ? "Hide flashcard answer" : "Show flashcard answer")
-                        .accessibilityAction {
-                            toggleAnswer()
-                        }
-
+                        flashcard(for: card)
                         actionRow
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .kotobaReadingWidth()
+                    .kotobaPageInsets()
+                    .padding(.vertical, 8)
                 }
+                .task(id: isAnswerVisible ? card : nil) {
+                    guard isAnswerVisible, loadedDetailWordID != card.id else { return }
+                    await loadDetails(for: card)
+                }
+            } else if let card = currentCard {
+                VStack(spacing: 12) {
+                    progressRow
+                        .kotobaPageInsets()
+
+                    ScrollView {
+                        flashcard(for: card)
+                            .kotobaReadingWidth()
+                            .kotobaPageInsets()
+                            .padding(.vertical, 4)
+                    }
+
+                    VStack(spacing: 0) {
+                        KotobaSeparator()
+                        actionRow
+                            .kotobaReadingWidth()
+                            .kotobaPageInsets()
+                            .padding(.top, 12)
+                            .padding(.bottom, 8)
+                    }
+                }
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .task(id: isAnswerVisible ? card : nil) {
                     guard isAnswerVisible, loadedDetailWordID != card.id else { return }
                     await loadDetails(for: card)
@@ -895,218 +877,126 @@ private struct FlashcardsTab: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "rectangle.on.rectangle.angled")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
-            Text("Save words to make flashcards")
-                .font(AppTypography.ui(size: 15, weight: .medium))
-                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
-            Spacer()
+        ScrollView {
+            KotobaEmptyState(
+                icon: .cards,
+                title: "No cards in this deck",
+                message: "Save words from translations or the dictionary, or import a CSV or TSV file into this deck."
+            )
+            .kotobaPageInsets()
+            .padding(.top, 16)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var finishScreen: some View {
         let total = orderedCards.count
-        let percent = total > 0 ? Int((Double(knewCount) / Double(total) * 100).rounded()) : 0
+        let fraction = total > 0 ? Double(knewCount) / Double(total) : 0
+        let percent = Int((fraction * 100).rounded())
 
-        return VStack(spacing: 22) {
-            Spacer()
-
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 64, weight: .semibold))
-                .foregroundStyle(AppTheme.heroFill(for: colorScheme))
-
-            Text("Deck done!")
-                .font(AppTypography.brand(size: 24, weight: .bold))
-                .foregroundStyle(.primary)
-
-            VStack(spacing: 12) {
-                Text("You knew \(knewCount) / \(total)")
-                    .font(AppTypography.ui(size: 17, weight: .semibold))
-                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(AppTheme.secondary.opacity(0.22))
-                        .frame(height: 10)
-                    GeometryReader { proxy in
-                        Capsule()
-                            .fill(AppTheme.heroFill(for: colorScheme))
-                            .frame(width: proxy.size.width * CGFloat(total > 0 ? Double(knewCount) / Double(total) : 0), height: 10)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        KotobaSymbol(.checkCircle, size: 20)
+                            .foregroundStyle(KotobaTheme.successText)
+                        Text("Deck complete")
+                            .kotobaFont(.detailTitle)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
                     }
-                    .frame(height: 10)
+
+                    Text("You knew \(knewCount) of \(total) cards (\(percent)%).")
+                        .kotobaFont(.body)
+                        .monospacedDigit()
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(height: 10)
 
-                Text("\(percent)%")
-                    .font(AppTypography.ui(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
+                StudyProgressBar(fraction: fraction)
+                    .accessibilityHidden(true)
+
+                Button {
+                    studyAgain()
+                } label: {
+                    Label("Study again", icon: .restart)
+                }
+                .buttonStyle(.kotobaPrimary)
+                .accessibilityHint("Shuffles this deck and clears this round’s answers")
             }
-            .padding(.horizontal, 30)
-
-            Spacer()
-
-            Button {
-                studyAgain()
-            } label: {
-                Label("Study again", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: true))
-            .padding(.horizontal, 20)
-            .padding(.bottom, 28)
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.top, 24)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var progressRow: some View {
-        HStack(spacing: 10) {
-            Label("\(currentPosition + 1) of \(orderedCards.count)", systemImage: "rectangle.stack.fill")
-                .font(AppTypography.ui(size: 13, weight: .semibold))
-                .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Card \(currentPosition + 1) of \(orderedCards.count)")
+                    .kotobaFont(.control)
+                    .monospacedDigit()
+                    .foregroundStyle(KotobaTheme.textPrimary)
 
-            Spacer()
+                StudyProgressBar(fraction: orderedCards.isEmpty ? 0 : Double(gradedCount) / Double(orderedCards.count))
+                    .accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue("\(gradedCount) answered")
 
-            HStack(spacing: 4) {
-                ForEach(progressDotRange, id: \.self) { index in
-                    Capsule()
-                        .fill(index == currentPosition ? AppTheme.secondary : AppTheme.secondary.opacity(0.22))
-                        .frame(width: index == currentPosition ? 18 : 6, height: 6)
+            KotobaIconButton(icon: .shuffle, label: "Shuffle flashcards") {
+                shuffleCard()
+            }
+            .disabled(cards.count < 2)
+            .opacity(cards.count < 2 ? 0.5 : 1)
+        }
+    }
+
+    private func flashcard(for card: Flashcard) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(isAnswerVisible ? "Answer" : "Word")
+                    .kotobaFont(.tag)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                Spacer()
+                Text(isAnswerVisible ? "Tap to hide" : "Tap to reveal")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+            }
+            .accessibilityHidden(true)
+
+            Group {
+                if isAnswerVisible {
+                    answerContent(for: card)
+                        .transition(.opacity)
+                } else {
+                    promptContent(for: card)
+                        .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: currentPosition)
-
-            Button {
-                shuffleCard()
-            } label: {
-                Image(systemName: "shuffle")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(FlashcardIconButtonStyle(colorScheme: colorScheme))
-            .disabled(cards.count < 2)
-            .accessibilityLabel("Shuffle flashcards")
+            .frame(maxWidth: .infinity, minHeight: 220)
         }
-        .padding(.horizontal, 4)
-    }
-
-    private func flashcard(for card: Flashcard, maximumHeight: CGFloat) -> some View {
-        let height = cardHeight(maximumHeight: maximumHeight)
-
-        return ZStack {
-            flashcardFace(
-                side: .front,
-                title: "WORD",
-                instruction: "Tap to reveal",
-                height: height
-            ) {
-                promptContent(for: card)
-            }
-            .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 180 : 0, side: .front))
-
-            flashcardFace(
-                side: .back,
-                title: "ANSWER",
-                instruction: "Tap to hide",
-                height: height
-            ) {
-                answerContent(for: card)
-            }
-            .modifier(FlashcardFlipFaceModifier(rotation: isAnswerVisible ? 0 : -180, side: .back))
-        }
+        .padding(20)
         .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .animation(cardAnimation, value: height)
-        .onPreferenceChange(FlashcardContentHeightPreferenceKey.self) { heights in
-            updateFlashcardContentHeights(heights)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func flashcardFace<Content: View>(
-        side: FlashcardFlipSide,
-        title: String,
-        instruction: String,
-        height: CGFloat,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(spacing: 18) {
-            Text(title)
-                .font(AppTypography.ui(size: 11, weight: .semibold))
-                .tracking(1.3)
-                .foregroundStyle(.secondary)
-
-            ScrollView(.vertical) {
-                content()
-                    .background {
-                        GeometryReader { proxy in
-                            Color.clear.preference(
-                                key: FlashcardContentHeightPreferenceKey.self,
-                                value: [side: proxy.size.height]
-                            )
-                        }
-                    }
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: max(height - flashcardChromeHeight, 190),
-                        alignment: .center
-                    )
-            }
-            .scrollIndicators(.hidden)
-            .scrollDisabled(!contentRequiresScrolling(side: side, cardHeight: height))
-
-            Text(instruction)
-                .font(AppTypography.ui(size: 12, weight: .medium))
-                .foregroundStyle(AppTheme.tertiaryIconColor(for: colorScheme))
-        }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 28)
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(KotobaTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(surfaceBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous)
+                .strokeBorder(KotobaTheme.separator)
         }
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 18, y: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func maximumCardHeight(in availableHeight: CGFloat) -> CGFloat {
-        max(minimumCardHeight, availableHeight - reviewChromeHeight)
-    }
-
-    private func cardHeight(maximumHeight: CGFloat) -> CGFloat {
-        let side: FlashcardFlipSide = isAnswerVisible ? .back : .front
-        let contentHeight = flashcardContentHeights[side] ?? 190
-        let idealHeight = max(minimumCardHeight, contentHeight + flashcardChromeHeight)
-        return min(idealHeight, maximumHeight)
-    }
-
-    private func contentRequiresScrolling(side: FlashcardFlipSide, cardHeight: CGFloat) -> Bool {
-        let contentHeight = flashcardContentHeights[side] ?? 190
-        return contentHeight + flashcardChromeHeight > cardHeight + 1
-    }
-
-    private func updateFlashcardContentHeights(_ heights: [FlashcardFlipSide: CGFloat]) {
-        var updatedHeights = flashcardContentHeights
-
-        for (side, height) in heights where height > 0 {
-            if abs((updatedHeights[side] ?? 0) - height) > 0.5 {
-                updatedHeights[side] = height
-            }
+        .contentShape(RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
+        .onTapGesture {
+            toggleAnswer()
         }
-
-        if updatedHeights != flashcardContentHeights {
-            flashcardContentHeights = updatedHeights
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isAnswerVisible ? "Answer shown" : "Answer hidden")
+        .accessibilityHint(isAnswerVisible ? "Double tap to hide the answer" : "Double tap to reveal the answer")
+        .accessibilityAction(named: isAnswerVisible ? "Hide answer" : "Reveal answer") {
+            toggleAnswer()
         }
     }
 
     private func toggleAnswer() {
-        withAnimation(cardAnimation) {
+        withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
             isAnswerVisible.toggle()
         }
     }
@@ -1114,113 +1004,133 @@ private struct FlashcardsTab: View {
     private func promptContent(for card: Flashcard) -> some View {
         VStack(spacing: 10) {
             Text(card.word)
-                .font(JapaneseFont.font(
-                    for: card.word,
-                    size: 38,
-                    weight: .bold,
-                    fallback: AppTypography.ui(size: 38, weight: .bold)
-                ))
-                .foregroundStyle(.primary)
+                .kotobaFont(KotobaTextStyle.studyCharacter.size(40), weight: .semibold)
+                .foregroundStyle(KotobaTheme.textPrimary)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.55)
-                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
 
-            if !card.reading.isEmpty {
-                if showReadingOnFront {
-                    readingText(card.reading)
-                }
+            if !card.reading.isEmpty, showReadingOnFront {
+                readingText(card.reading)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 190)
+        .frame(maxWidth: .infinity)
     }
 
     private func answerContent(for card: Flashcard) -> some View {
         let meaning = primaryMeaning(for: card)
 
-        return VStack(spacing: 16) {
-            Text(meaning)
-                .font(AppTypography.content(for: meaning, size: 24, weight: .semibold))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !card.reading.isEmpty, showReadingOnBack {
-                readingText(card.reading)
-            }
-
-            if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: card) {
-                Text(partOfSpeech)
-                    .font(AppTypography.content(for: partOfSpeech, size: 13, weight: .medium))
-                    .foregroundStyle(AppTheme.secondaryIconColor(for: colorScheme))
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 6) {
+                Text(card.word)
+                    .kotobaFont(.learning)
+                    .foregroundStyle(KotobaTheme.textSecondary)
                     .multilineTextAlignment(.center)
+
+                if !card.reading.isEmpty, showReadingOnBack {
+                    readingText(card.reading)
+                }
+
+                Text(meaning)
+                    .kotobaFont(.detailTitle)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if showPartOfSpeech, let partOfSpeech = primaryPartOfSpeech(for: card) {
+                    Text(partOfSpeech)
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
             }
+            .frame(maxWidth: .infinity)
 
             if showExample, let exampleSentence = exampleSentence(for: card) {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    KotobaSeparator()
+                        .padding(.bottom, 6)
+
+                    Text("Example")
+                        .kotobaFont(.tag)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+
                     FuriganaSentenceText(
                         text: exampleSentence.japanese,
                         tokens: exampleSentence.furiganaTokens,
-                        baseFont: JapaneseFont.font(size: 16, weight: .semibold),
-                        readingFont: JapaneseFont.font(size: 9, weight: .semibold),
-                        readingColor: colorScheme == .dark
-                            ? Color.brandHighlight.opacity(0.90)
-                            : Color.brandPrimary.opacity(0.68),
-                        alignment: .center
+                        baseStyle: KotobaTextStyle.body.weight(.medium),
+                        rubyStyle: .ruby
                     )
 
                     if showExampleTranslation {
                         Text(exampleSentence.english)
-                            .font(AppTypography.ui(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                            .kotobaFont(.listPreview)
+                            .foregroundStyle(KotobaTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 190)
+        .frame(maxWidth: .infinity)
     }
 
     private func readingText(_ reading: String) -> some View {
         Text(reading)
-            .font(JapaneseFont.font(size: 18, weight: .semibold))
-            .foregroundStyle(AppTheme.vocabularyMeaningColor(for: colorScheme))
+            .kotobaFont(.learning, weight: .regular)
+            .foregroundStyle(KotobaTheme.textSecondary)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var actionRow: some View {
-        HStack(spacing: 10) {
-            Button {
-                moveBackward()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 50)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                backButton
+                gradeButton(knew: false)
+                gradeButton(knew: true)
             }
-            .buttonStyle(FlashcardActionButtonStyle(colorScheme: colorScheme, isPrimary: false))
-            .disabled(orderedCards.count < 2)
-            .accessibilityLabel("Back")
 
-            Button {
-                gradeCurrent(knew: false)
-            } label: {
-                Label("Didn't know", systemImage: "xmark")
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    gradeButton(knew: false)
+                    gradeButton(knew: true)
+                }
+                backButton
             }
-            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, isPrimary: false))
-            .accessibilityLabel("Didn't know")
 
-            Button {
-                gradeCurrent(knew: true)
-            } label: {
-                Label("Knew it", systemImage: "checkmark")
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: 8) {
+                gradeButton(knew: false)
+                gradeButton(knew: true)
+                backButton
             }
-            .buttonStyle(FlashcardGradeButtonStyle(colorScheme: colorScheme, isPrimary: true))
-            .accessibilityLabel("Knew it")
         }
+    }
+
+    private var backButton: some View {
+        Button {
+            moveBackward()
+        } label: {
+            KotobaSymbol(.chevronLeft, size: 18)
+                .frame(minWidth: 20)
+        }
+        .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 48))
+        .disabled(orderedCards.count < 2)
+        .accessibilityLabel("Previous card")
+    }
+
+    private func gradeButton(knew: Bool) -> some View {
+        Button {
+            gradeCurrent(knew: knew)
+        } label: {
+            HStack(spacing: 6) {
+                KotobaSymbol(knew ? .check : .close, size: 16)
+                    .foregroundStyle(knew ? KotobaTheme.successText : KotobaTheme.dangerText)
+                Text(knew ? "Knew it" : "Didn’t know")
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .buttonStyle(.kotoba(.secondary, fullWidth: true, minHeight: 48))
+        .accessibilityLabel(knew ? "Knew it" : "Didn’t know")
     }
 
     private func resolvedWord(for card: Flashcard) -> JishoWord? {
@@ -1263,7 +1173,7 @@ private struct FlashcardsTab: View {
         guard !orderedCards.isEmpty else { return }
         let nextIndex = (currentPosition - 1 + orderedCards.count) % orderedCards.count
 
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
             isAnswerVisible = false
             grades[orderedCards[nextIndex].id] = nil
             currentIndex = nextIndex
@@ -1275,7 +1185,7 @@ private struct FlashcardsTab: View {
         grades[orderedCards[currentPosition].id] = knew
 
         guard !isDeckFinished else {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
                 isAnswerVisible = false
             }
             return
@@ -1289,7 +1199,7 @@ private struct FlashcardsTab: View {
         for offset in 1...orderedCards.count {
             let idx = (currentPosition + offset) % orderedCards.count
             if grades[orderedCards[idx].id] == nil {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
                     isAnswerVisible = false
                     currentIndex = idx
                 }
@@ -1299,7 +1209,7 @@ private struct FlashcardsTab: View {
     }
 
     private func studyAgain() {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
             resetForNextRound()
         }
     }
@@ -1325,7 +1235,7 @@ private struct FlashcardsTab: View {
             shuffledIDs.removeFirst()
             shuffledIDs.append(first)
         }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
             saveDeckOrderIDs(shuffledIDs)
             isAnswerVisible = false
             currentIndex = 0
@@ -1479,140 +1389,25 @@ enum FlashcardProgressStorage {
     }
 }
 
-private enum FlashcardFlipSide: Hashable {
-    case front
-    case back
-}
+/// A thin neutral progress track for study progress.
+private struct StudyProgressBar: View {
+    let fraction: Double
 
-private struct FlashcardContentHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: [FlashcardFlipSide: CGFloat] = [:]
-
-    static func reduce(
-        value: inout [FlashcardFlipSide: CGFloat],
-        nextValue: () -> [FlashcardFlipSide: CGFloat]
-    ) {
-        for (side, height) in nextValue() {
-            value[side] = max(value[side] ?? 0, height)
-        }
-    }
-}
-
-private struct FlashcardFlipFaceModifier: AnimatableModifier {
-    var rotation: Double
-    let side: FlashcardFlipSide
-
-    var animatableData: Double {
-        get { rotation }
-        set { rotation = newValue }
-    }
-
-    private var isVisible: Bool {
-        switch side {
-        case .front:
-            return abs(rotation) <= 90
-        case .back:
-            return abs(rotation) < 90
-        }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(isVisible ? 1 : 0)
-            .allowsHitTesting(isVisible)
-            .rotation3DEffect(
-                .degrees(rotation),
-                axis: (x: 1, y: 0, z: 0),
-                perspective: 0.65
-            )
-    }
-}
-
-private struct FlashcardIconButtonStyle: ButtonStyle {
-    let colorScheme: ColorScheme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-            .background(AppTheme.cardFill(for: colorScheme), in: Circle())
-            .overlay {
-                Circle().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(KotobaTheme.surfaceSelected)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(KotobaTheme.textPrimary)
+                    .frame(width: proxy.size.width * min(max(fraction, 0), 1))
             }
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-            .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-private struct FlashcardActionButtonStyle: ButtonStyle {
-    let colorScheme: ColorScheme
-    let isPrimary: Bool
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AppTypography.ui(size: 15, weight: .semibold))
-            .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
-            .padding(.vertical, 14)
-            .background(background, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-            }
-            .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-            .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
-    }
-
-    private var background: AnyShapeStyle {
-        if isPrimary {
-            return AppTheme.selectedFill(for: colorScheme)
         }
-        return AppTheme.cardFill(for: colorScheme)
+        .frame(height: 4)
     }
 }
 
-private struct FlashcardGradeButtonStyle: ButtonStyle {
-    let colorScheme: ColorScheme
-    let isPrimary: Bool
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AppTypography.ui(size: 15, weight: .semibold))
-            .foregroundStyle(isPrimary ? Color.white : AppTheme.primaryIconColor(for: colorScheme))
-            .padding(.vertical, 14)
-            .background(background, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(strokeColor, lineWidth: 0.75)
-            }
-            .shadow(color: shadowColor, radius: 8, y: 4)
-            .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
-    }
-
-    private var background: AnyShapeStyle {
-        isPrimary
-            ? AppTheme.selectedFill(for: colorScheme)
-            : AppTheme.cardFill(for: colorScheme)
-    }
-
-    private var strokeColor: Color {
-        isPrimary
-            ? AppTheme.chromeStroke(for: colorScheme)
-            : AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var shadowColor: Color {
-        isPrimary
-            ? AppTheme.primary.opacity(colorScheme == .dark ? 0.36 : 0.18)
-            : AppTheme.surfaceShadow(for: colorScheme)
-    }
-}
-
-// MARK: - Sentence Card Row
+// MARK: - Sentence Row
 
 private struct SentenceCardRow: View {
     let translation: SavedTranslation
@@ -1622,139 +1417,93 @@ private struct SentenceCardRow: View {
     private var isExpanded: Bool { expandedId == translation.id }
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("isSubscribed") private var isSubscribed = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var cardMaterial: AnyShapeStyle {
-        AppTheme.cardFill(for: colorScheme)
-    }
-
-    private var surfaceBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header — always visible
-            VStack(alignment: .leading, spacing: 4) {
-                Text(translation.sourceText)
-                    .font(JapaneseFont.font(
-                        for: translation.sourceText,
-                        size: 14,
-                    weight: .regular,
-                        fallback: AppTypography.ui(size: 14, weight: .regular)
-                    ))
-                    .foregroundColor(.primary)
-                    .multilineTextAlignment(.leading)
+            Button {
+                withKotobaAnimation(KotobaMotion.expand(reduceMotion)) {
+                    expandedId = isExpanded ? nil : translation.id
+                }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(translation.sourceText)
+                            .kotobaFont(.listTitle, script: KotobaScript.forSourceLanguage(translation.sourceLanguage))
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if !isExpanded {
+                            Text(japanesePreview)
+                                .kotobaFont(.listPreview)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                                .lineLimit(2)
+                        }
+
+                        Text(metadataLabel)
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .lineLimit(2)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(metadataLabel)
-                    .font(AppTypography.ui(size: 11, weight: .semibold))
-                    .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                    .lineLimit(1)
-
-                if !isExpanded {
-                    Text(japanesePreview)
-                        .font(JapaneseFont.font(size: 13, weight: .regular))
-                        .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .transition(.opacity)
+                    KotobaSymbol(isExpanded ? .chevronUp : .chevronDown, size: 16)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .padding(.top, 2)
                 }
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 18)
+            .buttonStyle(KotobaPressStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityHint(isExpanded ? "Hides the saved translation" : "Shows the saved translation")
 
-            // Expanded content
             if isExpanded {
-                VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 20) {
                     if let onOpenInTranslator {
-                        Divider()
-                            .padding(.horizontal, 18)
-                            .opacity(0.18)
-
                         Button(action: onOpenInTranslator) {
-                            Label("Open in translator", systemImage: "arrow.uturn.left")
-                                .font(AppTypography.ui(size: 14, weight: .semibold))
-                                .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 14)
+                            KotobaLinkLabel(title: "Open in translator", icon: .restore)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityHint("Restores this phrase, language, and context on the home screen")
                     }
 
-                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { index, section in
-                        Divider()
-                            .padding(.horizontal, 18)
-                            .opacity(0.18)
-
-                        sectionCard(for: section)
+                    ForEach(filteredSections) { section in
+                        sectionView(for: section)
                     }
                 }
-                .clipped()
-                .transition(expandedContentTransition)
+                .padding(.bottom, 16)
+                .transition(.opacity)
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(expandAnimation) {
-                expandedId = isExpanded ? nil : translation.id
-            }
-        }
-        .background(cardMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(surfaceBorder, lineWidth: 1)
-        )
-        .shadow(color: AppTheme.surfaceShadow(for: colorScheme).opacity(0.55), radius: 12, y: 5)
     }
 
-    private var expandAnimation: Animation {
-        .spring(response: 0.32, dampingFraction: 0.88)
-    }
-
-    private var expandedContentTransition: AnyTransition {
-        .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: -6)),
-            removal: .opacity.combined(with: .offset(y: -3))
-        )
-    }
-
-    private func sectionCard(for section: TranslationSection) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(section.kind.eyebrow)
-                    .font(AppTypography.ui(size: 11, weight: .semibold))
-                    .tracking(1.3)
-                    .foregroundColor(.secondary)
-
-                Text(section.kind.displayTitle)
-                    .font(AppTypography.ui(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-            }
+    private func sectionView(for section: TranslationSection) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(section.kind.displayTitle)
+                .kotobaFont(.control, weight: .semibold)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .accessibilityAddTraits(.isHeader)
 
             if section.kind == .vocabulary {
                 vocabularyList(from: section.content)
             } else if section.kind == .japanese {
                 FuriganaSentenceText(
                     text: section.content,
-                    baseFont: section.kind.bodyFont,
-                    readingFont: JapaneseFont.font(size: 10, weight: .semibold),
-                    readingColor: colorScheme == .dark
-                        ? Color.brandHighlight.opacity(0.90)
-                        : Color.brandPrimary.opacity(0.68)
+                    baseStyle: KotobaTextStyle.learning.size(20),
+                    rubyStyle: .ruby
                 )
             } else {
                 Text(section.content)
-                    .font(AppTypography.content(for: section.content, size: 17, relativeTo: .body))
-                    .foregroundColor(.primary)
+                    .kotobaFont(section.kind.bodyStyle)
+                    .foregroundStyle(KotobaTheme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(section.kind.lineSpacing)
+                    .textSelection(.enabled)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 18)
     }
 
     private func vocabularyList(from content: String) -> some View {
@@ -1763,10 +1512,10 @@ private struct SentenceCardRow: View {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
 
-        return VStack(spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
                 if index > 0 {
-                    Divider().opacity(0.15).padding(.vertical, 6)
+                    KotobaSeparator()
                 }
                 vocabularyRow(entry)
             }
@@ -1776,39 +1525,29 @@ private struct SentenceCardRow: View {
     private func vocabularyRow(_ entry: String) -> some View {
         let parsed = parseVocabEntry(entry)
 
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(parsed.word)
-                    .font(JapaneseFont.font(
-                        for: parsed.word,
-                        size: 16,
-                    weight: .bold,
-                        fallback: AppTypography.ui(size: 16, weight: .bold)
-                    ))
-                    .foregroundColor(.primary)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(parsed.word)
+                .kotobaFont(.listTitle, weight: .semibold)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !parsed.reading.isEmpty {
+                Text(parsed.reading)
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                if !parsed.reading.isEmpty {
-                    Text(parsed.reading)
-                        .font(JapaneseFont.font(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
 
             if !parsed.meaning.isEmpty {
                 Text(parsed.meaning)
-                    .font(AppTypography.content(for: parsed.meaning, size: 13, weight: .medium))
-                    .foregroundColor(AppTheme.vocabularyMeaningColor(for: colorScheme))
-                    .multilineTextAlignment(.trailing)
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 
     private func parseVocabEntry(_ entry: String) -> (word: String, reading: String, meaning: String) {

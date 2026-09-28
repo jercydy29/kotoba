@@ -3,7 +3,6 @@ import StoreKit
 
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var storeKit: StoreKitManager
     @State private var selectedPlan: Plan = .yearly
     @State private var showRestoreEmptyAlert = false
@@ -12,13 +11,10 @@ struct PaywallView: View {
 
     private enum Plan { case monthly, yearly }
 
-    private var cardMaterial: AnyShapeStyle { AppTheme.cardFill(for: colorScheme) }
-    private var surfaceBorder: Color { AppTheme.surfaceBorder(for: colorScheme) }
-
     private var selectedProduct: Product? {
         switch selectedPlan {
         case .monthly: return storeKit.monthlyProduct
-        case .yearly:  return storeKit.yearlyProduct
+        case .yearly: return storeKit.yearlyProduct
         }
     }
 
@@ -26,164 +22,84 @@ struct PaywallView: View {
         selectedProduct != nil && !storeKit.purchaseInFlight
     }
 
+    private var hasAnyProduct: Bool {
+        storeKit.monthlyProduct != nil || storeKit.yearlyProduct != nil
+    }
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            AppThemeBackground()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Kotoba Pro")
+                        .kotobaFont(.rootTitle)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
-                    Spacer().frame(height: 12)
-
-                    VStack(spacing: 8) {
-                        Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 48))
-                            .foregroundStyle(AppTheme.heroFill(for: colorScheme))
-
-                        Text("Kotoba Pro")
-                            .font(.system(.largeTitle, design: .serif))
-                            .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-
-                        Text("Unlock the full experience")
-                            .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.bottom, 8)
-
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(features, id: \.title) { feature in
-                            if feature.title != features.first?.title {
-                                Divider().opacity(0.3).padding(.horizontal, 16)
-                            }
-                            featureRow(icon: feature.icon, title: feature.title, subtitle: feature.subtitle)
-                        }
-                    }
-                    .background(cardMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(surfaceBorder, lineWidth: 1)
-                    }
-
-                    if storeKit.isLoadingProducts && storeKit.monthlyProduct == nil && storeKit.yearlyProduct == nil {
-                        ProgressView()
-                            .padding(.vertical, 12)
-                    } else if storeKit.monthlyProduct != nil || storeKit.yearlyProduct != nil {
-                        VStack(spacing: 10) {
-                            pricingOption(plan: .yearly,
-                                          product: storeKit.yearlyProduct,
-                                          detail: yearlyDetail,
-                                          recommended: true)
-
-                            pricingOption(plan: .monthly,
-                                          product: storeKit.monthlyProduct,
-                                          detail: nil,
-                                          recommended: false)
-                        }
-                    }
-
-                    if let message = storeKit.productLoadError {
-                        Text(message)
-                            .font(AppTypography.content(for: message, size: 13, relativeTo: .footnote))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    if selectedProduct != nil {
-                        Button {
-                            Task { await runPurchase() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if storeKit.purchaseInFlight {
-                                    ProgressView()
-                                        .progressViewStyle(.circular)
-                                        .tint(.white)
-                                }
-                                Text(continueLabel)
-                                    .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-                                    .foregroundColor(.white)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(
-                                AppTheme.heroFill(for: colorScheme),
-                                in: RoundedRectangle(cornerRadius: 14)
-                            )
-                            .opacity(canPurchase ? 1 : 0.6)
-                        }
-                        .disabled(!canPurchase)
-                        .padding(.top, 2)
-                    } else if !storeKit.isLoadingProducts {
-                        Button {
-                            Task { await storeKit.loadProducts() }
-                        } label: {
-                            Text("Retry loading plans")
-                                .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .background(
-                                    AppTheme.heroFill(for: colorScheme),
-                                    in: RoundedRectangle(cornerRadius: 14)
-                                )
-                        }
-                    }
-
-                    Text("Subscription auto-renews until cancelled. Manage in Settings › Apple ID.")
-                        .font(AppTypography.ui(size: 11))
-                        .foregroundColor(.secondary.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-
-                    Button {
-                        Task { await runRestore() }
-                    } label: {
-                        Text("Restore Purchases")
-                            .font(AppTypography.ui(size: 13, weight: .medium))
-                            .foregroundColor(.secondary.opacity(0.7))
-                            .minimumTapTarget()
-                    }
-                    .disabled(storeKit.purchaseInFlight)
-
-                    Spacer().frame(height: 8)
+                    Text("Every learning tool in Kotoba, with no daily translation limit.")
+                        .kotobaFont(.body)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 20)
-            }
 
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(features.enumerated()), id: \.element.title) { index, feature in
+                        if index > 0 {
+                            KotobaSeparator(leading: 34)
+                        }
+                        featureRow(feature)
+                    }
+                }
+
+                plansSection
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Subscriptions renew automatically until cancelled. Manage or cancel in Settings › Apple ID › Subscriptions. Unlimited translations still include protective limits against automated abuse.")
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button("Restore Purchases") {
+                        Task { await runRestore() }
+                    }
+                    .buttonStyle(.kotobaTertiary)
+                    .disabled(storeKit.purchaseInFlight)
+                }
+            }
+            .kotobaReadingWidth()
+            .kotobaPageInsets()
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .background(KotobaTheme.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
                 Spacer()
-
-                Button {
+                KotobaIconButton(icon: .close, label: "Close", size: 20) {
                     dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                        .frame(width: 30, height: 30)
-                        .iconSurface(colorScheme: colorScheme, shape: Circle())
-                        .overlay {
-                            Circle()
-                                .strokeBorder(AppTheme.chromeStroke(for: colorScheme), lineWidth: 0.75)
-                        }
-                        .shadow(color: AppTheme.surfaceShadow(for: colorScheme), radius: 8, y: 4)
-                        .minimumTapTarget()
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .background(KotobaTheme.canvas)
         }
         .onChange(of: storeKit.isEntitled) { entitled in
             if entitled { dismiss() }
+        }
+        .onChange(of: storeKit.isLoadingProducts) { isLoading in
+            if !isLoading { selectAvailablePlanIfNeeded() }
         }
         .task {
             if storeKit.monthlyProduct == nil || storeKit.yearlyProduct == nil {
                 await storeKit.loadProducts()
             }
+            selectAvailablePlanIfNeeded()
         }
         .alert("No purchase found", isPresented: $showRestoreEmptyAlert) {
             Button("OK", role: .cancel) { }
         } message: {
             Text("We couldn't find an active subscription on this Apple ID.")
         }
-        .alert("Purchase issue",
+        .alert(purchaseAlertTitle,
                isPresented: Binding(
                 get: { purchaseErrorMessage != nil },
                 set: { if !$0 { purchaseErrorMessage = nil } })) {
@@ -192,6 +108,143 @@ struct PaywallView: View {
             Text(purchaseErrorMessage ?? "")
         }
         .dictionaryAccess(isPresented: $showDictionarySheet)
+    }
+
+    // MARK: - Plans
+
+    @ViewBuilder
+    private var plansSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            KotobaSectionHeading("Choose a plan")
+
+            if storeKit.isLoadingProducts && !hasAnyProduct {
+                KotobaLoadingLine(text: "Loading plans…")
+                    .frame(minHeight: 44, alignment: .leading)
+            } else if hasAnyProduct {
+                VStack(spacing: 8) {
+                    planRow(plan: .yearly, product: storeKit.yearlyProduct, detail: yearlyDetail)
+                    planRow(plan: .monthly, product: storeKit.monthlyProduct, detail: nil)
+                }
+            }
+
+            if let message = storeKit.productLoadError {
+                KotobaCallout(icon: .warning, tone: .warning) {
+                    Text(message)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if hasAnyProduct {
+                        Button {
+                            Task { await storeKit.loadProducts() }
+                        } label: {
+                            KotobaLinkLabel(title: "Retry loading plans", icon: .retry)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(storeKit.isLoadingProducts)
+                    }
+                }
+            }
+
+            if selectedProduct != nil {
+                Button {
+                    Task { await runPurchase() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if storeKit.purchaseInFlight {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(KotobaTheme.textSecondary)
+                        }
+                        Text(continueLabel)
+                    }
+                }
+                .buttonStyle(.kotobaPrimary)
+                .disabled(!canPurchase)
+                .padding(.top, 4)
+            } else if !storeKit.isLoadingProducts {
+                Button {
+                    Task { await storeKit.loadProducts() }
+                } label: {
+                    Label("Retry loading plans", icon: .retry)
+                }
+                .buttonStyle(.kotobaPrimary)
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private func planRow(plan: Plan, product: Product?, detail: String?) -> some View {
+        let isSelected = selectedPlan == plan && product != nil
+        let title = plan == .yearly ? "Yearly" : "Monthly"
+        let priceText = product?.displayPrice ?? "Unavailable"
+        let periodText = product.map { periodLabel(for: $0) } ?? ""
+
+        return Button {
+            selectedPlan = plan
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(isSelected ? KotobaTheme.textPrimary : KotobaTheme.controlBorder, lineWidth: 1.5)
+                        .frame(width: 20, height: 20)
+                    if isSelected {
+                        Circle()
+                            .fill(KotobaTheme.textPrimary)
+                            .frame(width: 10, height: 10)
+                    }
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .kotobaFont(.listTitle, weight: .semibold)
+                        .foregroundStyle(product == nil ? KotobaTheme.textSecondary : KotobaTheme.textPrimary)
+                    if let detail {
+                        Text(detail)
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(priceText)
+                        .kotobaFont(.listTitle, weight: .semibold)
+                        .foregroundStyle(product == nil ? KotobaTheme.textSecondary : KotobaTheme.textPrimary)
+                    if !periodText.isEmpty {
+                        Text(periodText)
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                    }
+                }
+            }
+            .padding(14)
+            .frame(minHeight: 56)
+            .background(isSelected ? KotobaTheme.surfaceSelected : KotobaTheme.canvas,
+                        in: RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous)
+                    .strokeBorder(isSelected ? KotobaTheme.textPrimary : KotobaTheme.controlBorder,
+                                  lineWidth: isSelected ? 1.5 : 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(product == nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([title, product == nil ? "Unavailable" : "\(priceText) \(periodText)", detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(product == nil ? "" : "Selects this plan. Purchase with the button below.")
+    }
+
+    private func selectAvailablePlanIfNeeded() {
+        guard selectedProduct == nil else { return }
+        if storeKit.yearlyProduct != nil {
+            selectedPlan = .yearly
+        } else if storeKit.monthlyProduct != nil {
+            selectedPlan = .monthly
+        }
     }
 
     // MARK: - Actions
@@ -215,165 +268,95 @@ struct PaywallView: View {
         }
     }
 
+    private var purchaseAlertTitle: String {
+        guard let message = purchaseErrorMessage else { return "Purchase issue" }
+        if message.localizedCaseInsensitiveContains("pending") { return "Purchase pending" }
+        if message.localizedCaseInsensitiveContains("no active subscription") { return "No purchase found" }
+        return "Purchase issue"
+    }
+
+    private var isYearlyTrialOffered: Bool {
+        storeKit.yearlyTrialEligible
+            && storeKit.yearlyProduct?.subscription?.introductoryOffer?.paymentMode == .freeTrial
+    }
+
     private var continueLabel: String {
         if storeKit.purchaseInFlight { return "Working…" }
-        if selectedPlan == .yearly, storeKit.yearlyTrialEligible, let yearly = storeKit.yearlyProduct,
-           yearly.subscription?.introductoryOffer?.paymentMode == .freeTrial {
+        if selectedPlan == .yearly, isYearlyTrialOffered {
             return "Start free trial"
         }
-        return "Continue"
+        return selectedPlan == .yearly ? "Continue with Yearly" : "Continue with Monthly"
     }
 
+    /// The yearly price expressed per month, from the loaded product in its own currency,
+    /// plus a free trial only when StoreKit reports that this Apple ID is eligible.
     private var yearlyDetail: String? {
-        if let yearly = storeKit.yearlyProduct {
-            let perMonth = yearly.price / 12
-            let formatted = yearly.priceFormatStyle.format(perMonth)
-            if storeKit.yearlyTrialEligible, let trial = yearly.subscription?.introductoryOffer,
-               trial.paymentMode == .freeTrial {
-                let days = trial.period.value * trial.period.unit.dayMultiplier
-                return "\(days)-day free trial · then \(formatted)/month"
-            }
-            return "Just \(formatted)/month"
+        guard let yearly = storeKit.yearlyProduct else { return nil }
+        let perMonth = yearly.priceFormatStyle.format(yearly.price / 12)
+        if isYearlyTrialOffered, let trial = yearly.subscription?.introductoryOffer {
+            return "\(trialDescription(trial.period)) free trial, then \(yearly.displayPrice) per year"
         }
-        return nil
+        return "About \(perMonth) per month, billed yearly"
     }
 
-    // MARK: - Feature Data
+    /// "7-day", "1-week", "1-month": the trial length from StoreKit's actual offer period.
+    private func trialDescription(_ period: Product.SubscriptionPeriod) -> String {
+        let unit: String
+        switch period.unit {
+        case .day: unit = "day"
+        case .week: unit = "week"
+        case .month: unit = "month"
+        case .year: unit = "year"
+        @unknown default: unit = "period"
+        }
+        return "\(period.value)-\(unit)"
+    }
+
+    // MARK: - Features
 
     private struct Feature {
-        let icon: String
+        let icon: KotobaIcon
         let title: String
         let subtitle: String
     }
 
     private let features: [Feature] = [
-        Feature(icon: "infinity", title: "Unlimited translations", subtitle: "No daily translation limit"),
-        Feature(icon: "heart", title: "Save favorites & words", subtitle: "Build your personal phrase collection"),
-        Feature(icon: "rectangle.stack", title: "Flashcards", subtitle: "Review saved words with custom study cards"),
-        Feature(icon: "slider.horizontal.3", title: "Custom context", subtitle: "Guide tone, setting, and phrasing"),
-        Feature(icon: "bubble.left.and.bubble.right", title: "Reply coach", subtitle: "Practice natural follow-up replies"),
+        Feature(icon: .infinity, title: "Unlimited translations", subtitle: "No daily translation limit"),
+        Feature(icon: .heart, title: "Save favorites and words", subtitle: "Build your personal phrase collection"),
+        Feature(icon: .cards, title: "Flashcards", subtitle: "Review saved words with custom study cards"),
+        Feature(icon: .sliders, title: "Custom context", subtitle: "Guide tone, setting, and phrasing"),
+        Feature(icon: .conversation, title: "Reply coach", subtitle: "Practice natural follow-up replies"),
     ]
 
-    // MARK: - Rows
-
-    private func featureRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(colorScheme == .dark ? AppTheme.highlight : .vermillion)
-                .frame(width: 32, height: 32)
-                .background(AppTheme.subtleAccentFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+    private func featureRow(_ feature: Feature) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            KotobaSymbol(feature.icon, size: 18)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .frame(minWidth: 20)
+                .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(AppTypography.ui(size: 17, relativeTo: .headline, weight: .semibold))
-
-                Text(subtitle)
-                    .font(AppTypography.ui(size: 15, relativeTo: .subheadline, weight: .medium))
-                    .foregroundColor(.secondary)
+                Text(feature.title)
+                    .kotobaFont(.listTitle)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                Text(feature.subtitle)
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-
-            Spacer()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-    }
-
-    private func pricingOption(plan: Plan,
-                               product: Product?,
-                               detail: String?,
-                               recommended: Bool) -> some View {
-        let isSelected = selectedPlan == plan
-        let priceText = product?.displayPrice ?? "Unavailable"
-        let periodText = product.map { periodLabel(for: $0) } ?? ""
-        let labelText: String = {
-            switch plan {
-            case .monthly: return "Monthly"
-            case .yearly:  return "Yearly"
-            }
-        }()
-
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedPlan = plan
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Circle()
-                    .strokeBorder(isSelected ? .brandPrimary : surfaceBorder, lineWidth: 2)
-                    .frame(width: 22, height: 22)
-                    .overlay(
-                        Circle()
-                            .fill(AppTheme.heroFill(for: colorScheme))
-                            .frame(width: 12, height: 12)
-                            .opacity(isSelected ? 1 : 0)
-                    )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(labelText)
-                            .font(AppTypography.ui(size: 15, weight: .semibold))
-                            .foregroundColor(.primary)
-
-                        if recommended {
-                            Text("BEST VALUE")
-                                .font(AppTypography.ui(size: 9, weight: .semibold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(AppTheme.heroFill(for: colorScheme), in: Capsule())
-                        }
-                    }
-
-                    if let detail {
-                        Text(detail)
-                            .font(AppTypography.content(for: detail, size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(priceText)
-                        .font(AppTypography.content(for: priceText, size: 18, weight: .semibold))
-                        .foregroundColor(.primary)
-                    Text(periodText)
-                        .font(AppTypography.ui(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-            }
-            .padding(16)
-            .background(cardMaterial, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(isSelected ? .brandPrimary : surfaceBorder, lineWidth: isSelected ? 1.5 : 1)
-            )
-        }
-        .disabled(product == nil)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 
     private func periodLabel(for product: Product) -> String {
         guard let unit = product.subscription?.subscriptionPeriod.unit else { return "" }
         switch unit {
-        case .day:   return "/day"
-        case .week:  return "/week"
-        case .month: return "/month"
-        case .year:  return "/year"
+        case .day: return "per day"
+        case .week: return "per week"
+        case .month: return "per month"
+        case .year: return "per year"
         @unknown default: return ""
-        }
-    }
-}
-
-private extension Product.SubscriptionPeriod.Unit {
-    var dayMultiplier: Int {
-        switch self {
-        case .day:   return 1
-        case .week:  return 7
-        case .month: return 30
-        case .year:  return 365
-        @unknown default: return 1
         }
     }
 }

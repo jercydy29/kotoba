@@ -3,89 +3,59 @@ import SwiftUI
 struct LanguagePickerView: View {
     @Binding var selectedLanguage: String
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showDictionarySheet = false
-
-    private var languageCardFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.94)
-    }
-
-    private var languageCardBorder: Color {
-        AppTheme.surfaceBorder(for: colorScheme)
-    }
-
-    private var customHeader: some View {
-        ZStack {
-            Text("Input Language")
-                .font(.system(.title2, design: .serif, weight: .semibold))
-                .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-
-            HStack {
-                Spacer()
-                Button(action: { dismiss() }) {
-                    Text("Done")
-                        .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryIconColor(for: colorScheme))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
-                        .background(AppTheme.subtleAccentFill(for: colorScheme), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(height: 44)
-    }
 
     var body: some View {
         NavigationView {
             ZStack {
-                AppThemeBackground()
+                KotobaTheme.canvas
+                    .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    customHeader
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        KotobaPageHeader("Input language") {
+                            Button("Done") { dismiss() }
+                                .buttonStyle(.kotobaTertiary)
+                        }
+                        Text("The language you speak or type before translating to Japanese.")
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
 
                     List(SupportedLanguage.allCases) { language in
+                        let isSelected = language.rawValue == selectedLanguage
                         Button {
                             selectedLanguage = language.rawValue
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                Text(language.flag)
-                                    .font(.system(size: 24))
                                 Text(language.displayName)
-                                    .font(AppTypography.ui(size: 16, relativeTo: .body, weight: .medium))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if language.rawValue == selectedLanguage {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(.brandPrimary)
+                                    .kotobaFont(.listTitle, weight: isSelected ? .semibold : .medium)
+                                    .foregroundStyle(KotobaTheme.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(language.flag)
+                                    .kotobaFont(.listTitle)
+                                    .accessibilityHidden(true)
+                                Spacer(minLength: 8)
+                                if isSelected {
+                                    KotobaSymbol(.check, size: 18)
+                                        .foregroundStyle(KotobaTheme.textPrimary)
                                 }
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            .background(
-                                language.rawValue == selectedLanguage
-                                    ? AppTheme.subtleAccentFill(for: colorScheme).opacity(colorScheme == .dark ? 0.68 : 0.72)
-                                    : languageCardFill,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(
-                                        language.rawValue == selectedLanguage
-                                            ? Color.brandSecondary.opacity(colorScheme == .dark ? 0.42 : 0.30)
-                                            : languageCardBorder,
-                                        lineWidth: 0.8
-                                    )
-                            }
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                         }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                        .buttonStyle(KotobaPressStyle())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(language.displayName)
+                        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                        .listRowBackground(isSelected ? KotobaTheme.surfaceSelected : KotobaTheme.canvas)
+                        .listRowSeparatorTint(KotobaTheme.separator)
+                        .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
                     }
                     .dictionaryAccess(isPresented: $showDictionarySheet)
                     .listStyle(.plain)
@@ -93,7 +63,7 @@ struct LanguagePickerView: View {
                 }
             }
             .navigationBarHidden(true)
-            .tint(.brandSecondary)
         }
+        .navigationViewStyle(.stack)
     }
 }
