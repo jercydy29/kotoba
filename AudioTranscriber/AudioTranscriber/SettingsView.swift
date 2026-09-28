@@ -151,6 +151,10 @@ struct SettingsView: View {
     @State private var showRateAlert = false
     @State private var showPaywall = false
     @State private var showLanguagePicker = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var versionTapCount = 0
+    @State private var lastVersionTap = Date.distantPast
+    @State private var showsInkingOctopus = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -416,6 +420,14 @@ struct SettingsView: View {
         section("About") {
             KotobaPropertyRow(label: "Version", value: buildNumber.map { "\(appVersion) (\($0))" } ?? appVersion)
                 .frame(minHeight: 48)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { registerVersionTap() })
+            if showsInkingOctopus {
+                KotobaMascot(pose: .ink, size: 96)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .transition(.opacity)
+            }
             KotobaSeparator()
             SettingsLinkRow(label: "Privacy Policy", icon: .externalLink) {
                 if let url = URL(string: "https://kotoba-app.com/privacy") {
@@ -430,6 +442,20 @@ struct SettingsView: View {
                 }
             }
             .accessibilityHint("Opens in Safari")
+        }
+    }
+
+    /// Eight quick taps on Version (one per arm) make the octopus squirt ink for a moment.
+    private func registerVersionTap() {
+        let now = Date()
+        versionTapCount = now.timeIntervalSince(lastVersionTap) < 1.5 ? versionTapCount + 1 : 1
+        lastVersionTap = now
+        guard versionTapCount >= 8, !showsInkingOctopus else { return }
+        versionTapCount = 0
+        withKotobaAnimation(KotobaMotion.fade(reduceMotion)) { showsInkingOctopus = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            withKotobaAnimation(KotobaMotion.fade(reduceMotion)) { showsInkingOctopus = false }
         }
     }
 }

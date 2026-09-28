@@ -269,7 +269,7 @@ struct FavoritesView: View {
 
     private func emptyState(icon: KotobaIcon, title: String, message: String) -> some View {
         ScrollView {
-            KotobaEmptyState(icon: icon, title: title, message: message) {
+            KotobaEmptyState(icon: icon, title: title, message: message, mascot: .sleep) {
                 Button("Back to translation") {
                     dismiss()
                 }
@@ -894,6 +894,15 @@ private struct FlashcardsTab: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if total > 0, knewCount == total {
+                    KotobaMascot(
+                        pose: .perfect,
+                        size: 120,
+                        accessibilityLabel: "Kotoba’s octopus holds up a hanamaru, the perfect-score mark"
+                    )
+                    .kotobaMascotEntrance()
+                }
+
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         KotobaSymbol(.checkCircle, size: 20)

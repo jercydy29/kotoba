@@ -587,7 +587,8 @@ struct DictionaryView: View {
                     KotobaEmptyState(
                         icon: .search,
                         title: error,
-                        message: "Check the spelling, or try a shorter word or its dictionary form. The dictionary works offline."
+                        message: "Check the spelling, or try a shorter word or its dictionary form. The dictionary works offline.",
+                        mascot: .puzzled
                     )
                     .kotobaReadingWidth()
                     .kotobaPageInsets()
@@ -604,6 +605,13 @@ struct DictionaryView: View {
                 .scrollDisabled(true)
             } else {
                 List {
+                    if Self.isOctopusQuery(lastVisibleSearchQuery) {
+                        octopusGreetingRow
+                            .listRowBackground(KotobaTheme.canvas)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(resultRowInsets)
+                    }
+
                     if let kanjiMatch = searchResults.kanjiMatch {
                         searchSectionHeader("Kanji")
                             .listRowBackground(KotobaTheme.canvas)
@@ -1359,6 +1367,27 @@ struct DictionaryView: View {
                 || (0x30A0...0x30FF).contains(value)
                 || (0xFF66...0xFF9D).contains(value)
         }
+    }
+
+    // MARK: - Octopus easter egg
+
+    /// Looking up the mascot's own name makes it wave from above the results.
+    static func isOctopusQuery(_ query: String) -> Bool {
+        let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["たこ", "タコ", "ﾀｺ", "蛸", "章魚", "octopus", "tako"].contains(normalized)
+    }
+
+    private var octopusGreetingRow: some View {
+        HStack(spacing: 12) {
+            KotobaMascot(pose: .wave, size: 64)
+            Text("That’s me! Kotoba’s octopus says hi.")
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kotobaMascotEntrance()
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Search History

@@ -126,6 +126,7 @@ struct ContentView: View {
     @StateObject private var favorites = FavoritesStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsPeekingOctopus = false
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var showTranslationHistory = false
@@ -280,6 +281,7 @@ struct ContentView: View {
                             .padding(.bottom, 32)
                         }
                         .scrollDismissesKeyboard(.interactively)
+                        .overlay(alignment: .bottom) { peekingOctopus }
                         .onChange(of: isTranscriptionFocused) { isFocused in
                             guard isFocused else { return }
                             revealCard(with: scrollProxy, id: transcriptionScrollID)
@@ -519,6 +521,32 @@ struct ContentView: View {
             .foregroundStyle(KotobaTheme.textPrimary)
             .fixedSize()
             .accessibilityAddTraits(.isHeader)
+            .onLongPressGesture(minimumDuration: 0.6, perform: peekOctopus)
+    }
+
+    /// Easter egg: a long press on the title lets the octopus peek up over the bottom controls.
+    /// It ignores touches and leaves on its own, so it never blocks the page.
+    private var peekingOctopus: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if showsPeekingOctopus {
+                KotobaMascot(pose: .peek, size: 112)
+                    .padding(.trailing, 32)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+
+    private func peekOctopus() {
+        guard !showsPeekingOctopus else { return }
+        let animation: Animation = reduceMotion ? KotobaMotion.fade(true) : .easeOut(duration: 0.25)
+        withAnimation(animation) { showsPeekingOctopus = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            withAnimation(animation) { showsPeekingOctopus = false }
+        }
     }
 
     @ViewBuilder
@@ -2488,6 +2516,7 @@ struct TranslationHistoryView: View {
                             icon: .history,
                             title: "No history yet",
                             message: "Phrases you translate appear here, so you can restore them with their language and context.",
+                            mascot: .sleep,
                             showsBackAction: true
                         )
                     } else if filteredPhrases.isEmpty {
@@ -2495,6 +2524,7 @@ struct TranslationHistoryView: View {
                             icon: .search,
                             title: "No matches",
                             message: "No saved phrase matches “\(searchText)”. Try another word or phrase.",
+                            mascot: .puzzled,
                             showsBackAction: false
                         )
                     } else {
@@ -2613,9 +2643,9 @@ struct TranslationHistoryView: View {
         .accessibilityHint("Restores this translation")
     }
 
-    private func emptyState(icon: KotobaIcon, title: String, message: String, showsBackAction: Bool) -> some View {
+    private func emptyState(icon: KotobaIcon, title: String, message: String, mascot: KotobaMascotPose, showsBackAction: Bool) -> some View {
         ScrollView {
-            KotobaEmptyState(icon: icon, title: title, message: message) {
+            KotobaEmptyState(icon: icon, title: title, message: message, mascot: mascot) {
                 if showsBackAction {
                     Button("Back to translation") {
                         dismiss()

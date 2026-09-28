@@ -44,14 +44,15 @@ enum KotobaTheme {
         static let controlBorder = UIColor(light: 0x84817A, dark: 0x85817A, lightHighContrast: 0x5B5953, darkHighContrast: 0xAEAAA2)
         static let actionFill = UIColor(light: 0x37352F, dark: 0xE8E7E4)
         static let onAction = UIColor(light: 0xFFFFFF, dark: 0x191919)
-        /// Brand red, matching the app icon. Intentionally the same hue as `dangerText`.
-        static let link = UIColor(light: 0xB33A36, dark: 0xF0AAA5, lightHighContrast: 0x8E2A27, darkHighContrast: 0xF7C4C0)
+        /// Brand red from the octopus app icon, kept at the same hue in dark mode (lightened only
+        /// enough for 4.5:1 text contrast). Links, tint, focus, and danger share it by design.
+        static let link = UIColor(light: 0xB33A36, dark: 0xE45D58, lightHighContrast: 0x8E2A27, darkHighContrast: 0xE87673)
         static let successText = UIColor(light: 0x34694B, dark: 0xA1C4AE)
         static let successSurface = UIColor(light: 0xEDF3EE, dark: 0x25382B)
         static let warningText = UIColor(light: 0x865F20, dark: 0xE3C18A)
         static let warningSurface = UIColor(light: 0xF7F0DC, dark: 0x3B3021)
-        static let dangerText = UIColor(light: 0xB33A36, dark: 0xF0AAA5)
-        static let dangerSurface = UIColor(light: 0xF9EEEE, dark: 0x3D2726)
+        static let dangerText = link
+        static let dangerSurface = UIColor(light: 0xF9EEEE, dark: 0x2A1C1B)
         static let highlight = UIColor(light: 0xF6E3B4, dark: 0x5A4520)
     }
 
@@ -918,17 +919,24 @@ struct KotobaEmptyState<Actions: View>: View {
     let icon: KotobaIcon
     let title: String
     let message: String
+    let mascot: KotobaMascotPose?
     let actions: Actions
 
-    init(icon: KotobaIcon, title: String, message: String, @ViewBuilder actions: () -> Actions) {
+    init(icon: KotobaIcon, title: String, message: String, mascot: KotobaMascotPose? = nil, @ViewBuilder actions: () -> Actions) {
         self.icon = icon
         self.title = title
         self.message = message
+        self.mascot = mascot
         self.actions = actions()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let mascot {
+                KotobaMascot(pose: mascot, size: 96)
+                    .kotobaMascotEntrance()
+                    .padding(.bottom, 10)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 KotobaSymbol(icon, size: 16)
                     .foregroundStyle(KotobaTheme.textSecondary)
@@ -951,8 +959,62 @@ struct KotobaEmptyState<Actions: View>: View {
 }
 
 extension KotobaEmptyState where Actions == EmptyView {
-    init(icon: KotobaIcon, title: String, message: String) {
-        self.init(icon: icon, title: title, message: message) { EmptyView() }
+    init(icon: KotobaIcon, title: String, message: String, mascot: KotobaMascotPose? = nil) {
+        self.init(icon: icon, title: title, message: message, mascot: mascot) { EmptyView() }
+    }
+}
+
+// MARK: - Mascot
+
+/// Kotoba's octopus from the app icon, reserved for small easter eggs: it appears only in a
+/// specific state or after a specific action, never covers content, and is not page decoration.
+/// Art is in `Assets.xcassets/Mascot` with a light sticker edge so it reads on dark canvases.
+enum KotobaMascotPose: String, CaseIterable {
+    case wave, perfect, puzzled, sleep, ink, peek
+
+    var assetName: String { "octopus-\(rawValue)" }
+}
+
+struct KotobaMascot: View {
+    let pose: KotobaMascotPose
+    var size: CGFloat = 96
+    /// Read by VoiceOver when the pose carries meaning; otherwise the mascot is hidden from it.
+    var accessibilityLabel: String? = nil
+
+    var body: some View {
+        let image = Image(pose.assetName)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+        if let accessibilityLabel {
+            image.accessibilityLabel(accessibilityLabel)
+        } else {
+            image.accessibilityHidden(true)
+        }
+    }
+}
+
+/// A short rise-and-fade when the mascot appears; opacity only with Reduce Motion.
+private struct KotobaMascotEntrance: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isVisible ? 1 : 0)
+            .offset(y: isVisible || reduceMotion ? 0 : 10)
+            .onAppear {
+                withKotobaAnimation(reduceMotion ? KotobaMotion.fade(true) : .easeOut(duration: 0.24)) {
+                    isVisible = true
+                }
+            }
+    }
+}
+
+extension View {
+    func kotobaMascotEntrance() -> some View {
+        modifier(KotobaMascotEntrance())
     }
 }
 

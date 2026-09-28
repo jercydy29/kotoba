@@ -70,13 +70,13 @@ Centralize the following values. Match the donor roles rather than retaining old
 | controlBorder | `#84817A` | `#85817A` | Essential boundaries around editable/selectable controls. |
 | actionFill | `#37352F` | `#E8E7E4` | Main filled action. |
 | onAction | `#FFFFFF` | `#191919` | Content on the main action. |
-| link | `#B33A36` | `#F0AAA5` | Links, focus, and app tint. Brand red matching the octopus app icon; intentionally the same hue as `dangerText` (user decision, September 28, 2026). |
+| link | `#B33A36` | `#E45D58` | Links, focus, and app tint. Brand red from the octopus app icon, kept at the same hue in dark mode and lightened only for 4.5:1 contrast. It is intentionally identical to `dangerText` (user decisions, September 28–29, 2026). |
 | successText | `#34694B` | `#A1C4AE` | Confirmed save/success or correct grade, with text. |
 | successSurface | `#EDF3EE` | `#25382B` | Small success context. |
 | warningText | `#865F20` | `#E3C18A` | Attention or recoverable limitation. |
 | warningSurface | `#F7F0DC` | `#3B3021` | Small warning callout. |
-| dangerText | `#B33A36` | `#F0AAA5` | Errors, destructive actions, recording status where appropriate. |
-| dangerSurface | `#F9EEEE` | `#3D2726` | Error or cancellation context. |
+| dangerText | `#B33A36` | `#E45D58` | Errors, destructive actions, recording status where appropriate. |
+| dangerSurface | `#F9EEEE` | `#2A1C1B` | Error or cancellation context. |
 | highlight | `#F6E3B4` | `#5A4520` | Briefly identify relevant text without obscuring it. |
 
 Carry over the donor's Increase Contrast overrides:
@@ -90,7 +90,7 @@ Carry over the donor's Increase Contrast overrides:
 | textQuiet | `#4F4D47` | `#C6C3BB` |
 | separator | `#84817A` | `#85817A` |
 | controlBorder | `#5B5953` | `#AEAAA2` |
-| link | `#8E2A27` | `#F7C4C0` |
+| link and dangerText | `#8E2A27` | `#E87673` |
 
 Most screens should contain very little chromatic color. Japanese words are not all blue. Pro does not get a purple brand, vocabulary does not get rainbow tiles, and recording does not recolor the whole page. Color accompanies a label, shape, or state trait. Standard native switches may keep their native enabled treatment if tint customization harms clarity.
 
@@ -145,6 +145,21 @@ Create a shared Kotoba icon component following `InboxSymbol`, with template ren
 Choose semantic equivalents from the pinned Lucide set for microphone, stop, cancel, translation/languages, book, search, history, saved heart/bookmark, card stack, volume/playback, handwriting pen, sliders, settings, trash, copy, chevrons, information, and warning. Verify each chosen asset exists; fail a resource test for missing mappings rather than silently displaying the same fallback warning icon everywhere.
 
 Use outline icons consistently. Indicate selected/saved state with accessible state, weight/fill around the control, or a clear label. Do not depend on swapping to a large filled SF Symbol. Native OS-owned Back, alerts, StoreKit confirmation, system file picker, and App Shortcut metadata may retain their native symbols. Do not introduce new `Image(systemName:)` in app-drawn content during migration.
+
+### Mascot moments
+
+The octopus from the app icon is Kotoba's mascot. It appears only as an easter egg, in a specific state or after a specific action, and never as page decoration. This is a deliberate exception to the no-illustration rule in section 2 (user decision, September 29, 2026). Use `KotobaMascot` with poses from `Assets.xcassets/Mascot`: flat art with an off-white sticker edge that reads on both canvases.
+
+| Where | Trigger | Pose |
+| --- | --- | --- |
+| Favorites (sentences, words) and History | Nothing saved yet | Asleep |
+| History search, dictionary | No match | Puzzled |
+| Dictionary results | Query is たこ, タコ, 蛸, 章魚, octopus, or tako | Waving, with one line of text |
+| Flashcard finish | Every card graded "Knew it" | Holding a hanamaru (labeled for VoiceOver) |
+| Settings → About | Eight quick taps on Version | Squirting ink, for 2.5 s |
+| Home | Long press on the Kotoba title | Peeking over the bottom controls, for 1.8 s, without hit testing |
+
+The mascot must not cover content or controls, block touches, or stay on screen during ordinary work. It enters with a short rise and fade, and uses opacity only under Reduce Motion. Decorative poses are hidden from VoiceOver. Do not add further moments without a similar specific trigger.
 
 ## 7. Layout and geometry
 

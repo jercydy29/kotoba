@@ -94,6 +94,26 @@ final class KotobaDesignSystemTests: XCTestCase {
         XCTAssertEqual(Set(names).count, names.count)
     }
 
+    func testEveryMascotPoseLoadsAsFullColorArt() {
+        for pose in KotobaMascotPose.allCases {
+            guard let image = UIImage(named: pose.assetName, in: Bundle.main, with: nil) else {
+                XCTFail("Missing mascot asset \(pose.assetName)")
+                continue
+            }
+            XCTAssertNotEqual(image.renderingMode, .alwaysTemplate, "\(pose.assetName) must keep its colors")
+            XCTAssertGreaterThan(opaquePixelCount(drawing: image), 200, "\(pose.assetName) drew nothing")
+        }
+    }
+
+    func testOctopusQueriesMatchOnlyTheMascotsName() {
+        for query in ["たこ", "タコ", "蛸", " Octopus ", "tako"] {
+            XCTAssertTrue(DictionaryView.isOctopusQuery(query), query)
+        }
+        for query in ["たこやき", "いか", "octopuses", ""] {
+            XCTAssertFalse(DictionaryView.isOctopusQuery(query), query)
+        }
+    }
+
     // MARK: - Motion
 
     func testReduceMotionRemovesLayoutMovement() {

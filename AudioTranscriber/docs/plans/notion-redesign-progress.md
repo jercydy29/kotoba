@@ -65,6 +65,23 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - Contrast was calculated rather than run through `KotobaDesignSystemTests`. It is at least 5.48:1 on canvas and surfaceSubtle in every mode.
 - The signed Debug build through the CocoaPods workspace succeeded. The app was installed without uninstalling and launched `com.jercydy.kotoba` on the iPhone 16. The home-screen icon and red tint were not screenshot-verified.
 
+### Octopus mascot moments and dark-mode red — September 29, 2026
+
+- Dark mode now uses the icon's red hue instead of pink. `link` and `dangerText`, which are now one color, are `#B33A36` light and `#E45D58` dark, with Increase Contrast `#8E2A27` / `#E87673`. `dangerSurface` dark became `#2A1C1B` so error text keeps 4.5:1.
+- Added `KotobaMascot` and six Codex-drawn poses (`Assets.xcassets/Mascot`, 480 px, transparent with a sticker edge; checked on light and dark canvases). They appear in:
+  - Empty Favorites and History: asleep.
+  - History search and dictionary with no match: puzzled.
+  - Dictionary search for たこ, タコ, 蛸, 章魚, octopus, or tako: waving, with one line of text.
+  - A perfect flashcard deck: hanamaru, with a VoiceOver label.
+  - Eight quick taps on Settings → Version: ink.
+  - A long press on the Home title: peeking over the bottom bar.
+- The blueprint gained a "Mascot moments" section as a deliberate exception to its no-illustration rule.
+- Validation:
+  - The signed `build-for-testing` for the iPhone 16 succeeded without warnings.
+  - `KotobaDesignSystemTests` ran on the device: 15/15 passed, including contrast in all four modes, the new mascot-asset test, and the octopus-query test.
+  - The app was installed and launched on the iPhone 16.
+  - The six moments were not exercised on screen.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
