@@ -324,20 +324,6 @@ struct DictionaryView: View {
                             }
                         }
                     }
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            if isPresented {
-                                Spacer()
-
-                                Button {
-                                    toggleInputMode()
-                                } label: {
-                                    Label(inputModeToggleAccessibilityLabel, menuIcon: inputModeToggleIcon)
-                                }
-                                .accessibilityLabel(inputModeToggleAccessibilityLabel)
-                            }
-                        }
-                    }
 
                 if !query.isEmpty {
                     KotobaIconButton(icon: .clear, label: "Clear search", tint: KotobaTheme.textSecondary) {
@@ -369,14 +355,6 @@ struct DictionaryView: View {
     }
 
     // MARK: - Input Mode
-
-    private var inputModeToggleIcon: KotobaIcon {
-        inputMode == .keyboard ? .handwriting : .keyboard
-    }
-
-    private var inputModeToggleAccessibilityLabel: String {
-        inputMode == .keyboard ? "Switch to handwriting" : "Switch to keyboard"
-    }
 
     private func toggleInputMode() {
         if inputMode == .keyboard {
