@@ -44,7 +44,8 @@ enum KotobaTheme {
         static let controlBorder = UIColor(light: 0x84817A, dark: 0x85817A, lightHighContrast: 0x5B5953, darkHighContrast: 0xAEAAA2)
         static let actionFill = UIColor(light: 0x37352F, dark: 0xE8E7E4)
         static let onAction = UIColor(light: 0xFFFFFF, dark: 0x191919)
-        static let link = UIColor(light: 0x2268A3, dark: 0x83B9E5, lightHighContrast: 0x185282, darkHighContrast: 0xA6CDEE)
+        /// Brand red, matching the app icon. Intentionally the same hue as `dangerText`.
+        static let link = UIColor(light: 0xB33A36, dark: 0xF0AAA5, lightHighContrast: 0x8E2A27, darkHighContrast: 0xF7C4C0)
         static let successText = UIColor(light: 0x34694B, dark: 0xA1C4AE)
         static let successSurface = UIColor(light: 0xEDF3EE, dark: 0x25382B)
         static let warningText = UIColor(light: 0x865F20, dark: 0xE3C18A)

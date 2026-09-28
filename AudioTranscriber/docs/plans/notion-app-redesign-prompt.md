@@ -70,7 +70,7 @@ Centralize the following values. Match the donor roles rather than retaining old
 | controlBorder | `#84817A` | `#85817A` | Essential boundaries around editable/selectable controls. |
 | actionFill | `#37352F` | `#E8E7E4` | Main filled action. |
 | onAction | `#FFFFFF` | `#191919` | Content on the main action. |
-| link | `#2268A3` | `#83B9E5` | Links and focus. |
+| link | `#B33A36` | `#F0AAA5` | Links, focus, and app tint. Brand red matching the octopus app icon; intentionally the same hue as `dangerText` (user decision, September 28, 2026). |
 | successText | `#34694B` | `#A1C4AE` | Confirmed save/success or correct grade, with text. |
 | successSurface | `#EDF3EE` | `#25382B` | Small success context. |
 | warningText | `#865F20` | `#E3C18A` | Attention or recoverable limitation. |
@@ -90,7 +90,7 @@ Carry over the donor's Increase Contrast overrides:
 | textQuiet | `#4F4D47` | `#C6C3BB` |
 | separator | `#84817A` | `#85817A` |
 | controlBorder | `#5B5953` | `#AEAAA2` |
-| link | `#185282` | `#A6CDEE` |
+| link | `#8E2A27` | `#F7C4C0` |
 
 Most screens should contain very little chromatic color. Japanese words are not all blue. Pro does not get a purple brand, vocabulary does not get rainbow tiles, and recording does not recolor the whole page. Color accompanies a label, shape, or state trait. Standard native switches may keep their native enabled treatment if tint customization harms clarity.
 

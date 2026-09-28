@@ -44,7 +44,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - Fixed: unselected choices, paywall plan rows, and handwriting candidates drew `controlBorder` at 55–60% opacity (about 2:1 against the canvas). They now use the full role (3.9:1 light, 4.5:1 dark), as Inbox does.
 - Open decisions:
   - Home hides the whole bottom bar (microphone, Dictionary, Favorites, Settings) while an editor has focus. HEAD kept it visible.
-  - The paywall has no privacy, terms, or manage-subscription links (also absent in HEAD). The privacy and terms pages don't exist yet.
+  - Paywall legal links: added. The paywall now has Manage subscription (`AppStore.showManageSubscriptions`, falling back to the App Store subscriptions page), Terms of Use (Apple's standard EULA), and Privacy Policy. Settings uses the same `SubscriptionLinks` constants and shows Manage subscription to subscribers. **Still blocking release:** `https://kotoba-app.com/privacy` has no page yet.
   - Saved sentence rows lead with the source text rather than Japanese, as in HEAD.
 - Known limit (also in HEAD): a single word with furigana that is wider than the page at the largest text sizes cannot wrap inside its ruby group.
 
@@ -57,6 +57,13 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - Label follow-up: signed Debug build passed without warnings (`/tmp/kotoba-reply-label-build.log`); installed and launched the updated app on the same iPhone 16.
 - Result placement fix: the suggested-reply result (loading, reply, error/retry) was still drawn below the English translation and Key vocabulary, away from the Reply action that requests it. It now appears directly under the Japanese action row; Reply Coach remains at the bottom. Signed Debug build succeeded; installed and launched on the iPhone 16. Not yet exercised against the live reply API.
 - Validation: signed Debug build through the CocoaPods workspace succeeded without warnings; `git diff --check` passed for the edited files. Installed without uninstalling and launched `com.jercydy.kotoba` on the paired iPhone 16 (`00008140-001115240C40801C`). Build log: `/tmp/kotoba-reply-layout-build.log`. This small layout change was not separately screenshot-tested or exercised against the live reply API.
+
+### App icon and brand red — September 28, 2026
+
+- Replaced the retired neon-blue `AppIcon.png` with a Notion-illustration-style brick-red octopus holding an あ flashcard (1024×1024, opaque RGB). The user chose it from two Codex-generated concept sheets; Codex then refined it (larger figure and card, bolder あ). It was checked by eye at 1024 px and 60 px.
+- The `link` role, which is also the app-wide `.tint`, changed from blue to the icon red: light `#B33A36`, dark `#F0AAA5`, Increase Contrast `#8E2A27` / `#F7C4C0`. The user explicitly accepted it being the same hue as `dangerText`, so links, focus rings, and the text cursor now match error and destructive red. The blueprint color tables were updated.
+- Contrast was calculated rather than run through `KotobaDesignSystemTests`. It is at least 5.48:1 on canvas and surfaceSubtle in every mode.
+- The signed Debug build through the CocoaPods workspace succeeded. The app was installed without uninstalling and launched `com.jercydy.kotoba` on the iPhone 16. The home-screen icon and red tint were not screenshot-verified.
 
 ## Implementation checklist
 
