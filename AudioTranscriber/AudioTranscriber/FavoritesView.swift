@@ -68,7 +68,8 @@ struct FavoritesView: View {
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
-                .dictionaryAccess(isPresented: $showDictionarySheet)
+                // Flashcard study keeps its grading controls at the bottom without a lookup bar.
+                .dictionaryAccess(isPresented: $showDictionarySheet, showsButton: selectedTab != 2)
             }
             .navigationBarHidden(true)
         }
@@ -591,7 +592,6 @@ private struct FlashcardImportSheet: View {
     @State private var selectedDeckID: UUID
     @State private var newDeckName = ""
     @State private var updateDuplicates = false
-    @State private var showDictionarySheet = false
     @FocusState private var isNewDeckNameFocused: Bool
 
     init(
@@ -712,7 +712,6 @@ private struct FlashcardImportSheet: View {
             }
             .background(KotobaTheme.canvas.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
-            .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationTitle("Import Flashcards")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

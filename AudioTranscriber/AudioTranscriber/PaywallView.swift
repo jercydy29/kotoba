@@ -7,7 +7,6 @@ struct PaywallView: View {
     @State private var selectedPlan: Plan = .yearly
     @State private var showRestoreEmptyAlert = false
     @State private var purchaseErrorMessage: String?
-    @State private var showDictionarySheet = false
 
     private enum Plan { case monthly, yearly }
 
@@ -107,7 +106,6 @@ struct PaywallView: View {
         } message: {
             Text(purchaseErrorMessage ?? "")
         }
-        .dictionaryAccess(isPresented: $showDictionarySheet)
     }
 
     // MARK: - Plans

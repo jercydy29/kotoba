@@ -2243,8 +2243,8 @@ extension View {
         modifier(DictionaryAccessModifier(isPresented: isPresented, showsButton: false))
     }
 
-    func dictionaryAccess(isPresented: Binding<Bool>) -> some View {
-        modifier(DictionaryAccessModifier(isPresented: isPresented, showsButton: true))
+    func dictionaryAccess(isPresented: Binding<Bool>, showsButton: Bool = true) -> some View {
+        modifier(DictionaryAccessModifier(isPresented: isPresented, showsButton: showsButton))
     }
 }
 

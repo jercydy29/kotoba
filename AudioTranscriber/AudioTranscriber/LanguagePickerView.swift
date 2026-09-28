@@ -3,7 +3,6 @@ import SwiftUI
 struct LanguagePickerView: View {
     @Binding var selectedLanguage: String
     @Environment(\.dismiss) private var dismiss
-    @State private var showDictionarySheet = false
 
     var body: some View {
         NavigationView {
@@ -57,7 +56,6 @@ struct LanguagePickerView: View {
                         .listRowSeparatorTint(KotobaTheme.separator)
                         .listRowInsets(EdgeInsets(top: 0, leading: KotobaTheme.pageInset, bottom: 0, trailing: KotobaTheme.pageInset))
                     }
-                    .dictionaryAccess(isPresented: $showDictionarySheet)
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 }
