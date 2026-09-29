@@ -114,6 +114,87 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         }
     }
 
+    /// Live search uses `.fast`; pressing Return uses `.comprehensive`. Both must agree.
+    private func bothModes(_ database: DictionaryDatabase, _ query: String) -> [(mode: String, results: [JishoWord])] {
+        [
+            ("fast", database.searchResults(query, mode: .fast).allMatches),
+            ("comprehensive", database.searchResults(query).allMatches)
+        ]
+    }
+
+    func testLotteryPrefersTakarakujiFirst() throws {
+        let database = try makeDatabase()
+        for (mode, results) in bothModes(database, "lottery") {
+            let indexByWord = firstIndices(in: results)
+            XCTAssertEqual(results.first?.word, "宝くじ", "\(mode): \(topWordSummary(results))")
+            for word in ["抽選", "くじ引き", "籤"] {
+                XCTAssertLessThan(try XCTUnwrap(indexByWord[word], "\(mode): \(topWordSummary(results))"), 6, "\(mode): \(topWordSummary(results))")
+            }
+            // 富 means riches first; its lottery sense is secondary.
+            if let tomiIndex = indexByWord["富"] {
+                XCTAssertGreaterThan(tomiIndex, try XCTUnwrap(indexByWord["籤"]), "\(mode): \(topWordSummary(results))")
+            }
+        }
+    }
+
+    func testRunFindsHashiruFirstInBothModes() throws {
+        let database = try makeDatabase()
+        for (mode, results) in bothModes(database, "run") {
+            let indexByWord = firstIndices(in: results)
+            XCTAssertEqual(results.first?.word, "走る", "\(mode): \(topWordSummary(results))")
+            // Phrasal "to run out/into/about" come after the plain "to run" verbs.
+            for phrasal in ["駆け出す", "駆け込む", "駆け巡る", "走り去る"] {
+                if let phrasalIndex = indexByWord[phrasal] {
+                    XCTAssertGreaterThan(phrasalIndex, try XCTUnwrap(indexByWord["走る"]), "\(mode): \(topWordSummary(results, limit: 12))")
+                }
+            }
+        }
+    }
+
+    func testAnnotatedExactMeaningRanksBeforeLongerPhrases() throws {
+        let database = try makeDatabase()
+        let results = database.searchResults("lottery").allMatches
+        let indexByWord = firstIndices(in: results)
+        // "lottery (event)" is the same meaning with a note; "lottery in which participants trace a line" is a phrase.
+        let annotatedIndex = try XCTUnwrap(indexByWord["抽選会"], topWordSummary(results, limit: 16))
+        if let phraseIndex = indexByWord["阿弥陀籤"] ?? indexByWord["阿弥陀"] {
+            XCTAssertLessThan(annotatedIndex, phraseIndex, topWordSummary(results, limit: 16))
+        }
+    }
+
+    func testCommonEnglishQueriesRankTheCoreWordNearTop() throws {
+        let database = try makeDatabase()
+        // Any listed word in the top 3 passes. Short romaji-like queries ("go", "so") are
+        // left out: exact kana readings (ご, そ) intentionally rank first for those.
+        let expectations: [(query: String, words: Set<String>)] = [
+            ("eat", ["食べる"]), ("drink", ["飲む"]), ("water", ["水"]), ("book", ["本"]),
+            ("dog", ["犬"]), ("cat", ["猫"]), ("come", ["来る"]), ("see", ["見る"]),
+            ("write", ["書く"]), ("read", ["読む"]), ("big", ["大きい"]), ("small", ["小さい"]),
+            ("house", ["家"]), ("car", ["車"]), ("rain", ["雨"]), ("friend", ["友達"]),
+            ("teacher", ["先生"]), ("school", ["学校"]), ("time", ["時間", "時", "時刻"]),
+            ("tomorrow", ["明日"]), ("today", ["今日"]), ("hello", ["今日は"]), ("easy", ["簡単"]),
+            ("lottery", ["宝くじ"]), ("run", ["走る"]), ("swim", ["泳ぐ"]), ("sleep", ["寝る", "眠る"]),
+            ("buy", ["買う"]), ("hot", ["暑い", "熱い"])
+        ]
+        for (query, words) in expectations {
+            for (mode, results) in bothModes(database, query) {
+                XCTAssertTrue(
+                    results.prefix(3).contains { words.contains($0.word) },
+                    "\(query) (\(mode)) expected one of \(words.sorted()) in the top 3: \(topWordSummary(results))"
+                )
+            }
+        }
+    }
+
+    func testFastAndComprehensiveSearchAgreeOnTopResult() throws {
+        let database = try makeDatabase()
+        for query in ["lottery", "run", "eat", "water", "hello", "easy", "apple", "go"] {
+            let fast = database.searchResults(query, mode: .fast).allMatches
+            let full = database.searchResults(query).allMatches
+            XCTAssertEqual(fast.first?.word, full.first?.word, "\(query): fast \(topWordSummary(fast, limit: 3)) vs comprehensive \(topWordSummary(full, limit: 3))")
+        }
+    }
+
     func testHelloPrefersGreetingEntriesAheadOfSecondaryMeanings() throws {
         let database = try makeDatabase()
         let results = database.search("hello")

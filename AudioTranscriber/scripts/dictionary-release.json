@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "artifact": "dictionary.db",
-  "bytes": 267022336,
-  "sha256": "ae7c4c04f2694e2894524cce63279e90542efec77f45a3e1dcbbb603f914d97a",
+  "bytes": 290279424,
+  "sha256": "a53f872622a7728934045134040b8f58ebbdd48f23525a495bd748cc38bef104",
   "sqliteUserVersion": 0,
   "tables": [
     "words",
@@ -19,6 +19,7 @@
     "words_fts_docsize",
     "words_fts_config",
     "sqlite_stat1",
+    "glosses",
     "words_fts"
   ]
 }

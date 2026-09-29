@@ -710,6 +710,11 @@ def main() -> None:
     conn.execute("PRAGMA journal_mode=DELETE")
     conn.close()
 
+    # English-search ranking: words.priority and the glosses meaning index.
+    print("\n--- Adding search ranking data ---")
+    from add_search_ranking_data import add_ranking_data
+    add_ranking_data(DB_PATH, os.path.join(CACHE_DIR, "JMdict_e.gz"))
+
     elapsed = time.time() - start
     size_mb = os.path.getsize(DB_PATH) / (1024 * 1024)
 

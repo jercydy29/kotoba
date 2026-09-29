@@ -104,6 +104,13 @@ struct JishoWord: Codable, Sendable {
     let senses: [Sense]
     let relatedWords: [String]
     let otherForms: [OtherForm]
+    /// JMdict frequency priority (0 when unranked). Search ranking only, so it is
+    /// left out of Codable and saved words decode unchanged.
+    var priority: Int = 0
+
+    private enum CodingKeys: String, CodingKey {
+        case slug, word, reading, isCommon, jlptLevel, senses, relatedWords, otherForms
+    }
 
     struct Sense: Codable, Sendable {
         let definitions: [String]
@@ -1059,6 +1066,9 @@ final class DictionaryDatabase: Sendable {
 
     private let dbQueue: DatabaseQueue
     private let exampleSentenceCache = ExampleSentenceMemoryCache()
+    /// Whether the database has `words.priority` and the `glosses` meaning index
+    /// (added by scripts/add_search_ranking_data.py).
+    private let hasRankingData: Bool
 
     private init() {
         guard let databaseURL = Self.bundledDatabaseURL(in: .main) else {
@@ -1066,6 +1076,7 @@ final class DictionaryDatabase: Sendable {
         }
         do {
             dbQueue = try Self.makeDatabaseQueue(at: databaseURL)
+            hasRankingData = try Self.detectRankingData(in: dbQueue)
         } catch {
             fatalError("Failed to open dictionary.db: \(error)")
         }
@@ -1073,6 +1084,13 @@ final class DictionaryDatabase: Sendable {
 
     init(databaseURL: URL) throws {
         dbQueue = try Self.makeDatabaseQueue(at: databaseURL)
+        hasRankingData = try Self.detectRankingData(in: dbQueue)
+    }
+
+    private static func detectRankingData(in dbQueue: DatabaseQueue) throws -> Bool {
+        try dbQueue.read { db in
+            try db.tableExists("glosses") && db.columns(in: "words").contains { $0.name == "priority" }
+        }
     }
 
     // MARK: - Search (batched queries — no N+1)
@@ -1429,6 +1447,10 @@ final class DictionaryDatabase: Sendable {
         let isSingleToken: Bool
         let toQuery: String
         let kanaForms: [String]
+        /// The query as a gloss key: a leading "to " removed, as in the `glosses` table.
+        var meaningKey: String {
+            query.hasPrefix("to ") ? String(query.dropFirst(3)) : query
+        }
     }
 
     private static let learnerPreferredLatinHeadwords: [String: [String: Int]] = [
@@ -1765,6 +1787,9 @@ final class DictionaryDatabase: Sendable {
             }
         }
 
+        // Exact meanings first, in both modes: full-text rank buries entries with many
+        // senses (走る is #334 of the "run" matches), so they must not depend on it.
+        appendUniqueIDs(try fetchExactMeaningWordIDs(db: db, key: context.meaningKey, limit: fastMode ? 60 : 100), to: &orderedIDs, seen: &seen)
         appendUniqueIDs(try fetchLatinConnectorWordIDs(db: db, context: context), to: &orderedIDs, seen: &seen)
 
         let exactPattern = "\"\(escapedFTS(normalizedQuery))\""
@@ -1900,6 +1925,21 @@ final class DictionaryDatabase: Sendable {
             .filter { token in
                 seen.insert(token).inserted
             }
+    }
+
+    /// Words with a gloss whose key equals `key` ("lottery", "to run (of a vehicle)"
+    /// for "run"): earlier senses and more frequent words first.
+    private func fetchExactMeaningWordIDs(db: Database, key: String, limit: Int) throws -> [Int64] {
+        guard hasRankingData, !key.isEmpty else { return [] }
+        return try Row.fetchAll(db, sql: """
+            SELECT g.word_id
+            FROM glosses g
+            JOIN words w ON w.id = g.word_id
+            WHERE g.gloss_key = ?
+            GROUP BY g.word_id
+            ORDER BY MIN(g.sense_index) ASC, w.priority DESC, MIN(g.has_note) ASC, g.word_id ASC
+            LIMIT ?
+        """, arguments: [key, limit]).map { $0["word_id"] }
     }
 
     private func fetchFTSWordIDs(db: Database, pattern: String, limit: Int) throws -> [Int64] {
@@ -2334,8 +2374,15 @@ final class DictionaryDatabase: Sendable {
             score += katakanaWord ? 350 : 1_400
         }
 
-        let commonBonus = word.isCommon ? 300 : 0
+        // Graded JMdict frequency when the database has it, instead of a flat bonus for
+        // "common": core words (ichi1) and top news bands rank above rarer common words.
+        let commonBonus = hasRankingData ? min(word.priority, 150) * 4 : (word.isCommon ? 300 : 0)
         score += commonBonus
+
+        if glossMatch.tier >= 8 {
+            // More glosses on the query's meaning: 宝くじ ("lottery", "lottery ticket") over 抽選.
+            score += min(glossMatch.matchingGlossCount - 1, 3) * 80
+        }
 
         if hasExactKanaHeadwordMatch {
             score += word.isCommon ? 1_800 : -600
@@ -2348,7 +2395,9 @@ final class DictionaryDatabase: Sendable {
             }
         }
 
-        let verbBonus = verbLike ? 280 : 0
+        // Only when the word is matched as a verb: 抽選's "noun … takes the aux. verb suru"
+        // must not lift it for "lottery". Romaji and headword matches keep the old bonus.
+        let verbBonus = verbLike && (glossMatch.tier <= 1 || glossMatch.isVerbGloss) ? 280 : 0
         score += verbBonus
 
         if glossMatch.matchesFirstSense {
@@ -2376,7 +2425,8 @@ final class DictionaryDatabase: Sendable {
             }
         }
 
-        let lengthPenalty = max(0, word.word.count - 2) * 18
+        // From the second character on, so 本 edges out 書籍 for "book".
+        let lengthPenalty = max(0, word.word.count - 1) * 18
         score -= lengthPenalty
 
         return RankedWord(
@@ -2804,7 +2854,11 @@ final class DictionaryDatabase: Sendable {
     private struct GlossMatch {
         let score: Int
         let tier: Int
+        /// How many of the word's glosses contain the query (宝くじ: "lottery", "lottery ticket").
+        let matchingGlossCount: Int
         let matchesFirstSense: Bool
+        /// The best gloss is a verb gloss ("to run"), not a noun that merely takes suru.
+        let isVerbGloss: Bool
         let hasLeadingQueryMatch: Bool
         let nounCompoundPenalty: Bool
         let romajiMatch: Bool
@@ -2816,14 +2870,19 @@ final class DictionaryDatabase: Sendable {
         var matchesFirstSense = false
         var hasLeadingQueryMatch = false
         var nounCompoundPenalty = false
+        var isVerbGloss = false
+        var matchingGlossCount = 0
 
         for (senseIndex, sense) in word.senses.enumerated() {
             for (definitionIndex, definition) in sense.definitions.enumerated() {
                 let normalizedDefinition = normalizeLatinQuery(definition)
                 guard !normalizedDefinition.isEmpty else { continue }
 
-                let tier = glossMatchTier(definition: normalizedDefinition, context: context)
+                let tier = glossMatchTier(definition: normalizedDefinition, rawDefinition: definition, context: context)
                 guard tier > 0 else { continue }
+                if tier >= 4 {
+                    matchingGlossCount += 1
+                }
 
                 let score = glossScore(forTier: tier)
                     + sensePositionBonus(for: senseIndex)
@@ -2835,6 +2894,7 @@ final class DictionaryDatabase: Sendable {
                     matchesFirstSense = senseIndex == 0
                     hasLeadingQueryMatch = firstQueryTokenOffset(in: normalizedDefinition, context: context) == 0
                     nounCompoundPenalty = hasCompoundPenalty(in: normalizedDefinition, context: context)
+                    isVerbGloss = normalizedDefinition.hasPrefix("to ")
                 }
             }
         }
@@ -2851,7 +2911,9 @@ final class DictionaryDatabase: Sendable {
         return GlossMatch(
             score: bestScore,
             tier: bestTier,
+            matchingGlossCount: matchingGlossCount,
             matchesFirstSense: matchesFirstSense,
+            isVerbGloss: isVerbGloss,
             hasLeadingQueryMatch: hasLeadingQueryMatch,
             nounCompoundPenalty: nounCompoundPenalty,
             romajiMatch: romajiMatch
@@ -2907,9 +2969,25 @@ final class DictionaryDatabase: Sendable {
         return nil
     }
 
-    private func glossMatchTier(definition: String, context: LatinSearchContext) -> Int {
-        if definition == context.query || definition == context.toQuery {
-            return 8
+    private func glossMatchTier(definition: String, rawDefinition: String, context: LatinSearchContext) -> Int {
+        // Same key as the `glosses` table: notes in parentheses and a leading "to " removed.
+        let hasNote = rawDefinition.contains("(")
+        var key = definition
+        if hasNote {
+            var stripped = rawDefinition
+            while true { // nested notes: "dog (Canis (lupus) familiaris)"
+                let reduced = stripped.replacingOccurrences(of: #"\([^()]*\)"#, with: " ", options: .regularExpression)
+                if reduced == stripped { break }
+                stripped = reduced
+            }
+            key = normalizeLatinQuery(stripped)
+        }
+        if key.hasPrefix("to ") {
+            key.removeFirst(3)
+        }
+        if key == context.meaningKey {
+            // "lottery", "to run" before "lottery (event)", "to run (of a vehicle)".
+            return hasNote ? 8 : 9
         }
         if definition.hasPrefix(context.toQuery) {
             return 7
@@ -2934,7 +3012,8 @@ final class DictionaryDatabase: Sendable {
 
     private func glossScore(forTier tier: Int) -> Int {
         switch tier {
-        case 8: return 6_000
+        case 9: return 6_000
+        case 8: return 5_900
         case 7: return 5_200
         case 6: return 4_600
         case 5: return 3_800
@@ -3016,8 +3095,9 @@ final class DictionaryDatabase: Sendable {
         let args = wordIDs.map { $0 as DatabaseValueConvertible }
 
         // 1. All words in one query
+        let priorityColumn = hasRankingData ? "priority" : "0 AS priority"
         let wordRows = try Row.fetchAll(db, sql: """
-            SELECT id, word, reading, is_common, jlpt_level FROM words WHERE id IN (\(placeholders))
+            SELECT id, word, reading, is_common, jlpt_level, \(priorityColumn) FROM words WHERE id IN (\(placeholders))
         """, arguments: StatementArguments(args))
 
         // 2. All senses in one query
@@ -3082,7 +3162,8 @@ final class DictionaryDatabase: Sendable {
                 jlptLevel: wordRow["jlpt_level"],
                 senses: senses,
                 relatedWords: relatedMap[wid] ?? [],
-                otherForms: formsMap[wid] ?? []
+                otherForms: formsMap[wid] ?? [],
+                priority: wordRow["priority"]
             ))
         }
         return results
