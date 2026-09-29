@@ -497,7 +497,8 @@ struct ContentView: View {
     private var headerBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) {
+                // Zero stack spacing: the Spacer alone sets the gap, so the row fits beside the quota button.
+                HStack(alignment: .center, spacing: 0) {
                     headerBrand
                     Spacer(minLength: 12)
                     HStack(spacing: 4) {
