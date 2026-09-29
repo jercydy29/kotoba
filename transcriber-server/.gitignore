@@ -1,5 +1,9 @@
 node_modules
 .env
+.env*.local
+
+# Translation eval reports (scripts/eval-translation.mjs)
+.eval/
 .DS_Store
 
 # Local agent and design-tool settings

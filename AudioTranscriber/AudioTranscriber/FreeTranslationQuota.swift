@@ -190,11 +190,12 @@ struct FeatureAccessGate {
         case paywall
     }
 
-    /// Which model tier a free user's next translation should use, or what to
-    /// offer when they're out of translations.
+    /// Which quota tier a free user's next translation should use, or what to
+    /// offer when they're out of translations. Both tiers use the same server
+    /// model; the tier only selects the rate limit.
     enum TranslationRoute: Equatable {
-        case standard    // gpt-5.4 — Pro user or daily premium quota
-        case mini        // gpt-5.4-mini — ad-rewarded overflow credit
+        case standard    // Pro user or daily premium quota
+        case mini        // ad-rewarded overflow credit
         case needsReward // premium spent, but the user may watch an ad for more
         case paywall     // out of premium and overflow, ad cap reached
     }

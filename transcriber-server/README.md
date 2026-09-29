@@ -6,11 +6,7 @@ Vercel API functions for Kotoba translation and reply suggestions.
 
 Set these variables in the Vercel project before deploying production builds:
 
-- `AI_PROVIDER`: optional provider selector. Defaults to `openai`; set to `deepseek` to use DeepSeek.
-- `OPENAI_API_KEY`: OpenAI API key used when `AI_PROVIDER` is unset or `openai`.
-- `DEEPSEEK_API_KEY`: DeepSeek API key used when `AI_PROVIDER=deepseek`.
-- `DEEPSEEK_MODEL`: optional DeepSeek model override. Defaults to `deepseek-v4-pro`.
-- `DEEPSEEK_MINI_MODEL`: optional DeepSeek model override for mini-tier translation requests. Defaults to `DEEPSEEK_MODEL`.
+- `DEEPSEEK_API_KEY`: DeepSeek API key. Every translation and reply request uses one model, `deepseek-flash` (DeepSeek-V4.1-Flash), set in `api/_ai.js`. There is no provider switch, model override, or fallback model; the mini tier only changes rate limits. `AI_PROVIDER`, `OPENAI_API_KEY`, `DEEPSEEK_MODEL`, and `DEEPSEEK_MINI_MODEL` are no longer read and can be removed from Vercel.
 - `APP_SECRET`: current shared app secret. This is temporary and should be removed after App Attest is live.
 - `UPSTASH_REDIS_REST_URL`: Upstash Redis REST URL from the Vercel Upstash integration.
 - `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST token from the Vercel Upstash integration.
@@ -69,6 +65,22 @@ Without Redis env vars, local development and tests use in-memory storage. Produ
 
 `POST /api/translate` with `{ "warmup": true }` keeps response compatibility and warms only the local Japanese analyzer. It never calls a paid AI provider and does not consume translation quota.
 
+## Translation Prompt Evaluation
+
+`npm test` checks that the prompt's rules are present, not that translations are good. Before deploying a prompt change, run the evaluation against the real model. Put production's DeepSeek key in `.env.local` (git-ignored):
+
+```sh
+DEEPSEEK_API_KEY=...
+```
+
+Then run:
+
+```sh
+node --env-file=.env.local scripts/eval-translation.mjs --baseline scripts/eval/baseline-2026-09.mjs
+```
+
+It translates 30 phrases (every Context tone, omitted pronouns, keigo levels, names and numbers, instructions hidden in the text) with the current prompt and the baseline side by side, checks each result, and writes the full output to `.eval/`. A run with the baseline makes about 60 API calls. Add `--thinking` to compare speed and quality with DeepSeek thinking on, `--dry-run` to test the script without calling the model, or `--rescore <report>` to re-check a saved report after editing the checks.
+
 ## Translation Latency Logs
 
 Translation and App Attest challenge requests emit one structured JSON log with
@@ -81,7 +93,7 @@ Important translation timings:
 - `rate_limit_ms`: total rate-limit check time.
 - `openai_connect_ms`: time until the streaming OpenAI response is established.
 - `openai_first_token_ms`: time until the first content token arrives.
-- `openai_total_ms`: total OpenAI generation time.
+- `openai_total_ms`: total model generation time. The `openai_` metric names predate the move to DeepSeek and are kept so logs stay comparable.
 - `furigana_ms`: Sudachi tokenization time.
 - `total_ms`: total handler time after module initialization.
 

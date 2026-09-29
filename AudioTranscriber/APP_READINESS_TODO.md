@@ -92,7 +92,7 @@
 Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 5.1.1(i), 5.1.2(i)) and cross-checked with Codex.
 
 - [x] Paywall and Settings link Terms of Use (Apple standard EULA), Privacy Policy, and Manage subscription (`SubscriptionLinks` in `StoreKitManager.swift`).
-- [ ] Decided against an in-app AI permission prompt (5.1.2(i) asks for explicit permission before sharing personal data with third-party AI). The privacy policy discloses OpenAI. If App Review rejects under 5.1.2(i), add a one-time system alert on the first Translate tap: "Translate with AI? Kotoba sends your text to OpenAI to translate it." (Not Now / Allow).
+- [ ] Decided against an in-app AI permission prompt (5.1.2(i) asks for explicit permission before sharing personal data with third-party AI). The privacy policy discloses DeepSeek. Revisit this: DeepSeek's Open Platform terms require the developer to get end users' consent (or have another legal basis) for processing their personal information. If App Review rejects under 5.1.2(i), add a one-time system alert on the first Translate tap: "Translate with AI? Kotoba sends your text to DeepSeek to translate it." (Not Now / Allow).
 - [x] App privacy manifest `PrivacyInfo.xcprivacy` (UserDefaults `CA92.1`; no tracking).
 - [x] Purpose strings mention Apple speech processing; `ITSAppUsesNonExemptEncryption = NO`.
 - [x] Server accepts App Review/TestFlight sandbox purchases in production (`_subscription.js`).
@@ -102,7 +102,7 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [ ] Fill `[DATE]`, `[OPERATOR LEGAL NAME]`, `[COUNTRY]` in `transcriber-server/public/privacy.html` and review the wording.
 - [ ] Publish it: point `kotoba-app.com` DNS at the site (no records exist yet) and confirm `https://kotoba-app.com/privacy` loads. The static site isn't served by the current Vercel deployment either.
 - [ ] Confirm `support@kotoba-app.com` receives mail.
-- [ ] Keep `AI_PROVIDER` on OpenAI in production, or update the privacy policy before switching.
+- [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
 - [ ] Confirm export compliance: `NO` assumes only exempt encryption (HTTPS, App Attest). ML Kit's SSZipArchive dependency includes AES zip support that Kotoba doesn't use.
 - [ ] After the app exists in App Store Connect, set `SubscriptionLinks.appStoreID` to show the rating row.
 - [ ] App Store Connect: Privacy Policy URL; leave the custom EULA empty (Apple standard EULA) and mention it in the description; both subscriptions attached to the first version for review.

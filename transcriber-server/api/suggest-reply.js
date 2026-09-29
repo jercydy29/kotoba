@@ -1,13 +1,13 @@
 import { authorizeSubscription } from "./_subscription.js";
 import { bindRequestCancellation } from "./_request-lifecycle.js";
 import {
-  completionOptionsForProvider,
-  createOpenAIClient,
-  isAIProviderConfigured,
-  missingAIProviderKeyDetail,
-  modelForProvider,
-  resolveAIProvider,
-} from "./_openai.js";
+  AI_MODEL,
+  AI_PROVIDER,
+  MISSING_AI_KEY_DETAIL,
+  chatCompletionOptions,
+  createAIClient,
+  isAIConfigured,
+} from "./_ai.js";
 import { authorizeRequest } from "./_auth.js";
 import { checkRateLimit, sendRateLimitHeaders } from "./_rate-limit.js";
 
@@ -50,31 +50,12 @@ Respond with ONLY one compact valid JSON object. No markdown, code fences, or co
 The JSON object must use exactly these keys:
 {"reply":"<Japanese reply>","translation":"<natural English translation>"}`;
 
-const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
-
-function resolveModel(provider) {
-  return modelForProvider(provider, "standard", {
-    standard: DEFAULT_OPENAI_MODEL,
-    mini: DEFAULT_OPENAI_MODEL,
-  });
-}
-
-const REPLY_SCHEMA = {
-  type: "object",
-  properties: {
-    reply: { type: "string" },
-    translation: { type: "string" },
-  },
-  required: ["reply", "translation"],
-  additionalProperties: false,
-};
-
-function openAIErrorPayload(err, provider, model) {
+function aiErrorPayload(err) {
   return {
     error: "Suggestion failed. Please try again.",
-    detail: err?.code || err?.type || err?.status || "openai_error",
-    provider,
-    model,
+    detail: err?.code || err?.type || err?.status || "ai_error",
+    provider: AI_PROVIDER,
+    model: AI_MODEL,
   };
 }
 
@@ -87,8 +68,6 @@ async function handleSuggestion(req, res) {
   if (authResponse) return authResponse;
 
   const { japanese, tone, context, customContext, previousReplies, thread, targetSpeaker } = req.body || {};
-  const provider = resolveAIProvider();
-  const model = resolveModel(provider);
 
   const normalizedThread = Array.isArray(thread)
     ? thread
@@ -118,11 +97,11 @@ async function handleSuggestion(req, res) {
   if (trimmedContext.length > 500) {
     return res.status(400).json({ error: "Context exceeds 500 character limit" });
   }
-  if (!isAIProviderConfigured(provider)) {
-    console.error("AI provider error: API key is not configured", { provider });
+  if (!isAIConfigured()) {
+    console.error("AI provider error: API key is not configured", { provider: AI_PROVIDER });
     return res.status(500).json({
       error: "Suggestion service is not configured. Please try again later.",
-      detail: missingAIProviderKeyDetail(provider),
+      detail: MISSING_AI_KEY_DETAIL,
     });
   }
   const subscriptionResponse = await authorizeSubscription(req, res);
@@ -143,7 +122,7 @@ async function handleSuggestion(req, res) {
       resetSeconds: rateLimit.resetSeconds,
     });
   }
-  const openai = createOpenAIClient(provider);
+  const openai = createAIClient();
 
   const repliesToAvoid = Array.isArray(previousReplies)
     ? previousReplies
@@ -171,17 +150,11 @@ async function handleSuggestion(req, res) {
     : `${threadBlock}${previousReplyBlock}`;
 
   try {
-    const completion = await openai.chat.completions.create(completionOptionsForProvider(provider, {
-      model,
-      reasoning_effort: "low",
+    const completion = await openai.chat.completions.create(chatCompletionOptions({
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userMessage },
       ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "reply", strict: true, schema: REPLY_SCHEMA },
-      },
     }), { signal: req.apiAbortSignal });
 
     const raw = completion.choices[0]?.message?.content?.trim();
@@ -209,14 +182,14 @@ async function handleSuggestion(req, res) {
     return res.status(200).json({ reply, translation });
   } catch (err) {
     if (req.apiAbortSignal?.aborted) return;
-    console.error("OpenAI error:", {
+    console.error("AI provider error:", {
       status: err?.status,
       code: err?.code,
       type: err?.type,
-      provider,
-      model,
+      provider: AI_PROVIDER,
+      model: AI_MODEL,
     });
-    return res.status(500).json(openAIErrorPayload(err, provider, model));
+    return res.status(500).json(aiErrorPayload(err));
   }
 }
 

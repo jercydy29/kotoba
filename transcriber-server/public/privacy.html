@@ -59,7 +59,7 @@
         <ul>
           <li>Kotoba has no accounts, no ads, and no tracking. We don’t sell your data or share it for advertising.</li>
           <li>Your history, saved phrases, flashcards, and settings stay on your iPhone.</li>
-          <li>When you translate or use Reply Coach, your text is sent to our server and processed by OpenAI. We don’t store it or log it.</li>
+          <li>When you translate or use Reply Coach, your text is sent to our server and processed by DeepSeek, an AI company based in China. We don’t store it or log it.</li>
         </ul>
       </div>
 
@@ -81,13 +81,13 @@
         <li>For Reply Coach and suggested replies: the Japanese text and the practice conversation</li>
       </ul>
       <p>For Reply Coach, this includes up to the last 12 turns of the practice conversation; for suggested replies, up to 3 earlier suggestions, so new ones don’t repeat.</p>
-      <p>Our server forwards this to <strong>OpenAI</strong>, which generates the translation, vocabulary, and replies. We don’t save your text on our server, and our logs don’t contain it; they record only technical details such as response times and error types.</p>
-      <p>OpenAI processes this data as our service provider. Under OpenAI’s API terms, it doesn’t use it to train its models. It keeps it for up to 30 days to detect abuse, unless it must keep it longer for legal reasons or to prevent harm. See <a href="https://openai.com/policies/privacy-policy/">OpenAI’s privacy policy</a>.</p>
+      <p>Our server forwards this to <strong>DeepSeek</strong>, which generates the translation, vocabulary, and replies. We don’t save your text on our server, and our logs don’t contain it; they record only technical details such as response times and error types.</p>
+      <p>DeepSeek processes this data as our service provider. DeepSeek is based in China, and your text may be processed there. DeepSeek’s published terms don’t state how long it keeps text sent through its API, and they don’t promise not to use that text to improve its models. See <a href="https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html">DeepSeek’s Open Platform Terms of Service</a> and <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html">DeepSeek’s privacy policy</a>.</p>
       <p>Please don’t enter information you want to keep private, such as passwords or health or financial details.</p>
       <p>If you don’t want your text processed this way, don’t use translation or Reply Coach. The dictionary, handwriting, and flashcards work without sending any text.</p>
 
       <h2>Voice input</h2>
-      <p>When you hold the record button, Kotoba uses Apple’s speech recognition to turn your voice into text. Apple may process the audio on its servers under <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>. Kotoba doesn’t save recordings or send audio to us or to OpenAI. The resulting text is handled like typed text.</p>
+      <p>When you hold the record button, Kotoba uses Apple’s speech recognition to turn your voice into text. Apple may process the audio on its servers under <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>. Kotoba doesn’t save recordings or send audio to us or to DeepSeek. The resulting text is handled like typed text.</p>
 
       <h2>Handwriting and the dictionary</h2>
       <p>The dictionary is built into the app and searches on your device. Handwriting recognition uses Google ML Kit, which recognizes your writing on your device; your drawings aren’t sent to us. ML Kit contacts Google to download recognition models and sends Google usage and diagnostic information to measure and improve its performance: device and app details, an identifier for the installation, the features and languages used, performance metrics, and errors. Google says this information isn’t linked to your identity or used for tracking. Kotoba includes no other analytics or advertising SDKs. See <a href="https://developers.google.com/ml-kit/terms">ML Kit terms and privacy</a>.</p>
@@ -106,19 +106,19 @@
           <tr><th>Provider</th><th>Role</th><th>Data</th></tr>
         </thead>
         <tbody>
-          <tr><td>OpenAI</td><td>Translation, vocabulary, and replies</td><td>Text you send for processing</td></tr>
+          <tr><td>DeepSeek</td><td>Translation, vocabulary, and replies</td><td>Text you send for processing</td></tr>
           <tr><td>Vercel</td><td>Hosts our server</td><td>Requests, IP addresses, technical logs</td></tr>
           <tr><td>Upstash</td><td>Short-lived storage for counters and App Attest records</td><td>App Attest identifiers and public keys, one-time security challenges, request IDs for daily counts, rate-limit counters</td></tr>
           <tr><td>Apple</td><td>Speech recognition, App Attest, purchases</td><td>As described above, under Apple’s policy</td></tr>
           <tr><td>Google (ML Kit)</td><td>On-device handwriting recognition</td><td>Model downloads, usage and diagnostic information</td></tr>
         </tbody>
       </table>
-      <p>We require each provider to protect your data at least as well as this policy does and to use it only to provide its service to us, except that Google uses ML Kit usage and diagnostic information to measure and improve ML Kit, as described above. These providers may process data in the United States and other countries.</p>
+      <p>We require each provider to protect your data at least as well as this policy does and to use it only to provide its service to us, with two exceptions: Google uses ML Kit usage and diagnostic information to measure and improve ML Kit, as described above, and DeepSeek’s terms don’t rule out using your text to improve its models. These providers may process data in the United States, China, and other countries.</p>
 
       <h2>How long we keep data</h2>
       <table>
         <tbody>
-          <tr><td>Your translation text</td><td>Not stored by us. OpenAI: up to 30 days, unless longer is legally required or needed to prevent harm.</td></tr>
+          <tr><td>Your translation text</td><td>Not stored by us. DeepSeek’s terms don’t state a retention period.</td></tr>
           <tr><td>App Attest records</td><td>Up to 120 days after last use</td></tr>
           <tr><td>Security challenges</td><td>5 minutes</td></tr>
           <tr><td>Daily usage counts and rate limits</td><td>Until shortly after midnight UTC, or one minute for Pro rate limits</td></tr>
