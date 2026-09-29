@@ -212,7 +212,7 @@ Implement these once in a Kotoba-owned design layer, preferably by evolving `App
 
 Keep the current single-page work sequence. Show `Kotoba` in the root-title role; if the existing “Speak · Translate · Learn” line is retained, use quiet sentence-case helper typography without wide tracking. Place actual remaining free usage as a compact readable control, allowing it to wrap below the title at large sizes. Do not show fabricated quota or imply a Pro daily cap.
 
-The source input is the first substantial task. Recent phrases, when present, are a compact supporting group with View all, not a hero carousel. Context follows as a compact optional group. There should be no empty translation card before a result exists and no introductory marketing artwork occupying recording space.
+The source input is the first substantial task. Recent phrases, when present, are a compact supporting group, not a hero carousel; the header History button is the single route to full history, so the group has no View all link. Context follows as a compact optional group. There should be no empty translation card before a result exists and no introductory marketing artwork occupying recording space.
 
 Keep Settings, Favorites, Dictionary, and recording reachable from the established bottom area. Restyle this as an opaque, separated control area. Navigation controls use icons and short labels without individual glass bubbles. Keep the current routes and gesture arbitration, especially where dictionary interaction suppresses home actions.
 

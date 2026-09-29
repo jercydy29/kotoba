@@ -127,6 +127,7 @@ struct ContentView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsPeekingOctopus = false
+    @ScaledMetric(relativeTo: .largeTitle) private var headerMascotSize: CGFloat = 30
     @State private var showSettings = false
     @State private var showFavorites = false
     @State private var showTranslationHistory = false
@@ -497,13 +498,20 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 12) {
-                    headerTitle
+                    headerBrand
                     Spacer(minLength: 12)
-                    quotaButton
+                    HStack(spacing: 4) {
+                        historyButton
+                        quotaButton
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    headerTitle
+                    HStack(alignment: .center, spacing: 12) {
+                        headerBrand
+                        Spacer(minLength: 12)
+                        historyButton
+                    }
                     quotaButton
                 }
             }
@@ -522,6 +530,20 @@ struct ContentView: View {
             .fixedSize()
             .accessibilityAddTraits(.isHeader)
             .onLongPressGesture(minimumDuration: 0.6, perform: peekOctopus)
+    }
+
+    private var headerBrand: some View {
+        HStack(alignment: .center, spacing: 8) {
+            headerTitle
+            KotobaMascot(pose: .wave, size: headerMascotSize)
+        }
+    }
+
+    private var historyButton: some View {
+        KotobaIconButton(icon: .history, label: "Translation history", size: 20) {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+            showTranslationHistory = true
+        }
     }
 
     /// Easter egg: a long press on the title lets the octopus peek up over the bottom controls.
@@ -575,20 +597,7 @@ struct ContentView: View {
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            KotobaSectionHeading("Recent") {
-                Button {
-                    guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
-                    guard !isRecentSwipeSuppressingSelection else {
-                        resetRecentSwipeSuppression()
-                        return
-                    }
-                    showTranslationHistory = true
-                } label: {
-                    KotobaLinkLabel(title: "View all", icon: nil)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("View all translation history")
-            }
+            KotobaSectionHeading("Recent")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
