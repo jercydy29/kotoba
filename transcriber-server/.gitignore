@@ -9,3 +9,10 @@ node_modules
 # Local agent and design-tool settings
 .codex/
 .impeccable/
+.vercel
+.env*
+
+# Agent skill files installed by `vercel integration add`
+.agents/
+.claude/
+skills-lock.json

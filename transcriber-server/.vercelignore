@@ -1,0 +1,14 @@
+# Keep keys and local-only files out of `vercel deploy` uploads.
+.env*
+.vercel
+.eval/
+.agents/
+.claude/
+.codex/
+.impeccable/
+.DS_Store
+node_modules/
+scripts/
+test/
+PRODUCT.md
+skills-lock.json
