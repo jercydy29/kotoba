@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="How the Kotoba iPhone app handles your text, voice, purchases, and data on your device.">
+    <title>Kotoba Privacy Policy</title>
+    <link rel="icon" href="assets/kotoba-icon.png">
+    <style>
+      :root {
+        --canvas: #ffffff;
+        --surface: #f7f7f5;
+        --text: #37352f;
+        --text-secondary: #64635e;
+        --separator: #e8e7e3;
+        --link: #2268a3;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #191919;
+          --surface: #222222;
+          --text: #e8e7e4;
+          --text-secondary: #b5b3ad;
+          --separator: #383835;
+          --link: #83b9e5;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--text);
+        font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+      }
+      main { max-width: 680px; margin: 0 auto; padding: 40px 24px 64px; }
+      h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.4px; }
+      h2 { font-size: 20px; line-height: 1.3; margin: 40px 0 8px; }
+      h3 { font-size: 17px; margin: 24px 0 4px; }
+      p, li { margin: 0 0 12px; }
+      ul { padding-left: 22px; margin: 0 0 12px; }
+      a { color: var(--link); }
+      .meta { color: var(--text-secondary); font-size: 15px; }
+      .summary { background: var(--surface); border-radius: 8px; padding: 16px 20px; margin: 24px 0; }
+      .summary ul { margin: 0; }
+      table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0 12px; }
+      th, td { text-align: left; vertical-align: top; padding: 10px 8px 10px 0; border-bottom: 1px solid var(--separator); }
+      th { font-weight: 600; }
+      @media (max-width: 374px) { main { padding: 32px 16px 56px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">← Kotoba</a></p>
+      <h1>Kotoba Privacy Policy</h1>
+      <p class="meta">Effective [DATE]. Kotoba is operated by [OPERATOR LEGAL NAME], [COUNTRY]. Contact: <a href="mailto:support@kotoba-app.com">support@kotoba-app.com</a>.</p>
+
+      <div class="summary">
+        <ul>
+          <li>Kotoba has no accounts, no ads, and no tracking. We don’t sell your data or share it for advertising.</li>
+          <li>Your history, saved phrases, flashcards, and settings stay on your iPhone.</li>
+          <li>When you translate or use Reply Coach, your text is sent to our server and processed by OpenAI. We don’t store it or log it.</li>
+        </ul>
+      </div>
+
+      <h2>What stays on your iPhone</h2>
+      <p>These are stored only on your device. We don’t keep copies. When you translate, the parts needed for that request are sent as described in the next section.</p>
+      <ul>
+        <li>Recent translations and translation history</li>
+        <li>Saved sentences, saved words, flashcard decks, and study progress</li>
+        <li>Dictionary search history and handwriting you draw</li>
+        <li>Your settings and your free-translation count</li>
+      </ul>
+      <p>You can delete history and saved items in the app. Deleting Kotoba removes all of it. Like other app data, it may be included in your iPhone or iCloud backups under Apple’s terms.</p>
+
+      <h2>Text you translate</h2>
+      <p>Translation and Reply Coach use AI. Each request sends the following to our server:</p>
+      <ul>
+        <li>The text you typed or dictated</li>
+        <li>The tone or custom context you chose, and the source language</li>
+        <li>For Reply Coach and suggested replies: the Japanese text and the practice conversation</li>
+      </ul>
+      <p>For Reply Coach, this includes up to the last 12 turns of the practice conversation; for suggested replies, up to 3 earlier suggestions, so new ones don’t repeat.</p>
+      <p>Our server forwards this to <strong>OpenAI</strong>, which generates the translation, vocabulary, and replies. We don’t save your text on our server, and our logs don’t contain it; they record only technical details such as response times and error types.</p>
+      <p>OpenAI processes this data as our service provider. Under OpenAI’s API terms, it doesn’t use it to train its models. It keeps it for up to 30 days to detect abuse, unless it must keep it longer for legal reasons or to prevent harm. See <a href="https://openai.com/policies/privacy-policy/">OpenAI’s privacy policy</a>.</p>
+      <p>Please don’t enter information you want to keep private, such as passwords or health or financial details.</p>
+      <p>If you don’t want your text processed this way, don’t use translation or Reply Coach. The dictionary, handwriting, and flashcards work without sending any text.</p>
+
+      <h2>Voice input</h2>
+      <p>When you hold the record button, Kotoba uses Apple’s speech recognition to turn your voice into text. Apple may process the audio on its servers under <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>. Kotoba doesn’t save recordings or send audio to us or to OpenAI. The resulting text is handled like typed text.</p>
+
+      <h2>Handwriting and the dictionary</h2>
+      <p>The dictionary is built into the app and searches on your device. Handwriting recognition uses Google ML Kit, which recognizes your writing on your device; your drawings aren’t sent to us. ML Kit contacts Google to download recognition models and sends Google usage and diagnostic information to measure and improve its performance: device and app details, an identifier for the installation, the features and languages used, performance metrics, and errors. Google says this information isn’t linked to your identity or used for tracking. Kotoba includes no other analytics or advertising SDKs. See <a href="https://developers.google.com/ml-kit/terms">ML Kit terms and privacy</a>.</p>
+
+      <h2>Keeping the service fair and secure</h2>
+      <p>Kotoba uses Apple’s App Attest to confirm requests come from the genuine app. Apple creates a key for your installation; our server stores its identifier, public key, and a signature counter for up to 120 days after last use. We use that identifier to count free translations each day, apply rate limits, and prevent abuse. Daily counts expire shortly after midnight UTC.</p>
+      <p>The app contacts our server when it opens, to prepare the service. These requests carry App Attest data and, if you subscribe, your subscription record, but none of your text.</p>
+      <p>Our hosting provider processes IP addresses to deliver requests and protect the service. If a request reaches our server without App Attest, we use its IP address for rate limiting that day.</p>
+
+      <h2>Purchases</h2>
+      <p>Apple processes Kotoba Pro purchases. We never receive your payment details or Apple ID. To unlock Pro features, the app sends Apple’s signed record of your subscription to our server, which confirms it with Apple. We use the subscription’s transaction identifier only to check that it’s active and to apply rate limits. Our server keeps it only in temporary memory, which is cleared whenever the server restarts, and in a one-minute rate-limit counter.</p>
+
+      <h2>Service providers</h2>
+      <table>
+        <thead>
+          <tr><th>Provider</th><th>Role</th><th>Data</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>OpenAI</td><td>Translation, vocabulary, and replies</td><td>Text you send for processing</td></tr>
+          <tr><td>Vercel</td><td>Hosts our server</td><td>Requests, IP addresses, technical logs</td></tr>
+          <tr><td>Upstash</td><td>Short-lived storage for counters and App Attest records</td><td>App Attest identifiers and public keys, one-time security challenges, request IDs for daily counts, rate-limit counters</td></tr>
+          <tr><td>Apple</td><td>Speech recognition, App Attest, purchases</td><td>As described above, under Apple’s policy</td></tr>
+          <tr><td>Google (ML Kit)</td><td>On-device handwriting recognition</td><td>Model downloads, usage and diagnostic information</td></tr>
+        </tbody>
+      </table>
+      <p>We require each provider to protect your data at least as well as this policy does and to use it only to provide its service to us, except that Google uses ML Kit usage and diagnostic information to measure and improve ML Kit, as described above. These providers may process data in the United States and other countries.</p>
+
+      <h2>How long we keep data</h2>
+      <table>
+        <tbody>
+          <tr><td>Your translation text</td><td>Not stored by us. OpenAI: up to 30 days, unless longer is legally required or needed to prevent harm.</td></tr>
+          <tr><td>App Attest records</td><td>Up to 120 days after last use</td></tr>
+          <tr><td>Security challenges</td><td>5 minutes</td></tr>
+          <tr><td>Daily usage counts and rate limits</td><td>Until shortly after midnight UTC, or one minute for Pro rate limits</td></tr>
+          <tr><td>Server logs</td><td>Kept briefly for troubleshooting, under Vercel’s standard retention</td></tr>
+          <tr><td>Everything on your iPhone</td><td>Until you delete it or delete the app</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Your choices and rights</h2>
+      <ul>
+        <li>Delete history and saved items in the app, or delete the app to remove everything.</li>
+        <li>Deny microphone or speech recognition access in iOS Settings; you can still type.</li>
+      </ul>
+      <p>Depending on where you live, you may have rights to access, correct, or delete your personal data, or to object to its use. Because Kotoba has no accounts and doesn’t keep your text, we usually hold nothing that identifies you. To make a request, email <a href="mailto:support@kotoba-app.com">support@kotoba-app.com</a>, and we’ll reply within 30 days.</p>
+
+      <h2>Children</h2>
+      <p>Kotoba isn’t directed at children under 13, and we don’t knowingly collect their personal information.</p>
+
+      <h2>Changes</h2>
+      <p>If we change how Kotoba uses your data, we’ll update this page and its effective date. If the change affects what is sent for AI processing, we’ll also tell you in the app.</p>
+    </main>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 import Foundation
 import StoreKit
+import UIKit
 
 @MainActor
 final class StoreKitManager: ObservableObject {
@@ -162,5 +163,37 @@ final class StoreKitManager: ObservableObject {
             #endif
         }()
         UserDefaults.standard.set(effective, forKey: Self.subscribedKey)
+    }
+}
+
+// MARK: - Subscription links
+
+/// Legal and account destinations shown wherever Kotoba Pro is sold or managed.
+enum SubscriptionLinks {
+    /// Apple's standard licensed application end user license agreement.
+    static let termsOfUse = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+    static let privacyPolicy = URL(string: "https://kotoba-app.com/privacy")!
+    private static let appStoreSubscriptions = URL(string: "https://apps.apple.com/account/subscriptions")!
+
+    /// Kotoba's numeric Apple ID from App Store Connect (App Information › Apple ID).
+    /// The rating row stays hidden until it is set, so no placeholder ships.
+    static let appStoreID: String? = nil
+    static var writeReview: URL? {
+        appStoreID.flatMap { URL(string: "https://apps.apple.com/app/id\($0)?action=write-review") }
+    }
+
+    /// Apple's in-app subscription management sheet, or the App Store's subscriptions
+    /// page when the sheet cannot be shown.
+    @MainActor
+    static func showManageSubscriptions() async {
+        let scene = UIApplication.shared.connectedScenes
+            .first { $0.activationState == .foregroundActive } as? UIWindowScene
+        if let scene {
+            do {
+                try await AppStore.showManageSubscriptions(in: scene)
+                return
+            } catch {}
+        }
+        await UIApplication.shared.open(appStoreSubscriptions)
     }
 }

@@ -148,7 +148,6 @@ struct SettingsView: View {
     @AppStorage("flashcardShowExampleTranslation") private var flashcardShowExampleTranslation = true
     @EnvironmentObject private var storeKit: StoreKitManager
     @Environment(\.dismiss) private var dismiss
-    @State private var showRateAlert = false
     @State private var showPaywall = false
     @State private var showLanguagePicker = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -204,11 +203,6 @@ struct SettingsView: View {
                 }
             }
             .navigationBarHidden(true)
-            .alert("Coming Soon", isPresented: $showRateAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Rating will be available once the app is on the App Store.")
-            }
             .fullScreenCover(isPresented: $showPaywall) {
                 PaywallView()
             }
@@ -376,7 +370,13 @@ struct SettingsView: View {
                     if !isSubscribed { showPaywall = true }
                 }
 
-                if !isSubscribed {
+                if isSubscribed {
+                    KotobaSeparator()
+                    SettingsLinkRow(label: "Manage subscription", icon: .externalLink) {
+                        Task { await SubscriptionLinks.showManageSubscriptions() }
+                    }
+                    .accessibilityHint("Opens your App Store subscriptions")
+                } else {
                     Button("See Kotoba Pro plans") {
                         showPaywall = true
                     }
@@ -409,9 +409,12 @@ struct SettingsView: View {
                 }
             }
             .accessibilityHint("Writes an email to support@kotoba-app.com")
-            KotobaSeparator()
-            SettingsLinkRow(label: "Rate on the App Store", icon: .star) {
-                showRateAlert = true
+            if let reviewURL = SubscriptionLinks.writeReview {
+                KotobaSeparator()
+                SettingsLinkRow(label: "Rate on the App Store", icon: .star) {
+                    UIApplication.shared.open(reviewURL)
+                }
+                .accessibilityHint("Opens Kotoba’s App Store review page")
             }
         }
     }
@@ -430,16 +433,12 @@ struct SettingsView: View {
             }
             KotobaSeparator()
             SettingsLinkRow(label: "Privacy Policy", icon: .externalLink) {
-                if let url = URL(string: "https://kotoba-app.com/privacy") {
-                    UIApplication.shared.open(url)
-                }
+                UIApplication.shared.open(SubscriptionLinks.privacyPolicy)
             }
             .accessibilityHint("Opens in Safari")
             KotobaSeparator()
-            SettingsLinkRow(label: "Terms of Service", icon: .externalLink) {
-                if let url = URL(string: "https://kotoba-app.com/terms") {
-                    UIApplication.shared.open(url)
-                }
+            SettingsLinkRow(label: "Terms of Use", icon: .externalLink) {
+                UIApplication.shared.open(SubscriptionLinks.termsOfUse)
             }
             .accessibilityHint("Opens in Safari")
         }

@@ -14,6 +14,7 @@
 		A1000003 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000003 /* SpeechRecognizer.swift */; };
 		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000005 /* SettingsView.swift */; };
 		A1000005 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* TranslationService.swift */; };
+		C1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* PrivacyInfo.xcprivacy */; };
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
 		F4000001 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000001 /* Inter-Regular.ttf */; };
 		F4000002 /* Inter-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000002 /* Inter-Medium.ttf */; };
@@ -70,6 +71,7 @@
 		A2000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000005 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A2000006 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
+		C2000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
 		F3000001 /* Inter-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Regular.ttf"; sourceTree = "<group>"; };
 		F3000002 /* Inter-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Medium.ttf"; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 				A2000016 /* SpeechPlaybackService.swift */,
 				A2000005 /* SettingsView.swift */,
 				A2000006 /* TranslationService.swift */,
+				C2000002 /* PrivacyInfo.xcprivacy */,
 				AA200001 /* AppAttestClient.swift */,
 				F2000001 /* TranslationResponseParser.swift */,
 				A2000017 /* FreeTranslationQuota.swift */,
@@ -325,6 +328,7 @@
 				F400000B /* LUCIDE-LICENSE.txt in Resources */,
 				F4000009 /* Inter-OFL.txt in Resources */,
 				A100001A /* Assets.xcassets in Resources */,
+				C1000002 /* PrivacyInfo.xcprivacy in Resources */,
 				E1000007 /* dictionary.db in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -497,8 +501,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AudioTranscriber/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Kotoba;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to transcribe your speech.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app needs speech recognition to convert your speech to text.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kotoba uses the microphone only while you’re recording, to turn what you say into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kotoba uses Apple speech recognition to turn your recording into text. Apple may process the audio to recognize it.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -533,8 +538,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AudioTranscriber/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Kotoba;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "This app needs microphone access to transcribe your speech.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This app needs speech recognition to convert your speech to text.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kotoba uses the microphone only while you’re recording, to turn what you say into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kotoba uses Apple speech recognition to turn your recording into text. Apple may process the audio to recognize it.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

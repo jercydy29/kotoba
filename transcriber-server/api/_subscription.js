@@ -21,10 +21,16 @@ function services() {
     ? process.env.APP_STORE_ROOT_CA_PATHS.split(",").map((path) => readFileSync(path.trim()))
     : [readFileSync(new URL("../certificates/AppleRootCA-G3.cer", import.meta.url))];
   const bundleId = process.env.APP_ATTEST_BUNDLE_ID || "com.jercydy.kotoba";
-  configured = {
-    verifier: new SignedDataVerifier(roots, true, environment, bundleId, environment === Environment.PRODUCTION ? appAppleId : undefined),
-    client: new AppStoreServerAPIClient(process.env.APP_STORE_PRIVATE_KEY.replace(/\\n/g, "\n"), process.env.APP_STORE_KEY_ID, process.env.APP_STORE_ISSUER_ID, bundleId, environment),
-  };
+  const privateKey = process.env.APP_STORE_PRIVATE_KEY.replace(/\\n/g, "\n");
+  const servicesFor = (target) => ({
+    environment: target,
+    verifier: new SignedDataVerifier(roots, true, target, bundleId, target === Environment.PRODUCTION ? appAppleId : undefined),
+    client: new AppStoreServerAPIClient(privateKey, process.env.APP_STORE_KEY_ID, process.env.APP_STORE_ISSUER_ID, bundleId, target),
+  });
+  configured = servicesFor(environment);
+  // App Review and TestFlight buy in the sandbox against the production build, so production
+  // also verifies sandbox transactions, as Apple recommends, with sandbox status lookups.
+  if (environment === Environment.PRODUCTION) configured.sandbox = servicesFor(Environment.SANDBOX);
   return configured;
 }
 
@@ -39,12 +45,19 @@ export async function authorizeSubscription(req, res) {
   if (typeof proof !== "string" || !proof || proof.length > 32_768 || !req.appAttestKeyId) {
     return res.status(401).json({ error: "Subscription verification requires a verified device and signed transaction.", detail: "invalid_subscription" });
   }
-  let verifier, client;
-  try { ({ verifier, client } = services()); }
+  let configuredServices;
+  try { configuredServices = services(); }
   catch { return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" }); }
+  let { verifier, client } = configuredServices;
   let transaction;
-  try { transaction = await verifier.verifyAndDecodeTransaction(proof); }
-  catch (error) {
+  try {
+    try { transaction = await verifier.verifyAndDecodeTransaction(proof); }
+    catch (error) {
+      if (error?.status !== VerificationStatus.INVALID_ENVIRONMENT || !configuredServices.sandbox) throw error;
+      ({ verifier, client } = configuredServices.sandbox);
+      transaction = await verifier.verifyAndDecodeTransaction(proof);
+    }
+  } catch (error) {
     if (error?.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) {
       return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
     }
@@ -54,7 +67,9 @@ export async function authorizeSubscription(req, res) {
     return res.status(403).json({ error: "This subscription is no longer active. Restore purchases or choose a plan.", detail: "subscription_inactive" });
   }
   const originalId = transaction.originalTransactionId;
-  const cached = cache.get(originalId);
+  // Sandbox and production purchases are cached and rate limited separately.
+  const cacheKey = `${transaction.environment || "unknown"}:${originalId}`;
+  const cached = cache.get(cacheKey);
   let expiresAt = cached?.expiresAt;
   if (!cached || cached.checkedUntil <= Date.now() || expiresAt <= Date.now()) {
     try {
@@ -79,12 +94,12 @@ export async function authorizeSubscription(req, res) {
       if (!expiresAt) return res.status(403).json({ error: "This subscription is no longer active.", detail: "subscription_inactive" });
       // Cache only a minute; all devices presenting one purchase share its abuse allowance.
       if (cache.size >= 1000) cache.delete(cache.keys().next().value);
-      cache.set(originalId, { expiresAt, checkedUntil: Math.min(Date.now() + 60_000, expiresAt) });
+      cache.set(cacheKey, { expiresAt, checkedUntil: Math.min(Date.now() + 60_000, expiresAt) });
     } catch {
       return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
     }
   }
-  req.subscription = { originalTransactionId: originalId, expiresAt };
+  req.subscription = { originalTransactionId: originalId, environment: transaction.environment || "unknown", expiresAt };
   return null;
 }
 

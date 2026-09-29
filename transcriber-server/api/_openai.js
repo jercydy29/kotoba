@@ -2,6 +2,8 @@ import OpenAI from "openai";
 
 const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 
+// The privacy policy (public/privacy.html) names OpenAI as the processor of user text.
+// Update it before switching production to another provider.
 export function resolveAIProvider() {
   const provider = String(process.env.AI_PROVIDER || "openai").trim().toLowerCase();
   return provider === "deepseek" ? "deepseek" : "openai";

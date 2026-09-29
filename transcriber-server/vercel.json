@@ -1,4 +1,5 @@
 {
+  "cleanUrls": true,
   "fluid": true,
   "functions": {
     "api/translate.js": {

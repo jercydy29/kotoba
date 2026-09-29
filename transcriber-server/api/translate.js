@@ -370,7 +370,7 @@ async function finalizeTranslation(
             grounded = await groundVocabulary(translation.japanese, mergedVocabulary);
             repairSucceeded = grounded.missingLexemes.length === 0;
           } catch (repairError) {
-            console.error("Vocabulary repair failed:", repairError?.message);
+            console.error("Vocabulary repair failed:", repairError?.name || "Error");
           } finally {
             recordTiming(req, "vocabulary_repair_ms", repairStartedAt);
           }
@@ -391,7 +391,7 @@ async function finalizeTranslation(
           vocabularyRepairSucceeded: repairSucceeded,
         });
       } catch (validationError) {
-        console.error("Vocabulary validation failed:", validationError?.message);
+        console.error("Vocabulary validation failed:", validationError?.name || "Error");
         setTimingMetadata(req, {
           vocabularyValidationMode: "unvalidated",
           vocabularyProvidedCount: providedCount,
@@ -972,7 +972,7 @@ async function handleTranslation(req, res) {
         translation = parseTranslationPayload(fullContent, Boolean(showVocabulary));
         recordTiming(req, "parse_ms", parseStartedAt);
       } catch (parseError) {
-        console.error("Translation JSON parse error:", parseError.message);
+        console.error("Translation JSON parse error:", parseError?.name || "Error");
         sendSSE("error", { error: "Translation response was malformed. Please try again." });
         sendSSE("done");
         res.end();
@@ -1002,7 +1002,6 @@ async function handleTranslation(req, res) {
       if (req.apiAbortSignal?.aborted) return;
       recordTiming(req, "openai_total_ms", openAIStartedAt);
       console.error("OpenAI error:", {
-        message: err?.message,
         status: err?.status,
         code: err?.code,
         type: err?.type,
@@ -1042,7 +1041,7 @@ async function handleTranslation(req, res) {
       translation = parseTranslationPayload(translationContent, Boolean(showVocabulary));
       recordTiming(req, "parse_ms", parseStartedAt);
     } catch (parseError) {
-      console.error("Translation JSON parse error:", parseError.message);
+      console.error("Translation JSON parse error:", parseError?.name || "Error");
       return res.status(500).json({ error: "Translation response was malformed. Please try again." });
     }
 
@@ -1068,7 +1067,6 @@ async function handleTranslation(req, res) {
     if (req.apiAbortSignal?.aborted) return;
     recordTiming(req, "openai_total_ms", openAIStartedAt);
     console.error("OpenAI error:", {
-      message: err?.message,
       status: err?.status,
       code: err?.code,
       type: err?.type,

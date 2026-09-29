@@ -173,3 +173,26 @@ test("production cannot accept sandbox subscriptions but a separate preview can 
     }
   }
 });
+
+test("production verifies App Review sandbox purchases with sandbox services", async () => {
+  setup(); installServices();
+  const production = globalThis.__subscriptionTestServices;
+  let sandboxLookups = 0;
+  production.verifier.verifyAndDecodeTransaction = async () => { throw { status: 4 }; };
+  production.client.getAllSubscriptionStatuses = async () => { throw new Error("production API must not be used"); };
+  production.sandbox = {
+    verifier: { verifyAndDecodeTransaction: async () => ({ productId: "kotoba.pro.yearly", type: "Auto-Renewable Subscription", expiresDate: Date.now() + 3600_000, originalTransactionId: "review-1", environment: "Sandbox" }) },
+    client: { getAllSubscriptionStatuses: async () => { sandboxLookups += 1; return { data: [{ lastTransactions: [{ status: 1, signedTransactionInfo: "current" }] }] }; } },
+  };
+  const request = proRequest();
+  assert.equal(await authorizeSubscription(request, response()), null);
+  assert.equal(request.subscription.originalTransactionId, "review-1");
+  assert.equal(sandboxLookups, 1);
+
+  // Other verification failures never fall back to the sandbox.
+  resetSubscriptionForTesting();
+  production.verifier.verifyAndDecodeTransaction = async () => { throw { status: 1 }; };
+  const invalid = response();
+  await authorizeSubscription(proRequest(), invalid);
+  assert.equal(invalid.statusCode, 401);
+});

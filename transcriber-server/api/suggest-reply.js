@@ -210,7 +210,6 @@ async function handleSuggestion(req, res) {
   } catch (err) {
     if (req.apiAbortSignal?.aborted) return;
     console.error("OpenAI error:", {
-      message: err?.message,
       status: err?.status,
       code: err?.code,
       type: err?.type,

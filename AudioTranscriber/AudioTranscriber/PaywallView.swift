@@ -52,7 +52,7 @@ struct PaywallView: View {
                 plansSection
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Subscriptions renew automatically until cancelled. Manage or cancel in Settings › Apple ID › Subscriptions. Unlimited translations still include protective limits against automated abuse.")
+                    Text("Subscriptions renew automatically unless cancelled at least 24 hours before the current period ends. Unlimited translations still include protective limits against automated abuse.")
                         .kotobaFont(.meta)
                         .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -62,6 +62,26 @@ struct PaywallView: View {
                     }
                     .buttonStyle(.kotobaTertiary)
                     .disabled(storeKit.purchaseInFlight)
+
+                    FlowLayout(spacing: 16) {
+                        Button {
+                            Task { await SubscriptionLinks.showManageSubscriptions() }
+                        } label: {
+                            KotobaLinkLabel(title: "Manage subscription", icon: nil)
+                        }
+                        .accessibilityHint("Opens your App Store subscriptions")
+
+                        Link(destination: SubscriptionLinks.termsOfUse) {
+                            KotobaLinkLabel(title: "Terms of Use", icon: .externalLink)
+                        }
+                        .accessibilityHint("Opens in Safari")
+
+                        Link(destination: SubscriptionLinks.privacyPolicy) {
+                            KotobaLinkLabel(title: "Privacy Policy", icon: .externalLink)
+                        }
+                        .accessibilityHint("Opens in Safari")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .kotobaReadingWidth()

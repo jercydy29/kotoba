@@ -40,7 +40,7 @@ function clientIp(req) {
 }
 
 function clientIdentifier(req) {
-  if (req.subscription) return `subscription:${req.subscription.originalTransactionId}`;
+  if (req.subscription) return `subscription:${req.subscription.environment || "unknown"}:${req.subscription.originalTransactionId}`;
   if (req.appAttestKeyId) {
     return `device:${req.appAttestKeyId}`;
   }
