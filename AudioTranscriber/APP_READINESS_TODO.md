@@ -43,10 +43,8 @@
 
 ## Backend Production Setup
 
-- [ ] Set up Upstash Redis in Vercel.
-- [ ] Add Redis env vars to Vercel:
-  - [ ] `UPSTASH_REDIS_REST_URL`
-  - [ ] `UPSTASH_REDIS_REST_TOKEN`
+- [x] Set up Upstash Redis in Vercel (2026-09-29, `upstash-kv-crimson-book`).
+- [x] Add Redis env vars to Vercel: the integration set `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the server also accepts.
 - [ ] Add App Attest env vars to Vercel:
   - [ ] `APP_ATTEST_TEAM_ID`
   - [ ] `APP_ATTEST_BUNDLE_ID`
@@ -59,9 +57,9 @@
 - [ ] Merge/rebase server work onto `main`.
 - [ ] Confirm `main` includes translation tier support.
 - [ ] Push server `main` to GitHub.
-- [ ] Confirm Vercel production deploy succeeds.
-- [ ] Smoke test production `/api/translate`.
-- [ ] Smoke test production `/api/suggest-reply`.
+- [x] Confirm Vercel production deploy succeeds (2026-09-29, deployed with the Vercel CLI from `transcriber-server/`).
+- [x] Smoke test production `/api/translate`.
+- [x] Smoke test production `/api/suggest-reply`.
 
 ## iOS Verification
 
@@ -99,7 +97,7 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [ ] Before opening a public TestFlight link, add a separate device or daily limit for sandbox purchases; until then only invited testers and our sandbox accounts can use them.
 - [x] Server logs no longer quote model output (translation text).
 - [x] Removed the "Coming Soon" rating placeholder.
-- [ ] Fill `[DATE]`, `[OPERATOR LEGAL NAME]`, `[COUNTRY]` in `transcriber-server/public/privacy.html` and review the wording.
+- [x] Fill `[DATE]`, `[OPERATOR LEGAL NAME]`, `[COUNTRY]` in `transcriber-server/public/privacy.html`.
 - [ ] Publish it: point `kotoba-app.com` DNS at the site (no records exist yet) and confirm `https://kotoba-app.com/privacy` loads. The static site isn't served by the current Vercel deployment either.
 - [ ] Confirm `support@kotoba-app.com` receives mail.
 - [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
