@@ -98,8 +98,8 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [x] Server logs no longer quote model output (translation text).
 - [x] Removed the "Coming Soon" rating placeholder.
 - [x] Fill `[DATE]`, `[OPERATOR LEGAL NAME]`, `[COUNTRY]` in `transcriber-server/public/privacy.html`.
-- [ ] Publish it: point `kotoba-app.com` DNS at the site (no records exist yet) and confirm `https://kotoba-app.com/privacy` loads. The static site isn't served by the current Vercel deployment either.
-- [ ] Confirm `support@kotoba-app.com` receives mail.
+- [x] Publish it: served by the Vercel project at `https://transcriber-gamma.vercel.app/privacy`. The app links there. `kotoba-app.com` is registered at Cloudflare, but not in either of the owner's known Cloudflare accounts, so it isn't used.
+- [ ] Confirm `ekimheng.apps@gmail.com` receives mail (the support address in the app, privacy page, and website).
 - [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
 - [ ] Confirm export compliance: `NO` assumes only exempt encryption (HTTPS, App Attest). ML Kit's SSZipArchive dependency includes AES zip support that Kotoba doesn't use.
 - [ ] After the app exists in App Store Connect, set `SubscriptionLinks.appStoreID` to show the rating row.

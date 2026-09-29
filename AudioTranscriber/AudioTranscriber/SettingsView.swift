@@ -404,11 +404,11 @@ struct SettingsView: View {
     private var supportSection: some View {
         section("Support") {
             SettingsLinkRow(label: "Contact us", icon: .mail) {
-                if let url = URL(string: "mailto:support@kotoba-app.com") {
+                if let url = URL(string: "mailto:ekimheng.apps@gmail.com") {
                     UIApplication.shared.open(url)
                 }
             }
-            .accessibilityHint("Writes an email to support@kotoba-app.com")
+            .accessibilityHint("Writes an email to ekimheng.apps@gmail.com")
             if let reviewURL = SubscriptionLinks.writeReview {
                 KotobaSeparator()
                 SettingsLinkRow(label: "Rate on the App Store", icon: .star) {

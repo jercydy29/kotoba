@@ -44,7 +44,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - Fixed: unselected choices, paywall plan rows, and handwriting candidates drew `controlBorder` at 55–60% opacity (about 2:1 against the canvas). They now use the full role (3.9:1 light, 4.5:1 dark), as Inbox does.
 - Open decisions:
   - Home hides the whole bottom bar (microphone, Dictionary, Favorites, Settings) while an editor has focus. HEAD kept it visible.
-  - Paywall legal links: added. The paywall now has Manage subscription (`AppStore.showManageSubscriptions`, falling back to the App Store subscriptions page), Terms of Use (Apple's standard EULA), and Privacy Policy. Settings uses the same `SubscriptionLinks` constants and shows Manage subscription to subscribers. **Still blocking release:** `https://kotoba-app.com/privacy` has no page yet.
+  - Paywall legal links: added. The paywall now has Manage subscription (`AppStore.showManageSubscriptions`, falling back to the App Store subscriptions page), Terms of Use (Apple's standard EULA), and Privacy Policy. Settings uses the same `SubscriptionLinks` constants and shows Manage subscription to subscribers. The privacy link now points to `https://transcriber-gamma.vercel.app/privacy`, which is live.
   - Saved sentence rows lead with the source text rather than Japanese, as in HEAD.
 - Known limit (also in HEAD): a single word with furigana that is wider than the page at the largest text sizes cannot wrap inside its ruby group.
 
