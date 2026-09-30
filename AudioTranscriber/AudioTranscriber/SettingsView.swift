@@ -138,6 +138,8 @@ private struct ProFeatureRow: View {
 struct SettingsView: View {
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("isSubscribed") private var isSubscribed = false
+    @AppStorage(KotobaOnboarding.aiConsentKey) private var hasAIConsent = false
+    @State private var showWithdrawAgreementAlert = false
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("showFurigana") private var showFurigana = true
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
@@ -430,6 +432,27 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
                     .transition(.opacity)
+            }
+            KotobaSeparator()
+            SettingsLinkRow(label: "View intro again", icon: .sparkles) {
+                // The intro is a full-screen cover on the root view, which can't appear while
+                // this sheet is up, so close Settings first.
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    UserDefaults.standard.set(false, forKey: KotobaOnboarding.completedKey)
+                }
+            }
+            if hasAIConsent {
+                KotobaSeparator()
+                SettingsLinkRow(label: "Withdraw translation agreement", icon: .close) {
+                    showWithdrawAgreementAlert = true
+                }
+                .alert("Withdraw agreement?", isPresented: $showWithdrawAgreementAlert) {
+                    Button("Withdraw", role: .destructive) { hasAIConsent = false }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Translation, suggested replies, and Reply Coach stop until you agree again. The dictionary, handwriting, and flashcards keep working.")
+                }
             }
             KotobaSeparator()
             SettingsLinkRow(label: "Privacy Policy", icon: .externalLink) {

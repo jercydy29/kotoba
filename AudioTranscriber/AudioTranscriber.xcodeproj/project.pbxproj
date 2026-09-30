@@ -32,6 +32,7 @@
 		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
 		A100000E /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* PaywallView.swift */; };
 		A100000F /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000014 /* AppTheme.swift */; };
+		A100001B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001C /* OnboardingView.swift */; };
 		A1000010 /* WordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000013 /* WordDetailView.swift */; };
 		A1000011 /* SuggestReplyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000015 /* SuggestReplyService.swift */; };
 		A1000012 /* SpeechPlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000016 /* SpeechPlaybackService.swift */; };
@@ -90,6 +91,7 @@
 		A2000011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		A2000013 /* WordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDetailView.swift; sourceTree = "<group>"; };
 		A2000014 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		A200001C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		A2000015 /* SuggestReplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestReplyService.swift; sourceTree = "<group>"; };
 		A2000016 /* SpeechPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlaybackService.swift; sourceTree = "<group>"; };
 		A2000017 /* FreeTranslationQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuota.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				A200000F /* LanguagePickerView.swift */,
 				A2000011 /* PaywallView.swift */,
 				A2000014 /* AppTheme.swift */,
+				A200001C /* OnboardingView.swift */,
 				E1000004 /* DictionaryDatabase.swift */,
 				A2000013 /* WordDetailView.swift */,
 				D1000001 /* DictionaryView.swift */,
@@ -409,6 +412,7 @@
 				A100000D /* LanguagePickerView.swift in Sources */,
 				A100000E /* PaywallView.swift in Sources */,
 				A100000F /* AppTheme.swift in Sources */,
+				A100001B /* OnboardingView.swift in Sources */,
 				A1000010 /* WordDetailView.swift in Sources */,
 				D1000002 /* DictionaryView.swift in Sources */,
 				D1000006 /* ConjugationEngine.swift in Sources */,

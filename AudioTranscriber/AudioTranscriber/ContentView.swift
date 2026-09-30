@@ -148,6 +148,9 @@ struct ContentView: View {
     @State private var replyCoachThreads: [String: [ReplyCoachMessage]] = [:]
     @State private var activeReplyCoachSheet: ReplyCoachSheetContext?
     @State private var activeReplyCoachSource = ""
+    @AppStorage(KotobaOnboarding.aiConsentKey) private var hasAIConsent = false
+    /// A translation, reply, or coach request held back until the user answers the AI permission alert.
+    @State private var actionAwaitingConsent: (() -> Void)?
     @FocusState private var isTranscriptionFocused: Bool
     @State private var translationContext = ""
     @State private var appliedCustomContext = ""
@@ -358,6 +361,20 @@ struct ContentView: View {
                         .animation(KotobaMotion.move(reduceMotion), value: wordDetailPresentationOffset)
                         .zIndex(1)
                 }
+            }
+            .sheet(isPresented: Binding(
+                get: { actionAwaitingConsent != nil },
+                set: { isPresented in if !isPresented { actionAwaitingConsent = nil } }
+            )) {
+                AIAgreementSheet(
+                    onAgree: {
+                        let action = actionAwaitingConsent
+                        hasAIConsent = true
+                        actionAwaitingConsent = nil
+                        action?()
+                    },
+                    onCancel: { actionAwaitingConsent = nil }
+                )
             }
             .onChange(of: speechRecognizer.isFinalizing) { newValue in
                 if !newValue,
@@ -1244,6 +1261,10 @@ struct ContentView: View {
     private func requestSuggestReply(japanese: String) {
         let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        guard hasAIConsent else {
+            actionAwaitingConsent = { requestSuggestReply(japanese: japanese) }
+            return
+        }
         let contextTag = effectiveContextTag
         let customContext = effectiveCustomContext
         let previousReplies = suggestedReplyHistory[trimmed] ?? []
@@ -1382,6 +1403,10 @@ struct ContentView: View {
     private func startReplyCoachSuggestion(for japanese: String) {
         let trimmed = japanese.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        guard hasAIConsent else {
+            actionAwaitingConsent = { startReplyCoachSuggestion(for: japanese) }
+            return
+        }
         ensureReplyCoachThread(for: trimmed)
         guard canRequestReplyCoachSuggestion(for: trimmed) else { return }
 
@@ -1629,6 +1654,14 @@ struct ContentView: View {
     private func requestTranslation(for text: String, consumeUsage: Bool, resetOutput: Bool, recordRecent: Bool = true) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
+        // Nothing is sent to the AI provider until the user allows it (DeepSeek's terms and
+        // Japan's rules on sharing personal data abroad both require consent).
+        guard hasAIConsent else {
+            actionAwaitingConsent = {
+                requestTranslation(for: text, consumeUsage: consumeUsage, resetOutput: resetOutput, recordRecent: recordRecent)
+            }
+            return
+        }
 
         suggestReplyService.cancel()
         replyCoachService.cancel()

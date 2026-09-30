@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct KotobaApp: App {
     @AppStorage("appTheme") private var appTheme = "system"
+    @AppStorage(KotobaOnboarding.completedKey) private var hasCompletedOnboarding = false
+    @AppStorage(KotobaOnboarding.aiConsentKey) private var hasAIConsent = false
     @StateObject private var storeKit = StoreKitManager()
 
     init() {
@@ -17,6 +19,16 @@ struct KotobaApp: App {
                 .onAppear { KotobaAppearance.apply(appTheme) }
                 .onChange(of: appTheme) { newValue in
                     KotobaAppearance.apply(newValue)
+                }
+                .fullScreenCover(isPresented: Binding(
+                    get: { !hasCompletedOnboarding },
+                    set: { isPresented in if !isPresented { hasCompletedOnboarding = true } }
+                )) {
+                    OnboardingView { allowsAI in
+                        if allowsAI { hasAIConsent = true }
+                        hasCompletedOnboarding = true
+                    }
+                    .tint(KotobaTheme.link)
                 }
         }
     }
