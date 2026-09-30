@@ -15,16 +15,21 @@ struct OnboardingView: View {
     let onFinish: (Bool) -> Void
 
     @State private var page = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let pageCount = 4
 
     var body: some View {
+        // Skip and the agreement line are hidden rather than removed, so the header and the
+        // controls keep one height and every page starts in the same place.
+        let isLastPage = page == pageCount - 1
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                if page < pageCount - 1 {
-                    Button("Skip") { go(to: pageCount - 1) }
-                        .buttonStyle(.kotobaTertiary)
-                }
+                Button("Skip") { go(to: pageCount - 1) }
+                    .buttonStyle(.kotobaTertiary)
+                    .opacity(isLastPage ? 0 : 1)
+                    .disabled(isLastPage)
+                    .accessibilityHidden(isLastPage)
             }
             .frame(minHeight: 44)
             .kotobaPageInsets()
@@ -40,14 +45,18 @@ struct OnboardingView: View {
             VStack(spacing: 16) {
                 OnboardingPageDots(count: pageCount, current: page)
 
-                if page < pageCount - 1 {
-                    Button("Continue") { go(to: page + 1) }
-                        .buttonStyle(.kotobaPrimary)
-                } else {
-                    // Continuing is the agreement, as the line below the button says.
-                    Button("Start") { onFinish(true) }
-                        .buttonStyle(.kotobaPrimary)
+                Button(isLastPage ? "Start" : "Continue") {
+                    // On the last page, continuing is the agreement, as the line below says.
+                    if isLastPage { onFinish(true) } else { go(to: page + 1) }
+                }
+                .buttonStyle(.kotobaPrimary)
+                // At accessibility text sizes the line is too tall to hold empty on every
+                // page, so there the pages keep that room for their own text.
+                if isLastPage || !dynamicTypeSize.isAccessibilitySize {
                     AgreementFootnote()
+                        .opacity(isLastPage ? 1 : 0)
+                        .allowsHitTesting(isLastPage)
+                        .accessibilityHidden(!isLastPage)
                 }
             }
             .kotobaPageInsets()
@@ -164,19 +173,22 @@ private struct OnboardingLearnPage: View {
             title: "Learn as you go",
             message: "Every translation comes with readings and key words. Save them as flashcards and practice later."
         ) { size in
-            VStack(spacing: 12) {
+            // The octopus gets what the word chips leave of the art square, so this page's
+            // title starts where the other pages' titles do.
+            VStack(spacing: 8) {
                 Image("octopus-study")
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: size * 0.78, height: size * 0.78)
                     .onboardingBob(isActive: isActive, distance: 4)
-                // Side by side when they fit; stacked at large text sizes.
-                ViewThatFits {
-                    HStack(spacing: 8) { wordChips }
-                    VStack(spacing: 8) { wordChips }
-                }
+                    // The picture's empty lower margin may run behind the chips.
+                    .padding(.bottom, -size * 0.08)
+                // Part of the picture, so it stops growing at the largest standard text size
+                // to keep fitting the square; the message below says the same at any size.
+                HStack(spacing: 8) { wordChips }
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
+            .frame(height: size)
         }
         .task(id: OnboardingMotionKey(isActive: isActive, reduceMotion: reduceMotion)) {
             guard isActive else { return }
@@ -212,10 +224,13 @@ private struct OnboardingReadyPage: View {
             message: "Say it naturally, and learn as you go."
         ) { size in
             ZStack {
+                // This pose is drawn smaller and lower in its image than the waving one;
+                // enlarging it gives the octopus the first page's size and height.
                 Image("octopus-send")
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
+                    .frame(width: size * 1.075, height: size * 1.075)
                 // Leaves the raised arm and flies up and to the right, fading out.
                 Image("paper-plane")
                     .resizable()
@@ -294,7 +309,8 @@ struct AIAgreementSheet: View {
 
 // MARK: - Shared pieces
 
-/// Art on top, then a title and message. The art shrinks to leave room for large text.
+/// Art on top, then a title and message. The art shrinks to leave room for large text. Every
+/// page's art gets the same fixed slot, so the art and title don't move between pages.
 private struct OnboardingPageLayout<Art: View>: View {
     let title: String
     let message: String
@@ -308,6 +324,7 @@ private struct OnboardingPageLayout<Art: View>: View {
                 VStack(alignment: .leading, spacing: 12) {
                     art(artSize)
                         .frame(maxWidth: .infinity)
+                        .frame(height: artSize)
                         .padding(.bottom, 20)
                         .accessibilityHidden(true)
                     Text(title)

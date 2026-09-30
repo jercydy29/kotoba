@@ -82,6 +82,18 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   - The app was installed and launched on the iPhone 16.
   - The six moments were not exercised on screen.
 
+### Onboarding pages hold still — September 30, 2026
+
+- Every onboarding page now gives its art the same fixed slot, so the art, the title, and the Continue/Start button start at the same height on all four pages. Before, page 3's word chips pushed its art and title down by about 133 pt. On the last page, the agreement line pushed the button up by about 51 pt and shrank the art.
+- The agreement line keeps its space invisibly on the first three pages, and Skip keeps its place while hidden on the last page. At accessibility text sizes the line is too tall to hold empty space for it. At those sizes the pages keep that room, and only the last page shifts, as it did before.
+- On page 3 the octopus takes the space the word chips leave in the slot. The chips stop growing at XXXL, so they no longer switch to a stacked layout. The last page's octopus is drawn 7.5% larger so its size and height match the first page's octopus.
+- Validation on the iPhone 16:
+  - A temporary launch flag auto-advanced the pages. It was removed before the installed build. `devicectl device capture screenshot` took the screenshots, and they were measured in pixels. Screen recording is not supported on this phone, so the slide itself was not captured.
+  - Title top at default text size: 417.7 / 417.3 / 550.3 / 408.7 pt before, 408.7 / 408.3 / 408.7 / 408.7 pt after. The 0.4 pt is the overshoot of the "S".
+  - Button top: 754.0 on the first three pages and 703.3 on the last before, 703.3 on all four after.
+  - At XXXL, titles and buttons also aligned. At AX5, pages 1–3 aligned, nothing overlapped, and the last page scrolled.
+  - The phone was returned to Large text with Larger Accessibility Sizes off. VoiceOver was not tested.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
