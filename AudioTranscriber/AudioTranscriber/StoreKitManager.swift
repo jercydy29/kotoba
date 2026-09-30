@@ -71,7 +71,9 @@ final class StoreKitManager: ObservableObject {
                subscription.introductoryOffer?.paymentMode == .freeTrial {
                 yearlyTrialEligible = await subscription.isEligibleForIntroOffer
             }
-            if monthlyProduct == nil || yearlyProduct == nil {
+            if monthlyProduct == nil && yearlyProduct == nil {
+                productLoadError = "Plans aren't available right now. Please try again."
+            } else if monthlyProduct == nil || yearlyProduct == nil {
                 productLoadError = "Some subscription options are unavailable. Please try again."
             }
         } catch {
