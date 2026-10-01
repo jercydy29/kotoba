@@ -94,6 +94,13 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   - At XXXL, titles and buttons also aligned. At AX5, pages 1–3 aligned, nothing overlapped, and the last page scrolled.
   - The phone was returned to Large text with Larger Accessibility Sizes off. VoiceOver was not tested.
 
+### Cheering octopus on "You're ready" — October 1, 2026
+
+- At the user's request, the last page's octopus now cheers with both arms up, closed happy eyes, an open smile, and pink cheeks. The paper plane and its flight loop are gone, and the `octopus-send` and `paper-plane` assets were removed. The user picked this pose from six Codex drafts (gpt-6-astra, high effort).
+- `octopus-cheer` is 960 × 960 px. Its red was flattened to the existing mascot red, and it is framed at the same size and position as `octopus-wave`, so the page no longer needs the 7.5% enlargement. While the page is on screen it does two quick hops about every two seconds. With Reduce Motion it stays still.
+- The agreement footnote now breaks after "our", and non-breaking spaces keep "Privacy Policy" and "Terms of Use" whole. Before, "of Use." could wrap onto a line by itself.
+- Validation: the signed Debug build for the iPhone 16 succeeded. It was installed and launched, and a `devicectl` screenshot of the last page at Large text showed the new pose, no plane, and the footnote on two lines. A temporary start-page launch flag was used for the screenshot and removed before the final build. Other text sizes and VoiceOver were not rechecked.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

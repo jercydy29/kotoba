@@ -216,44 +216,33 @@ private struct OnboardingLearnPage: View {
 private struct OnboardingReadyPage: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var planeProgress: CGFloat = 0
+    @State private var hop: CGFloat = 0
 
     var body: some View {
         OnboardingPageLayout(
             title: "You're ready",
             message: "Say it naturally, and learn as you go."
         ) { size in
-            ZStack {
-                // This pose is drawn smaller and lower in its image than the waving one;
-                // enlarging it gives the octopus the first page's size and height.
-                Image("octopus-send")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: size * 1.075, height: size * 1.075)
-                // Leaves the raised arm and flies up and to the right, fading out.
-                Image("paper-plane")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: size * 0.42, height: size * 0.42)
-                    .scaleEffect(1 - planeProgress * 0.35)
-                    .opacity(reduceMotion ? 1 : Double(1 - max(0, planeProgress - 0.6) / 0.4))
-                    .offset(
-                        x: size * (0.34 + planeProgress * 0.45),
-                        y: size * (-0.26 - planeProgress * 0.42)
-                    )
-            }
-            .frame(width: size, height: size)
+            // Drawn at the waving octopus's size and height, so it lines up with page one.
+            Image("octopus-cheer")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .offset(y: -hop * size * 0.04)
         }
         .task(id: OnboardingMotionKey(isActive: isActive, reduceMotion: reduceMotion)) {
-            withKotobaAnimation(nil) { planeProgress = 0 }
+            // Two quick happy hops, then a rest.
+            withKotobaAnimation(nil) { hop = 0 }
             guard isActive, !reduceMotion else { return }
             while !Task.isCancelled {
-                guard await OnboardingMotionKey.pause(700_000_000) else { return }
-                withAnimation(.easeIn(duration: 1.2)) { planeProgress = 1 }
-                guard await OnboardingMotionKey.pause(1_500_000_000) else { return }
-                withKotobaAnimation(nil) { planeProgress = 0 }
+                guard await OnboardingMotionKey.pause(1_200_000_000) else { return }
+                for _ in 0..<2 {
+                    withAnimation(.easeOut(duration: 0.16)) { hop = 1 }
+                    guard await OnboardingMotionKey.pause(160_000_000) else { return }
+                    withAnimation(.easeIn(duration: 0.16)) { hop = 0 }
+                    guard await OnboardingMotionKey.pause(200_000_000) else { return }
+                }
             }
         }
     }
@@ -266,7 +255,9 @@ private struct OnboardingReadyPage: View {
 /// (Article 28) require before any text is sent.
 struct AgreementFootnote: View {
     var body: some View {
-        Text(.init("By continuing, you agree to our [Privacy Policy](\(SubscriptionLinks.privacyPolicy.absoluteString)) & [Terms of Use](\(SubscriptionLinks.termsOfUse.absoluteString))."))
+        // The two links start their own line, and non-breaking spaces keep each link's name
+        // whole, so a lone "of Use." never wraps onto a line by itself.
+        Text(.init("By continuing, you agree to our\n[Privacy\u{00A0}Policy](\(SubscriptionLinks.privacyPolicy.absoluteString)) & [Terms\u{00A0}of\u{00A0}Use](\(SubscriptionLinks.termsOfUse.absoluteString))."))
             .kotobaFont(.meta)
             .foregroundStyle(KotobaTheme.textSecondary)
             .tint(KotobaTheme.textPrimary)
