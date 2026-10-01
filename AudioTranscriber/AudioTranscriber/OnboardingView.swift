@@ -113,47 +113,73 @@ private struct OnboardingWelcomePage: View {
 private struct OnboardingTranslatePage: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var typed = OnboardingTranslatePage.examples[0]
+    @State private var exampleIndex = 0
+    /// How many characters of the Japanese are typed; the rest stay invisible in place.
+    @State private var typedCount = Int.max
 
-    private static let examples = ["ファイル送ってくれる？", "お寿司は好きですか？", "マジでごめん。"]
+    // The Japanese breaks between phrases, since the bubble is too narrow for one line.
+    private static let examples: [(english: String, japanese: String)] = [
+        ("Where is the station?", "駅は\nどこですか？"),
+        ("One coffee, please.", "コーヒーを\n一つください。"),
+        ("Can I pay by card?", "カードで\n払えますか？"),
+    ]
 
     var body: some View {
+        let example = Self.examples[exampleIndex]
         OnboardingPageLayout(
             title: "Say it naturally",
             message: "Type or speak in your language. Kotoba gives you the Japanese people actually say, in the tone you pick: casual, polite, keigo, or Osaka-ben."
         ) { size in
+            // The octopus turns the gray English bubble into the Japanese one it says; the
+            // bubble centers and text areas are measured from the art.
             ZStack {
-                Image("octopus-chat")
+                Image("octopus-translate")
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                // The empty bubble fills roughly the top 40% of the art.
-                Text(typed)
-                    .kotobaFont(.learning)
-                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.13))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .frame(width: size * 0.56, height: size * 0.2)
-                    .offset(x: size * 0.005, y: -size * 0.255)
-                    .accessibilityHidden(true)
+                Text(example.english)
+                    .kotobaFont(.control, weight: .semibold)
+                    .foregroundStyle(OnboardingInk.primary)
+                    .frame(width: size * 0.36, height: size * 0.13)
+                    .offset(x: size * 0.249, y: -size * 0.311)
+                Text(Self.typing(example.japanese, count: typedCount))
+                    .kotobaFont(.listTitle, weight: .semibold)
+                    .foregroundStyle(OnboardingInk.primary)
+                    .frame(width: size * 0.36, height: size * 0.13)
+                    .offset(x: size * 0.249, y: -size * 0.035)
             }
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.5)
+            // Part of the picture, so its text stops growing at the largest standard size to
+            // keep fitting the bubbles; the message below says the same at any size.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(width: size, height: size)
             .onboardingBob(isActive: isActive, distance: 4)
         }
         .task(id: OnboardingMotionKey(isActive: isActive, reduceMotion: reduceMotion)) {
-            typed = Self.examples[0]
+            exampleIndex = 0
+            typedCount = .max
             guard isActive, !reduceMotion else { return }
-            var index = 0
             while !Task.isCancelled {
-                let sentence = Array(Self.examples[index])
-                for count in 0...sentence.count {
-                    typed = String(sentence.prefix(count))
+                for count in 0...Self.examples[exampleIndex].japanese.count {
+                    typedCount = count
                     guard await OnboardingMotionKey.pause(90_000_000) else { return }
                 }
                 guard await OnboardingMotionKey.pause(1_800_000_000) else { return }
-                index = (index + 1) % Self.examples.count
+                typedCount = 0
+                exampleIndex = (exampleIndex + 1) % Self.examples.count
             }
         }
+    }
+
+    /// The whole sentence with its untyped characters clear, so the text is laid out (and
+    /// shrunk to fit) once and doesn't move while it types.
+    private static func typing(_ sentence: String, count: Int) -> AttributedString {
+        var text = AttributedString(sentence)
+        let typedEnd = text.characters.index(text.startIndex, offsetBy: min(count, sentence.count))
+        text[typedEnd...].foregroundColor = .clear
+        return text
     }
 }
 
@@ -169,9 +195,6 @@ private struct OnboardingLearnPage: View {
         ("美味しい", "おいしい", "tasty"),
         ("ありがとう", "ありがとう", "thank you"),
     ]
-    // The cards are part of the art and stay light in Dark Mode, so their ink is fixed.
-    private static let ink = Color(red: 0.16, green: 0.14, blue: 0.13)
-    private static let quietInk = Color(red: 0.40, green: 0.39, blue: 0.37)
 
     var body: some View {
         let entry = Self.words[wordIndex]
@@ -188,7 +211,7 @@ private struct OnboardingLearnPage: View {
                     .scaledToFit()
                 Text(entry.word)
                     .kotobaFont(.learning, weight: .semibold)
-                    .foregroundStyle(Self.ink)
+                    .foregroundStyle(OnboardingInk.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.4)
                     .frame(width: size * 0.21, height: size * 0.17)
@@ -198,10 +221,10 @@ private struct OnboardingLearnPage: View {
                 VStack(spacing: 2) {
                     Text(entry.reading)
                         .kotobaFont(.property, weight: .semibold)
-                        .foregroundStyle(Self.ink)
+                        .foregroundStyle(OnboardingInk.primary)
                     Text(entry.meaning)
                         .kotobaFont(.meta)
-                        .foregroundStyle(Self.quietInk)
+                        .foregroundStyle(OnboardingInk.secondary)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -326,6 +349,12 @@ struct AIAgreementSheet: View {
 }
 
 // MARK: - Shared pieces
+
+/// Text drawn on the art's cards and bubbles. They stay light in Dark Mode, so the ink is fixed.
+private enum OnboardingInk {
+    static let primary = Color(red: 0.16, green: 0.14, blue: 0.13)
+    static let secondary = Color(red: 0.40, green: 0.39, blue: 0.37)
+}
 
 /// Art on top, then a title and message. The art shrinks to leave room for large text. Every
 /// page's art gets the same fixed slot, so the art and title don't move between pages.
