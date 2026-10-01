@@ -158,7 +158,7 @@ The octopus from the app icon is Kotoba's mascot. It appears only as an easter e
 | Flashcard finish | Every card graded "Knew it" | Holding a hanamaru (labeled for VoiceOver) |
 | Settings → About | Eight quick taps on Version | Squirting ink, for 2.5 s |
 | Home | Long press on the Kotoba title | Peeking over the bottom controls, for 1.8 s, without hit testing |
-| Onboarding (`OnboardingView`) | First launch only, four pages | Waving with a blink, holding a speech bubble with typed Japanese, reading with word chips, and cheering with both arms up (closed happy eyes, open smile, no paper plane) on the final "You're ready" page, whose footnote links the Privacy Policy and Terms of Use. Motion loops run only on the visible page and stop with Reduce Motion (user decisions, September 30 and October 1, 2026). |
+| Onboarding (`OnboardingView`) | First launch only, four pages | Waving with a blink, holding a speech bubble with typed Japanese, holding up a flashcard's front and back in two raised tentacles with everyday words (寿司, 美味しい, ありがとう), and cheering with both arms up (closed happy eyes, open smile, no paper plane) on the final "You're ready" page, whose footnote links the Privacy Policy and Terms of Use. Motion loops run only on the visible page and stop with Reduce Motion (user decisions, September 30 and October 1, 2026). |
 
 The mascot must not cover content or controls, block touches, or stay on screen during ordinary work. It enters with a short rise and fade, and uses opacity only under Reduce Motion. Decorative poses are hidden from VoiceOver. Do not add further moments without a similar specific trigger.
 

@@ -160,55 +160,82 @@ private struct OnboardingTranslatePage: View {
 private struct OnboardingLearnPage: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var visibleWords = 0
+    @State private var wordIndex = 0
+    @State private var isWordShown = true
+    @State private var isAnswerShown = false
 
     private static let words: [(word: String, reading: String, meaning: String)] = [
-        ("送る", "おくる", "to send"),
-        ("ファイル", "ファイル", "file"),
-        ("くれる", "くれる", "to do for me"),
+        ("寿司", "すし", "sushi"),
+        ("美味しい", "おいしい", "tasty"),
+        ("ありがとう", "ありがとう", "thank you"),
     ]
+    // The cards are part of the art and stay light in Dark Mode, so their ink is fixed.
+    private static let ink = Color(red: 0.16, green: 0.14, blue: 0.13)
+    private static let quietInk = Color(red: 0.40, green: 0.39, blue: 0.37)
 
     var body: some View {
+        let entry = Self.words[wordIndex]
         OnboardingPageLayout(
             title: "Learn as you go",
             message: "Every translation comes with readings and key words. Save them as flashcards and practice later."
         ) { size in
-            // The octopus gets what the word chips leave of the art square, so this page's
-            // title starts where the other pages' titles do.
-            VStack(spacing: 8) {
-                Image("octopus-study")
+            // The octopus holds up a flashcard's front and back, one in each raised tentacle;
+            // the card centers, clear areas, and tilts are measured from the art.
+            ZStack {
+                Image("octopus-two-cards")
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .onboardingBob(isActive: isActive, distance: 4)
-                    // The picture's empty lower margin may run behind the chips.
-                    .padding(.bottom, -size * 0.08)
-                // Part of the picture, so it stops growing at the largest standard text size
-                // to keep fitting the square; the message below says the same at any size.
-                HStack(spacing: 8) { wordChips }
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                Text(entry.word)
+                    .kotobaFont(.learning, weight: .semibold)
+                    .foregroundStyle(Self.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(width: size * 0.21, height: size * 0.17)
+                    .rotationEffect(.degrees(-3))
+                    .offset(x: -size * 0.309, y: -size * 0.232)
+                    .opacity(isWordShown ? 1 : 0)
+                VStack(spacing: 2) {
+                    Text(entry.reading)
+                        .kotobaFont(.property, weight: .semibold)
+                        .foregroundStyle(Self.ink)
+                    Text(entry.meaning)
+                        .kotobaFont(.meta)
+                        .foregroundStyle(Self.quietInk)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: size * 0.21, height: size * 0.17)
+                .rotationEffect(.degrees(2))
+                .offset(x: size * 0.309, y: -size * 0.232)
+                .opacity(isAnswerShown ? 1 : 0)
             }
-            .frame(height: size)
+            // Part of the picture, so its text stops growing at the largest standard size to
+            // keep fitting the cards; the message below says the same at any size.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: size, height: size)
+            .onboardingBob(isActive: isActive, distance: 4)
         }
         .task(id: OnboardingMotionKey(isActive: isActive, reduceMotion: reduceMotion)) {
-            guard isActive else { return }
-            if reduceMotion {
-                visibleWords = Self.words.count
-                return
+            // Each word shows its front, then its back fades in, like turning the card over.
+            withKotobaAnimation(nil) {
+                wordIndex = 0
+                isWordShown = true
+                isAnswerShown = reduceMotion
             }
-            withKotobaAnimation(nil) { visibleWords = 0 }
-            for index in 1...Self.words.count {
-                guard await OnboardingMotionKey.pause(350_000_000) else { return }
-                withAnimation(.easeOut(duration: 0.25)) { visibleWords = index }
+            guard isActive, !reduceMotion else { return }
+            while !Task.isCancelled {
+                guard await OnboardingMotionKey.pause(900_000_000) else { return }
+                withAnimation(.easeOut(duration: 0.25)) { isAnswerShown = true }
+                guard await OnboardingMotionKey.pause(2_200_000_000) else { return }
+                withAnimation(.easeIn(duration: 0.2)) {
+                    isWordShown = false
+                    isAnswerShown = false
+                }
+                guard await OnboardingMotionKey.pause(250_000_000) else { return }
+                wordIndex = (wordIndex + 1) % Self.words.count
+                withAnimation(.easeOut(duration: 0.25)) { isWordShown = true }
             }
-        }
-    }
-
-    private var wordChips: some View {
-        ForEach(Array(Self.words.enumerated()), id: \.offset) { index, entry in
-            OnboardingWordChip(word: entry.word, reading: entry.reading, meaning: entry.meaning)
-                .opacity(index < visibleWords ? 1 : 0)
-                .offset(y: index < visibleWords || reduceMotion ? 0 : 8)
         }
     }
 }
@@ -338,38 +365,6 @@ private struct OnboardingPageLayout<Art: View>: View {
                 .kotobaReadingWidth()
             }
         }
-    }
-}
-
-private struct OnboardingWordChip: View {
-    let word: String
-    let reading: String
-    let meaning: String
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(reading)
-                .kotobaFont(.ruby)
-                .foregroundStyle(KotobaTheme.textSecondary)
-            Text(word)
-                .kotobaFont(.listTitle)
-                .foregroundStyle(KotobaTheme.textPrimary)
-            Text(meaning)
-                .kotobaFont(.meta)
-                .foregroundStyle(KotobaTheme.textQuiet)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius)
-                .fill(KotobaTheme.surfaceSubtle)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: KotobaTheme.fieldRadius)
-                .stroke(KotobaTheme.separator, lineWidth: 1)
-        )
     }
 }
 
