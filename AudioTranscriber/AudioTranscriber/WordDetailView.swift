@@ -925,17 +925,11 @@ struct WordDetailView: View {
     // MARK: - Conjugation
 
     private func conjugationSection(_ table: ConjugationTable) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 24) {
             ForEach(Array(table.sections.enumerated()), id: \.offset) { _, section in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 10) {
                     KotobaSectionHeading(section.title)
-
-                    ForEach(Array(section.forms.enumerated()), id: \.offset) { index, form in
-                        if index > 0 {
-                            KotobaSeparator()
-                        }
-                        ConjugationFormRow(label: form.label, value: form.value, alternateValue: form.alternateValue)
-                    }
+                    ConjugationFormList(forms: section.forms)
                 }
             }
         }
@@ -1068,42 +1062,57 @@ struct WordDetailView: View {
     }
 }
 
-/// A conjugation label and its form; stacks at accessibility text sizes.
-private struct ConjugationFormRow: View {
-    let label: String
-    let value: String
-    let alternateValue: String?
+/// A compact conjugation list: right-aligned labels beside their forms, stacked at accessibility text sizes.
+private struct ConjugationFormList: View {
+    let forms: [ConjugationForm]
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let stacked = dynamicTypeSize.isAccessibilitySize
-        let layout = stacked
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-
-        layout {
-            Text(label)
-                .kotobaFont(.property)
-                .foregroundStyle(KotobaTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: stacked ? nil : 150, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                    .kotobaFont(.property, weight: .medium)
-                    .foregroundStyle(KotobaTheme.textPrimary)
-                    .textSelection(.enabled)
-
-                if let alternateValue {
-                    Text("(\(alternateValue))")
-                        .kotobaFont(.listPreview)
-                        .foregroundStyle(KotobaTheme.textSecondary)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(forms.enumerated()), id: \.offset) { _, form in
+                    VStack(alignment: .leading, spacing: 2) {
+                        label(form)
+                        value(form)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(Array(forms.enumerated()), id: \.offset) { _, form in
+                    GridRow {
+                        label(form)
+                            .gridColumnAlignment(.trailing)
+                        value(form)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func label(_ form: ConjugationForm) -> some View {
+        Text(form.label)
+            .kotobaFont(.property)
+            .foregroundStyle(KotobaTheme.textSecondary)
+            .fixedSize()
+    }
+
+    private func value(_ form: ConjugationForm) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(form.value)
+                .kotobaFont(.property, weight: .medium)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .textSelection(.enabled)
+
+            if let alternateValue = form.alternateValue {
+                Text("(\(alternateValue))")
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+            }
+        }
     }
 }
 
