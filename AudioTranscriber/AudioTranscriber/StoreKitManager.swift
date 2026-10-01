@@ -16,7 +16,8 @@ final class StoreKitManager: ObservableObject {
     @Published private(set) var isEntitled: Bool = false
     @Published private(set) var isLoadingProducts: Bool = false
     @Published private(set) var purchaseInFlight: Bool = false
-    @Published private(set) var yearlyTrialEligible = false
+    /// Whether this Apple ID can still use the group's introductory offer (one per subscription group).
+    @Published private(set) var introOfferEligible = false
     @Published private(set) var productLoadError: String?
     @Published var lastErrorMessage: String?
 
@@ -54,7 +55,7 @@ final class StoreKitManager: ObservableObject {
         guard !isLoadingProducts else { return }
         isLoadingProducts = true
         productLoadError = nil
-        yearlyTrialEligible = false
+        introOfferEligible = false
         defer { isLoadingProducts = false }
         do {
             let products = try await Product.products(for: Self.allProductIDs)
@@ -67,10 +68,7 @@ final class StoreKitManager: ObservableObject {
                 default: break
                 }
             }
-            if let subscription = yearlyProduct?.subscription,
-               subscription.introductoryOffer?.paymentMode == .freeTrial {
-                yearlyTrialEligible = await subscription.isEligibleForIntroOffer
-            }
+            await refreshIntroOfferEligibility()
             if monthlyProduct == nil && yearlyProduct == nil {
                 productLoadError = "Plans aren't available right now. Please try again."
             } else if monthlyProduct == nil || yearlyProduct == nil {
@@ -133,15 +131,28 @@ final class StoreKitManager: ObservableObject {
         }
         isEntitled = entitled
         syncFlag()
-        if let subscription = yearlyProduct?.subscription,
-           subscription.introductoryOffer?.paymentMode == .freeTrial {
-            yearlyTrialEligible = await subscription.isEligibleForIntroOffer
-        } else {
-            yearlyTrialEligible = false
-        }
+        await refreshIntroOfferEligibility()
+    }
+
+    /// The free trial this Apple ID can start on `product`, if App Store Connect gives it one.
+    /// Which plan carries the trial is configured in App Store Connect, not here.
+    func freeTrial(for product: Product?) -> Product.SubscriptionOffer? {
+        guard introOfferEligible,
+              let offer = product?.subscription?.introductoryOffer,
+              offer.paymentMode == .freeTrial else { return nil }
+        return offer
     }
 
     // MARK: - Private
+
+    private func refreshIntroOfferEligibility() async {
+        let products = [monthlyProduct, yearlyProduct].compactMap { $0 }
+        guard let subscription = products.first(where: { $0.subscription?.introductoryOffer?.paymentMode == .freeTrial })?.subscription else {
+            introOfferEligible = false
+            return
+        }
+        introOfferEligible = await subscription.isEligibleForIntroOffer
+    }
 
     @discardableResult
     private func handle(transactionResult: VerificationResult<Transaction>, finishOnSuccess: Bool) async -> Bool {

@@ -4,7 +4,7 @@ import StoreKit
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var storeKit: StoreKitManager
-    @State private var selectedPlan: Plan = .yearly
+    @State private var selectedPlan: Plan = .monthly
     @State private var showRestoreEmptyAlert = false
     @State private var purchaseErrorMessage: String?
 
@@ -141,7 +141,7 @@ struct PaywallView: View {
             } else if hasAnyProduct {
                 VStack(spacing: 8) {
                     planRow(plan: .yearly, product: storeKit.yearlyProduct, detail: yearlyDetail)
-                    planRow(plan: .monthly, product: storeKit.monthlyProduct, detail: nil)
+                    planRow(plan: .monthly, product: storeKit.monthlyProduct, detail: monthlyDetail)
                 }
             }
 
@@ -258,10 +258,10 @@ struct PaywallView: View {
 
     private func selectAvailablePlanIfNeeded() {
         guard selectedProduct == nil else { return }
-        if storeKit.yearlyProduct != nil {
-            selectedPlan = .yearly
-        } else if storeKit.monthlyProduct != nil {
+        if storeKit.monthlyProduct != nil {
             selectedPlan = .monthly
+        } else if storeKit.yearlyProduct != nil {
+            selectedPlan = .yearly
         }
     }
 
@@ -293,28 +293,30 @@ struct PaywallView: View {
         return "Purchase issue"
     }
 
-    private var isYearlyTrialOffered: Bool {
-        storeKit.yearlyTrialEligible
-            && storeKit.yearlyProduct?.subscription?.introductoryOffer?.paymentMode == .freeTrial
-    }
-
     private var continueLabel: String {
         if storeKit.purchaseInFlight { return "Working…" }
-        if selectedPlan == .yearly, isYearlyTrialOffered {
+        if storeKit.freeTrial(for: selectedProduct) != nil {
             return "Start free trial"
         }
         return selectedPlan == .yearly ? "Continue with Yearly" : "Continue with Monthly"
     }
 
     /// The yearly price expressed per month, from the loaded product in its own currency,
-    /// plus a free trial only when StoreKit reports that this Apple ID is eligible.
+    /// or its free trial when StoreKit reports that this Apple ID is eligible for one.
     private var yearlyDetail: String? {
         guard let yearly = storeKit.yearlyProduct else { return nil }
-        let perMonth = yearly.priceFormatStyle.format(yearly.price / 12)
-        if isYearlyTrialOffered, let trial = yearly.subscription?.introductoryOffer {
+        if let trial = storeKit.freeTrial(for: yearly) {
             return "\(trialDescription(trial.period)) free trial, then \(yearly.displayPrice) per year"
         }
+        let perMonth = yearly.priceFormatStyle.format(yearly.price / 12)
         return "About \(perMonth) per month, billed yearly"
+    }
+
+    /// The monthly plan's free trial, when it has one this Apple ID is eligible for.
+    private var monthlyDetail: String? {
+        guard let monthly = storeKit.monthlyProduct,
+              let trial = storeKit.freeTrial(for: monthly) else { return nil }
+        return "\(trialDescription(trial.period)) free trial, then \(monthly.displayPrice) per month"
     }
 
     /// "7-day", "1-week", "1-month": the trial length from StoreKit's actual offer period.

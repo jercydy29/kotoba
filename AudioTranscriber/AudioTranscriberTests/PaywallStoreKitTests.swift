@@ -41,8 +41,11 @@ final class PaywallStoreKitTests: XCTestCase {
         let yearly = try XCTUnwrap(manager.yearlyProduct)
         XCTAssertEqual(monthly.displayPrice, "$6.99")
         XCTAssertEqual(yearly.displayPrice, "$39.99")
-        XCTAssertEqual(yearly.subscription?.introductoryOffer?.paymentMode, .freeTrial)
-        XCTAssertTrue(manager.yearlyTrialEligible)
+        XCTAssertEqual(monthly.subscription?.introductoryOffer?.paymentMode, .freeTrial)
+        XCTAssertNil(yearly.subscription?.introductoryOffer)
+        XCTAssertTrue(manager.introOfferEligible)
+        XCTAssertNotNil(manager.freeTrial(for: monthly))
+        XCTAssertNil(manager.freeTrial(for: yearly))
         XCTAssertNil(manager.productLoadError)
     }
 
