@@ -542,10 +542,8 @@ struct WordDetailView: View {
         let isSpeaking = speechPlayback.isSpeaking && speechPlayback.activeText == context.word
 
         return VStack(alignment: .leading, spacing: 12) {
-            titleBlock(
-                primary: context.reading.isEmpty ? context.word : context.reading,
-                secondary: !context.reading.isEmpty && context.reading != context.word ? context.word : nil
-            )
+            let heading = headword(written: context.word, reading: context.reading, usuallyKana: false)
+            titleBlock(primary: heading.title, secondary: heading.subtitle)
 
             FlowLayout(spacing: 6, lineSpacing: 4) {
                 KotobaTag(text: "Phrase")
@@ -598,13 +596,14 @@ struct WordDetailView: View {
                 presentDictionaryMatch(word)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
+                    let heading = headword(written: word.word, reading: word.reading, usuallyKana: isUsuallyKana(word))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(word.reading.isEmpty ? word.word : word.reading)
+                        Text(heading.title)
                             .kotobaFont(.listTitle, weight: .semibold)
                             .foregroundStyle(KotobaTheme.textPrimary)
 
-                        if !word.reading.isEmpty && word.reading != word.word {
-                            Text("【\(word.word)】")
+                        if let subtitle = heading.subtitle {
+                            Text("【\(subtitle)】")
                                 .kotobaFont(.property)
                                 .foregroundStyle(KotobaTheme.textSecondary)
                         }
@@ -648,14 +647,12 @@ struct WordDetailView: View {
         }
         let displayWord = headerDisplayWord(for: word)
         let isSpeaking = speechPlayback.isSpeaking && speechPlayback.activeText == word.word
+        let heading = headword(written: displayWord, reading: word.reading, usuallyKana: isUsuallyKana(word))
 
         return VStack(alignment: .leading, spacing: 12) {
-            titleBlock(
-                primary: word.reading.isEmpty ? displayWord : word.reading,
-                secondary: !word.reading.isEmpty && word.reading != displayWord ? displayWord : nil
-            )
+            titleBlock(primary: heading.title, secondary: heading.subtitle)
 
-            if word.jlptLevel != nil || word.senses.first?.partsOfSpeech.first != nil || word.isCommon {
+            if word.jlptLevel != nil || word.senses.first?.displayPartsOfSpeech.first != nil || word.isCommon {
                 FlowLayout(spacing: 6, lineSpacing: 4) {
                     if let jlpt = word.jlptLevel {
                         KotobaTag(text: jlpt)
@@ -665,7 +662,7 @@ struct WordDetailView: View {
                         KotobaTag(text: "Common")
                     }
 
-                    if let pos = word.senses.first?.partsOfSpeech.first {
+                    if let pos = word.senses.first?.displayPartsOfSpeech.first {
                         KotobaTag(text: pos)
                     }
                 }
@@ -699,7 +696,7 @@ struct WordDetailView: View {
         }
     }
 
-    /// The document heading: the reading as the title and the written form beside or below it.
+    /// The document heading: the headword as the title and its other spelling below it.
     private func titleBlock(primary: String, secondary: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(primary)
@@ -717,6 +714,18 @@ struct WordDetailView: View {
                     .textSelection(.enabled)
             }
         }
+    }
+
+    /// The written form leads, as in the dictionary results, with the reading below it. Words
+    /// usually written in kana lead with the kana instead, so とても never shows as 迚も.
+    private func headword(written: String, reading: String, usuallyKana: Bool) -> (title: String, subtitle: String?) {
+        guard !written.isEmpty else { return (reading, nil) }
+        guard !reading.isEmpty, reading != written else { return (written, nil) }
+        return usuallyKana ? (reading, written) : (written, reading)
+    }
+
+    private func isUsuallyKana(_ word: JishoWord) -> Bool {
+        word.senses.first?.info.contains { $0.localizedCaseInsensitiveContains("usually written using kana") } ?? false
     }
 
     private func detailActionRow(
@@ -737,7 +746,7 @@ struct WordDetailView: View {
 
             KotobaInlineAction(
                 title: isSaved ? "Saved" : "Save",
-                icon: .heart,
+                icon: isSaved ? .heartFill : .heart,
                 isSelected: isSaved,
                 accessibilityLabel: isSaved ? "Saved. Remove from saved words" : "Save word",
                 action: onSave
@@ -784,8 +793,8 @@ struct WordDetailView: View {
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        if !sense.partsOfSpeech.isEmpty {
-                            Text(sense.partsOfSpeech.joined(separator: ", "))
+                        if !sense.displayPartsOfSpeech.isEmpty {
+                            Text(sense.displayPartsOfSpeech.joined(separator: ", "))
                                 .kotobaFont(.meta)
                                 .foregroundStyle(KotobaTheme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -820,12 +829,13 @@ struct WordDetailView: View {
 
             FlowLayout(spacing: 8, lineSpacing: 8) {
                 ForEach(Array(word.otherForms.enumerated()), id: \.offset) { _, form in
+                    let heading = headword(written: form.word, reading: form.reading, usuallyKana: isUsuallyKana(word))
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(form.reading.isEmpty ? form.word : form.reading)
+                        Text(heading.title)
                             .kotobaFont(.property, weight: .medium)
                             .foregroundStyle(KotobaTheme.textPrimary)
-                        if !form.reading.isEmpty && form.reading != form.word {
-                            Text("【\(form.word)】")
+                        if let subtitle = heading.subtitle {
+                            Text("【\(subtitle)】")
                                 .kotobaFont(.property)
                                 .foregroundStyle(KotobaTheme.textSecondary)
                         }
@@ -1358,15 +1368,19 @@ struct KanjiCharacterDetailScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             KotobaSectionHeading("Readings")
 
-            VStack(alignment: .leading, spacing: 10) {
-                KotobaPropertyRow(label: "On", value: detail.onReadings.isEmpty ? "None listed" : detail.onReadings.joined(separator: ", "))
-                KotobaPropertyRow(label: "Kun", value: detail.kunReadings.isEmpty ? "None listed" : detail.kunReadings.joined(separator: ", "))
-
-                if !detail.nanoriReadings.isEmpty {
-                    KotobaPropertyRow(label: "Nanori", value: detail.nanoriReadings.joined(separator: ", "))
-                }
-            }
+            KotobaPropertyList(rows: readingRows(detail))
         }
+    }
+
+    private func readingRows(_ detail: KanjiDetail) -> [(label: String, value: String)] {
+        var rows: [(label: String, value: String)] = [
+            ("On", detail.onReadings.isEmpty ? "None listed" : detail.onReadings.joined(separator: ", ")),
+            ("Kun", detail.kunReadings.isEmpty ? "None listed" : detail.kunReadings.joined(separator: ", "))
+        ]
+        if !detail.nanoriReadings.isEmpty {
+            rows.append(("Nanori", detail.nanoriReadings.joined(separator: ", ")))
+        }
+        return rows
     }
 
     @ViewBuilder
@@ -1383,11 +1397,7 @@ struct KanjiCharacterDetailScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 KotobaSectionHeading("Details")
 
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(rows, id: \.0) { row in
-                        KotobaPropertyRow(label: row.0, value: row.1)
-                    }
-                }
+                KotobaPropertyList(rows: rows.map { (label: $0.0, value: $0.1) })
             }
         }
     }

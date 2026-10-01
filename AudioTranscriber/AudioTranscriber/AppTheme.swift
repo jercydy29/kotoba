@@ -354,12 +354,41 @@ extension View {
     }
 }
 
+private struct KotobaPageInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// The horizontal page inset of the enclosing `kotobaPageInsets()`, or 0 outside one.
+    var kotobaPageInset: CGFloat {
+        get { self[KotobaPageInsetKey.self] }
+        set { self[KotobaPageInsetKey.self] = newValue }
+    }
+}
+
+/// A horizontal row that scrolls past the page insets to the screen edges, so items are cut
+/// by the screen edge rather than by an invisible line, while the first item keeps the page's
+/// left rail.
+struct KotobaEdgeScrollRow<Content: View>: View {
+    @Environment(\.kotobaPageInset) private var inset
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            content.padding(.horizontal, inset)
+        }
+        .padding(.horizontal, -inset)
+    }
+}
+
 private struct KotobaPageInsets: ViewModifier {
     @State private var width: CGFloat = 393
 
     func body(content: Content) -> some View {
+        let inset = width < 375 ? KotobaTheme.narrowPageInset : KotobaTheme.pageInset
         content
-            .padding(.horizontal, width < 375 ? KotobaTheme.narrowPageInset : KotobaTheme.pageInset)
+            .environment(\.kotobaPageInset, inset)
+            .padding(.horizontal, inset)
             .background(
                 GeometryReader { proxy in
                     Color.clear
@@ -413,6 +442,8 @@ enum KotobaIcon: String, CaseIterable {
     case search
     case history
     case heart
+    /// The heart filled in, for something already saved.
+    case heartFill = "heart-fill"
     case cards = "layers"
     case speaker = "volume-2"
     case handwriting = "pen-line"
@@ -914,6 +945,42 @@ struct KotobaPropertyRow: View {
     }
 }
 
+/// Label and value rows whose values share one column, sized to the longest label; each row
+/// stacks at accessibility text sizes.
+struct KotobaPropertyList: View {
+    let rows: [(label: String, value: String)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    KotobaPropertyRow(label: row.label, value: row.value)
+                }
+            }
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        Text(row.label)
+                            .kotobaFont(.property)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .fixedSize()
+                            .frame(minWidth: 72, alignment: .leading)
+                        Text(row.value)
+                            .kotobaFont(.property)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
 /// Empty and error states: small icon, plain title, one truthful sentence, optional actions.
 struct KotobaEmptyState<Actions: View>: View {
     let icon: KotobaIcon
@@ -938,8 +1005,11 @@ struct KotobaEmptyState<Actions: View>: View {
                     .padding(.bottom, 10)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                KotobaSymbol(icon, size: 16)
-                    .foregroundStyle(KotobaTheme.textSecondary)
+                // The octopus already marks the state, so the small icon would repeat it.
+                if mascot == nil {
+                    KotobaSymbol(icon, size: 16)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                }
                 Text(title)
                     .kotobaFont(.sectionHeading)
                     .foregroundStyle(KotobaTheme.textPrimary)
@@ -1132,8 +1202,18 @@ struct FuriganaSentenceText: View {
         )
     }
 
+    private var baseFont: UIFont {
+        KotobaFonts.uiFont(
+            baseStyle,
+            sizeCategory: KotobaFonts.contentSizeCategory(for: dynamicTypeSize),
+            boldText: legibilityWeight == .bold
+        )
+    }
+
     var body: some View {
-        let resolvedTokens = showFurigana ? Self.breakableTokens(resolvedTokens) : []
+        let resolvedTokens = showFurigana
+            ? Self.breakableTokens(Self.compoundRubyTokens(resolvedTokens))
+            : []
 
         if resolvedTokens.isEmpty {
             Text(text)
@@ -1144,12 +1224,27 @@ struct FuriganaSentenceText: View {
                 .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
                 .textSelection(.enabled)
         } else {
-            let tokenGroups = Self.nonBreakingTokenGroups(from: resolvedTokens)
+            let tokenGroups = Self.nonBreakingIndexGroups(from: resolvedTokens)
+            let overhangs = Self.rubyOverhangs(
+                for: resolvedTokens,
+                sharedLimit: baseFont.pointSize / 2,
+                exclusiveLimit: min(rubyFont.pointSize, baseFont.pointSize)
+            )
             let rubyHeight = ceil(rubyFont.lineHeight)
 
             FlowLayout(spacing: 0, lineSpacing: 4, horizontalAlignment: alignment.flowAlignment) {
                 ForEach(Array(tokenGroups.enumerated()), id: \.offset) { _, group in
-                    tokenGroupView(group, rubyHeight: rubyHeight)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        ForEach(group, id: \.self) { index in
+                            tokenView(
+                                resolvedTokens[index],
+                                overhang: overhangs[index],
+                                startsSentence: index == 0,
+                                rubyHeight: rubyHeight
+                            )
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
@@ -1157,6 +1252,94 @@ struct FuriganaSentenceText: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
         }
+    }
+
+    /// Joins neighboring kanji words that each carry a reading, such as 美術 and 館, so the
+    /// compound shares one reading instead of being split by the space each reading needs.
+    /// A kanji followed by its kana ending (近い, 教える) stays separate, so any space a long
+    /// reading still needs falls between words rather than inside 近い.
+    static func compoundRubyTokens(_ tokens: [ExampleSentence.FuriganaToken]) -> [ExampleSentence.FuriganaToken] {
+        var result: [ExampleSentence.FuriganaToken] = []
+        for (index, token) in tokens.enumerated() {
+            let next = tokens.indices.contains(index + 1) ? tokens[index + 1] : nil
+            if let reading = token.reading, !reading.isEmpty, isKanjiOnly(token.surface),
+               let previous = result.last, let previousReading = previous.reading, !previousReading.isEmpty,
+               isKanjiOnly(previous.surface), !startsWithKanaEnding(next) {
+                result[result.count - 1] = ExampleSentence.FuriganaToken(
+                    surface: previous.surface + token.surface,
+                    reading: previousReading + reading
+                )
+            } else {
+                result.append(token)
+            }
+        }
+        return result
+    }
+
+    /// How far each reading may hang past its word on each side. A reading may cover the
+    /// empty reading space above a neighboring kana or punctuation mark, as printed Japanese
+    /// does: up to `exclusiveLimit` (about one reading character), or `sharedLimit` (half the
+    /// kana) when the reading on the kana's other side may reach over it too. It never covers
+    /// a kanji or another reading.
+    static func rubyOverhangs(
+        for tokens: [ExampleSentence.FuriganaToken],
+        sharedLimit: CGFloat,
+        exclusiveLimit: CGFloat
+    ) -> [(leading: CGFloat, trailing: CGFloat)] {
+        func isBareKana(_ index: Int) -> Bool {
+            guard tokens.indices.contains(index) else { return false }
+            let token = tokens[index]
+            return token.reading == nil && token.surface.count == 1 &&
+                token.surface.unicodeScalars.allSatisfy(isKanaOrJapanesePunctuation)
+        }
+        func hasReading(_ index: Int) -> Bool {
+            tokens.indices.contains(index) && tokens[index].reading != nil
+        }
+        func allowance(onto neighbor: Int, beyond: Int) -> CGFloat {
+            guard isBareKana(neighbor) else { return 0 }
+            return hasReading(beyond) ? sharedLimit : exclusiveLimit
+        }
+        return tokens.indices.map { index in
+            guard hasReading(index) else { return (0, 0) }
+            return (allowance(onto: index - 1, beyond: index - 2), allowance(onto: index + 1, beyond: index + 2))
+        }
+    }
+
+    /// Hiragana right after a kanji is usually its ending (い in 近い) unless it is a common
+    /// particle (の, で, は…), which starts a new word.
+    private static func startsWithKanaEnding(_ token: ExampleSentence.FuriganaToken?) -> Bool {
+        guard let token, token.reading == nil, let first = token.surface.first,
+              let scalar = first.unicodeScalars.first, (0x3041...0x3096).contains(scalar.value) else { return false }
+        return !"のはがをにでともへやかね".contains(first)
+    }
+
+    private static func isKanjiOnly(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 0x3005, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF: return true
+            default: return false
+            }
+        }
+    }
+
+    private static func isKanaOrJapanesePunctuation(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3000...0x3004, 0x3006...0x303F, 0x3040...0x30FF, 0xFF01...0xFF9F: return true
+        default: return false
+        }
+    }
+
+    /// The same grouping as `nonBreakingTokenGroups`, as indices into `tokens`.
+    private static func nonBreakingIndexGroups(from tokens: [ExampleSentence.FuriganaToken]) -> [[Int]] {
+        var groups: [[Int]] = []
+        for index in tokens.indices {
+            if shouldAttachToPreviousToken(tokens[index]), !groups.isEmpty {
+                groups[groups.count - 1].append(index)
+            } else {
+                groups.append([index])
+            }
+        }
+        return groups
     }
 
     /// Japanese may wrap between any two characters, so a run of kana without a reading is
@@ -1200,39 +1383,84 @@ struct FuriganaSentenceText: View {
 
     private static let trailingPunctuation = CharacterSet(charactersIn: "。、，．！？!?：；…）」』】〕〉》）］｝,.")
 
-    private func tokenGroupView(_ tokens: [ExampleSentence.FuriganaToken], rubyHeight: CGFloat) -> some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
-                tokenView(token, rubyHeight: rubyHeight)
-            }
-        }
-        .fixedSize(horizontal: true, vertical: true)
-    }
+    @ViewBuilder
+    private func tokenView(
+        _ token: ExampleSentence.FuriganaToken,
+        overhang: (leading: CGFloat, trailing: CGFloat),
+        startsSentence: Bool,
+        rubyHeight: CGFloat
+    ) -> some View {
+        let surface = Text(token.surface)
+            .kotobaFont(baseStyle)
+            .foregroundStyle(baseColor)
+            .fixedSize(horizontal: true, vertical: true)
 
-    private func tokenView(_ token: ExampleSentence.FuriganaToken, rubyHeight: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            Group {
-                if let reading = token.reading {
+        Group {
+            if let reading = token.reading {
+                RubyTokenLayout(
+                    rubyHeight: rubyHeight,
+                    leadingOverhang: overhang.leading,
+                    trailingOverhang: overhang.trailing,
+                    alignsToLeadingEdge: startsSentence
+                ) {
                     Text(reading)
                         .kotobaFont(rubyStyle)
                         .foregroundStyle(readingColor)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: true)
-                } else {
-                    Color.clear.frame(width: 0)
+                    surface
+                }
+            } else {
+                VStack(spacing: 0) {
+                    Color.clear.frame(width: 0, height: rubyHeight)
+                    surface
                 }
             }
-            .frame(height: rubyHeight, alignment: .bottom)
-
-            Text(token.surface)
-                .kotobaFont(baseStyle)
-                .foregroundStyle(baseColor)
-                .fixedSize(horizontal: true, vertical: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             token.reading.map { "\(token.surface), \($0)" } ?? token.surface
         )
+    }
+}
+
+/// A word with its reading above. When the reading is wider than the word, it hangs past the
+/// word by up to the given overhangs before the word takes extra width, so a reading covers
+/// the empty space above neighboring kana instead of pushing the words apart. The first word
+/// of a sentence starts at the leading edge, as at the start of a printed line, so the
+/// sentence keeps the page's left rail. Subviews: the reading, then the word.
+private struct RubyTokenLayout: Layout {
+    let rubyHeight: CGFloat
+    let leadingOverhang: CGFloat
+    let trailingOverhang: CGFloat
+    var alignsToLeadingEdge = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (reading, word) = sizes(of: subviews)
+        return CGSize(width: width(reading: reading.width, word: word.width), height: rubyHeight + word.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (reading, word) = sizes(of: subviews)
+        let width = width(reading: reading.width, word: word.width)
+        let wordX = alignsToLeadingEdge ? bounds.minX : bounds.minX + (width - word.width) / 2
+        subviews[1].place(
+            at: CGPoint(x: wordX, y: bounds.minY + rubyHeight),
+            anchor: .topLeading,
+            proposal: .unspecified
+        )
+        // Centered over the word, then kept inside the space it may cover.
+        let centered = wordX + (word.width - reading.width) / 2
+        let readingX = min(max(centered, bounds.minX - leadingOverhang), bounds.minX + width + trailingOverhang - reading.width)
+        subviews[0].place(at: CGPoint(x: readingX, y: bounds.minY + rubyHeight), anchor: .bottomLeading, proposal: .unspecified)
+    }
+
+    private func sizes(of subviews: Subviews) -> (reading: CGSize, word: CGSize) {
+        (subviews[0].sizeThatFits(.unspecified), subviews[1].sizeThatFits(.unspecified))
+    }
+
+    private func width(reading: CGFloat, word: CGFloat) -> CGFloat {
+        word + max(0, reading - word - leadingOverhang - trailingOverhang)
     }
 }
 

@@ -92,7 +92,7 @@ Carry over the donor's Increase Contrast overrides:
 | controlBorder | `#5B5953` | `#AEAAA2` |
 | link and dangerText | `#8E2A27` | `#E87673` |
 
-Most screens should contain very little chromatic color. Japanese words are not all blue. Pro does not get a purple brand, vocabulary does not get rainbow tiles, and recording does not recolor the whole page. Color accompanies a label, shape, or state trait. Standard native switches may keep their native enabled treatment if tint customization harms clarity.
+Most screens should contain very little chromatic color. Japanese words are not all blue. Pro does not get a purple brand, vocabulary does not get rainbow tiles, and recording does not recolor the whole page. Color accompanies a label, shape, or state trait. Standard native switches may keep their native enabled treatment if tint customization harms clarity; Kotoba's switches keep the brand red tint (user decision, October 1, 2026).
 
 Measure text on the actual rendered backgrounds: normal text at least 4.5:1, large text and meaningful graphical controls at least 3:1. Use essential outlines where a decorative separator is insufficient. Avoid multiplying text opacity for hierarchy. An explicit `prompt:` using `textQuiet` is required for app-owned fields; setting the field's foreground does not reliably style its placeholder. This carries forward an actual correction from Inbox.
 
@@ -144,7 +144,7 @@ Create a shared Kotoba icon component following `InboxSymbol`, with template ren
 
 Choose semantic equivalents from the pinned Lucide set for microphone, stop, cancel, translation/languages, book, search, history, saved heart/bookmark, card stack, volume/playback, handwriting pen, sliders, settings, trash, copy, chevrons, information, and warning. Verify each chosen asset exists; fail a resource test for missing mappings rather than silently displaying the same fallback warning icon everywhere.
 
-Use outline icons consistently. Indicate selected/saved state with accessible state, weight/fill around the control, or a clear label. Do not depend on swapping to a large filled SF Symbol. Native OS-owned Back, alerts, StoreKit confirmation, system file picker, and App Shortcut metadata may retain their native symbols. Do not introduce new `Image(systemName:)` in app-drawn content during migration.
+Use outline icons consistently. Indicate selected/saved state with accessible state, weight/fill around the control, or a clear label. A saved word or sentence shows the filled heart (`lucide-heart-fill`, Lucide's heart path filled in) rather than a gray box behind the outline (user decision, October 1, 2026). Do not depend on swapping to a large filled SF Symbol. Native OS-owned Back, alerts, StoreKit confirmation, system file picker, and App Shortcut metadata may retain their native symbols. Do not introduce new `Image(systemName:)` in app-drawn content during migration.
 
 ### Mascot moments
 
@@ -193,7 +193,7 @@ Keep native sheets, navigation gestures, safe areas, keyboard management, and di
 
 Implement these once in a Kotoba-owned design layer, preferably by evolving `AppTheme.swift` and shared helpers. Existing call sites can migrate through temporary adapters, but the completed app must not contain two competing theme systems.
 
-- **Page heading:** one left-aligned title, optional trailing 44 pt controls, optional useful subtitle. No decorative art and no duplicate large/title-bar heading on the same plane.
+- **Page heading:** one left-aligned title, optional trailing 44 pt controls, optional useful subtitle. No decorative art and no duplicate large/title-bar heading on the same plane. Sheets (History, Reply Coach, Favorites, Dictionary, Settings, language list) share this heading with a plain Done at the trailing end; the Kotoba Pro page keeps its close icon.
 - **Section heading:** 16 pt semibold text and optional compact action. Default to sentence case. Avoid narrow uppercase typography for routine reading.
 - **Primary button:** `actionFill`/`onAction`, 6 pt radius, 48 pt usual height, stable spinner/label layout. One strongest next step per local task. Keep unavailable reasons readable nearby.
 - **Secondary / tertiary button:** primary text, clear or subtle background, a readable border when needed. Text actions have a genuine 44 pt hit area. Destructive labels use `dangerText` and preserve confirmations.
@@ -215,7 +215,7 @@ Keep the current single-page work sequence. Show `Kotoba` in the root-title role
 
 The source input is the first substantial task. Recent phrases, when present, are a compact supporting group, not a hero carousel; the header History button is the single route to full history, so the group has no View all link. Context follows as a compact optional group. There should be no empty translation card before a result exists and no introductory marketing artwork occupying recording space.
 
-Keep Settings, Favorites, Dictionary, and recording reachable from the established bottom area. Restyle this as an opaque, separated control area. Navigation controls use icons and short labels without individual glass bubbles. Keep the current routes and gesture arbitration, especially where dictionary interaction suppresses home actions.
+The header holds, from the trailing edge, Settings, History, and the free-uses button ("5 left"; VoiceOver reads the full sentence). The bottom area holds Favorites and Dictionary centered on either side of the microphone (user decision, October 1, 2026). Restyle this as an opaque, separated control area. Navigation controls use icons and short labels without individual glass bubbles. Keep the current routes and gesture arbitration, especially where dictionary interaction suppresses home actions.
 
 ### 9.2 Typed source, language choice, and keyboard
 
@@ -227,7 +227,7 @@ When editing, the last line, cursor, clear control, Translate, and keyboard dism
 
 ### 9.3 Voice recording and cancellation
 
-Preserve the actual hold/arming/release/cancel state machine and thresholds. Use a stable rounded recording control with a familiar touch area, preferably 56–64 pt if compatible with the existing gesture geometry. Keep its center stable; the interaction can track a user's actual cancellation drag, but should not add spring bounce or scale theatrics.
+Preserve the actual hold/arming/release/cancel state machine and thresholds. Ask for microphone and speech permission the first time someone holds the microphone, not at launch, and show a permission error only after a microphone attempt, with a way to dismiss it. Use a stable rounded recording control with a familiar touch area, preferably 56–64 pt if compatible with the existing gesture geometry. Keep its center stable; the interaction can track a user's actual cancellation drag, but should not add spring bounce or scale theatrics.
 
 Show explicit Listening/Recording or cancellation guidance from the real state. During recording, use a small localized red/danger accent and a bounded level indicator only if it reflects available activity. No expanding rings, glowing shadow, or full-page red wash. With Reduce Motion, use a static recording icon plus text and retain essential cancellation feedback.
 
@@ -267,7 +267,7 @@ Initial search history, searching, cleared query, no match, unavailable data, an
 
 ### 9.8 Word detail and vocabulary from translations
 
-Use a document-like heading: word, reading, factual tags, then a compact action row. Definitions form numbered senses with their part of speech and restrictions beside the relevant sense. Related entries are quiet text rows or small controls; they must preserve the existing back path.
+Use a document-like heading: word, reading, factual tags, then a compact action row. The written form leads, with the reading below it, as in dictionary results; words usually written in kana lead with the kana (user decision, October 1, 2026). Definitions form numbered senses with their part of speech and restrictions beside the relevant sense. Show parts of speech as short learner labels (Noun, Suru verb, Na-adjective) instead of JMdict descriptions such as "noun (common) (futsuumeishi)". Related entries are quiet text rows or small controls; they must preserve the existing back path.
 
 Vocabulary generated from a translation may carry useful context without an exact dictionary match. Label that distinction accurately. Do not invent senses, JLPT values, readings, etymology, or examples for visual completeness. Preserve loading, unavailable, and empty sections without showing meaningless empty boxes.
 

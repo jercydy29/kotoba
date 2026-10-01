@@ -248,7 +248,10 @@ struct ContentView: View {
     private let cancelThreshold: CGFloat = 80
     private let maxDragRadius: CGFloat = 90
     var body: some View {
-        GeometryReader { _ in
+        GeometryReader { rootProxy in
+            // Scrolled-to sections stop this far below the top of the screen, clear of the
+            // strip behind the clock and battery.
+            let scrollClearance = rootProxy.safeAreaInsets.top + 8
             ZStack {
                 KotobaTheme.canvas
                     .ignoresSafeArea()
@@ -260,14 +263,14 @@ struct ContentView: View {
                                 headerBar
 
                                 sourceSection
-                                    .id(transcriptionScrollID)
+                                    .scrollTarget(transcriptionScrollID, clearance: scrollClearance)
 
                                 if !recentPhrases.phrases.isEmpty {
                                     recentSection
                                 }
 
                                 contextSection
-                                    .id(contextScrollID)
+                                    .scrollTarget(contextScrollID, clearance: scrollClearance)
 
                                 if let error = speechRecognizer.errorMessage ?? translationService.errorMessage {
                                     errorCallout(error, isSpeechError: speechRecognizer.errorMessage != nil)
@@ -275,7 +278,7 @@ struct ContentView: View {
 
                                 if translationService.isTranslating || !translationService.translatedText.isEmpty {
                                     translationSection
-                                        .id(translationScrollID)
+                                        .scrollTarget(translationScrollID, clearance: scrollClearance)
                                         .transition(.opacity)
                                 }
                             }
@@ -285,6 +288,12 @@ struct ContentView: View {
                             .padding(.bottom, 32)
                         }
                         .scrollDismissesKeyboard(.interactively)
+                        // A solid strip behind the clock and battery, so scrolled text never shows through them.
+                        .safeAreaInset(edge: .top, spacing: 0) {
+                            Color.clear
+                                .frame(height: 0)
+                                .background(KotobaTheme.canvas)
+                        }
                         .overlay(alignment: .bottom) { peekingOctopus }
                         .onChange(of: isTranscriptionFocused) { isFocused in
                             guard isFocused else { return }
@@ -514,13 +523,15 @@ struct ContentView: View {
     private var headerBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
-                // Zero stack spacing: the Spacer alone sets the gap, so the row fits beside the quota button.
+                // Zero stack spacing: the Spacer alone sets the gap. From the right: Settings,
+                // History, then the free uses left (user decision, October 1, 2026).
                 HStack(alignment: .center, spacing: 0) {
                     headerBrand
                     Spacer(minLength: 12)
                     HStack(spacing: 4) {
-                        historyButton
                         quotaButton
+                        historyButton
+                        settingsButton
                     }
                 }
 
@@ -528,7 +539,10 @@ struct ContentView: View {
                     HStack(alignment: .center, spacing: 12) {
                         headerBrand
                         Spacer(minLength: 12)
-                        historyButton
+                        HStack(spacing: 4) {
+                            historyButton
+                            settingsButton
+                        }
                     }
                     quotaButton
                 }
@@ -564,6 +578,13 @@ struct ContentView: View {
         }
     }
 
+    private var settingsButton: some View {
+        KotobaIconButton(icon: .settings, label: "Settings", size: 20) {
+            guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
+            showSettings = true
+        }
+    }
+
     /// Easter egg: a long press on the title lets the octopus peek up over the bottom controls.
     /// It ignores touches and leaves on its own, so it never blocks the page.
     private var peekingOctopus: some View {
@@ -595,11 +616,12 @@ struct ContentView: View {
             Button {
                 showPaywall = true
             } label: {
+                // Short so it fits beside History and Settings; VoiceOver keeps the full sentence.
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("\(freeUsesRemaining)")
                         .kotobaFont(.control, weight: .semibold)
                         .monospacedDigit()
-                    Text("left today")
+                    Text("left")
                         .kotobaFont(.control)
                 }
                 .foregroundStyle(freeUsesRemaining <= 1 ? KotobaTheme.warningText : KotobaTheme.textPrimary)
@@ -617,7 +639,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             KotobaSectionHeading("Recent")
 
-            ScrollView(.horizontal, showsIndicators: false) {
+            KotobaEdgeScrollRow {
                 HStack(spacing: 8) {
                     ForEach(Array(recentPhrases.phrases.prefix(5))) { phrase in
                         Button {
@@ -751,7 +773,7 @@ struct ContentView: View {
                         TextField(
                             "Custom context",
                             text: $translationContext,
-                            prompt: kotobaPrompt("Add guidance, like “talking to my manager”"),
+                            prompt: kotobaPrompt("e.g. talking to my manager"),
                             axis: .vertical
                         )
                         .kotobaFont(.body)
@@ -1109,7 +1131,7 @@ struct ContentView: View {
 
             KotobaInlineAction(
                 title: isCurrentTranslationSaved ? "Saved" : "Save",
-                icon: .heart,
+                icon: isCurrentTranslationSaved ? .heartFill : .heart,
                 isSelected: isCurrentTranslationSaved,
                 accessibilityLabel: isCurrentTranslationSaved ? "Saved. Remove from favorites" : "Save to favorites"
             ) {
@@ -1501,10 +1523,10 @@ struct ContentView: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens word details")
 
+            // A filled heart marks a saved word; the selected fill would only repeat it.
             KotobaIconButton(
-                icon: .heart,
-                label: isWordSaved ? "Saved. Remove \(parsed.word) from saved words" : "Save \(parsed.word)",
-                isSelected: isWordSaved
+                icon: isWordSaved ? .heartFill : .heart,
+                label: isWordSaved ? "Saved. Remove \(parsed.word) from saved words" : "Save \(parsed.word)"
             ) {
                 guard !shouldSuppressHomeActionForDictionaryInteraction else { return }
                 guard featureGate.proFeatureDecision() == .allowed else {
@@ -1520,6 +1542,7 @@ struct ContentView: View {
                 )
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
+            .accessibilityAddTraits(isWordSaved ? .isSelected : [])
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -2102,10 +2125,24 @@ struct ContentView: View {
                 || message == "No response from server.")
 
         return KotobaCallout(icon: isNoSpeech ? .info : .alert, tone: isNoSpeech ? .warning : .danger) {
-            Text(message)
-                .kotobaFont(.listPreview)
-                .foregroundStyle(KotobaTheme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                Text(message)
+                    .kotobaFont(.listPreview)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                // The full 44 pt target overlaps the callout's padding, so the row stays one line tall.
+                KotobaIconButton(icon: .close, label: "Dismiss message", size: 16, tint: KotobaTheme.textSecondary) {
+                    if isSpeechError {
+                        speechRecognizer.errorMessage = nil
+                    } else {
+                        translationService.errorMessage = nil
+                    }
+                }
+                .padding(.vertical, -12)
+                .padding(.trailing, -10)
+            }
 
             if needsPermission {
                 Button("Open Settings") {
@@ -2138,31 +2175,30 @@ struct ContentView: View {
         VStack(spacing: 0) {
             KotobaSeparator()
 
+            // Favorites and Dictionary sit centered in the halves on either side of the mic,
+            // so the bar is balanced; Settings lives in the header (user decision, October 1, 2026).
             ZStack {
                 micButton
 
                 HStack(alignment: .center, spacing: 0) {
-                    bottomItem(title: "Settings", icon: .settings) {
-                        showSettings = true
+                    bottomItem(title: "Favorites", icon: .heart) {
+                        if featureGate.proFeatureDecision() == .allowed {
+                            showFavorites = true
+                        } else {
+                            showPaywall = true
+                        }
                     }
+                    .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
+                    .frame(maxWidth: .infinity)
 
                     Spacer(minLength: micHitTargetSize)
+                        .frame(maxWidth: micHitTargetSize)
 
-                    HStack(spacing: 4) {
-                        bottomItem(title: "Favorites", icon: .heart) {
-                            if featureGate.proFeatureDecision() == .allowed {
-                                showFavorites = true
-                            } else {
-                                showPaywall = true
-                            }
-                        }
-                        .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
-
-                        bottomItem(title: "Dictionary", icon: .dictionary, isActive: showDictionarySheet) {
-                            presentDictionary()
-                        }
-                        .accessibilityLabel("Open dictionary")
+                    bottomItem(title: "Dictionary", icon: .dictionary, isActive: showDictionarySheet) {
+                        presentDictionary()
                     }
+                    .accessibilityLabel("Open dictionary")
+                    .frame(maxWidth: .infinity)
                 }
             }
             .padding(.horizontal, 12)
@@ -2517,6 +2553,7 @@ struct TranslationHistoryView: View {
     @State private var searchText = ""
     @State private var showClearAllAlert = false
     @State private var showDictionarySheet = false
+    @FocusState private var isSearchFocused: Bool
 
     private var filteredPhrases: [RecentPhrase] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2553,56 +2590,49 @@ struct TranslationHistoryView: View {
                 KotobaTheme.canvas
                     .ignoresSafeArea()
 
-                Group {
-                    if recentPhrases.phrases.isEmpty {
-                        emptyState(
-                            icon: .history,
-                            title: "No history yet",
-                            message: "Phrases you translate appear here, so you can restore them with their language and context.",
-                            mascot: .sleep,
-                            showsBackAction: true
-                        )
-                    } else if filteredPhrases.isEmpty {
-                        emptyState(
-                            icon: .search,
-                            title: "No matches",
-                            message: "No saved phrase matches “\(searchText)”. Try another word or phrase.",
-                            mascot: .puzzled,
-                            showsBackAction: false
-                        )
-                    } else {
-                        historyList
-                    }
-                }
-                .dictionaryAccess(isPresented: $showDictionarySheet)
-            }
-            .navigationTitle("History")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search translations")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                }
-
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button(role: .destructive) {
-                            showClearAllAlert = true
-                        } label: {
-                            Label("Clear All History", menuIcon: .trash)
+                VStack(alignment: .leading, spacing: 0) {
+                    // The same header as Favorites, Dictionary, and Settings.
+                    VStack(alignment: .leading, spacing: 12) {
+                        KotobaPageHeader("History") {
+                            HStack(spacing: 4) {
+                                historyActionsMenu
+                                Button("Done") { dismiss() }
+                                    .buttonStyle(.kotobaTertiary)
+                            }
                         }
-                    } label: {
-                        KotobaSymbol(.more, size: 20)
-                            .foregroundStyle(KotobaTheme.textPrimary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+
+                        searchField
                     }
-                    .disabled(recentPhrases.phrases.isEmpty)
-                    .accessibilityLabel("History actions")
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+
+                    Group {
+                        if recentPhrases.phrases.isEmpty {
+                            emptyState(
+                                icon: .history,
+                                title: "No history yet",
+                                message: "Phrases you translate appear here, so you can restore them with their language and context.",
+                                mascot: .sleep,
+                                showsBackAction: true
+                            )
+                        } else if filteredPhrases.isEmpty {
+                            emptyState(
+                                icon: .search,
+                                title: "No matches",
+                                message: "No saved phrase matches “\(searchText)”. Try another word or phrase.",
+                                mascot: .puzzled,
+                                showsBackAction: false
+                            )
+                        } else {
+                            historyList
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .dictionaryAccess(isPresented: $showDictionarySheet)
                 }
             }
+            .navigationBarHidden(true)
             .alert("Clear History?", isPresented: $showClearAllAlert) {
                 Button("Cancel", role: .cancel) {}
                 Button("Clear All", role: .destructive) {
@@ -2612,6 +2642,46 @@ struct TranslationHistoryView: View {
                 Text("This removes all saved translation history. Your current draft stays unchanged.")
             }
         }
+    }
+
+    private var historyActionsMenu: some View {
+        Menu {
+            Button(role: .destructive) {
+                showClearAllAlert = true
+            } label: {
+                Label("Clear All History", menuIcon: .trash)
+            }
+        } label: {
+            KotobaSymbol(.more, size: 20)
+                .foregroundStyle(KotobaTheme.textPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(recentPhrases.phrases.isEmpty)
+        .accessibilityLabel("History actions")
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            KotobaSymbol(.search, size: 17)
+                .foregroundStyle(KotobaTheme.textSecondary)
+
+            TextField("Search translations", text: $searchText, prompt: kotobaPrompt("Search translations"))
+                .kotobaFont(.body)
+                .focused($isSearchFocused)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !searchText.isEmpty {
+                KotobaIconButton(icon: .clear, label: "Clear search", tint: KotobaTheme.textSecondary) {
+                    searchText = ""
+                }
+                .padding(.trailing, -10)
+            }
+        }
+        .kotobaField(focused: isSearchFocused, minHeight: 48, horizontalPadding: 12)
     }
 
     private var historyList: some View {
@@ -2845,6 +2915,21 @@ enum TranslationSectionKind: String, Sendable {
     }
 }
 
+private extension View {
+    /// Marks a scroll target `clearance` above this view, so `scrollTo(id, anchor: .top)`
+    /// leaves the view below the strip behind the clock instead of underneath it.
+    func scrollTarget<ID: Hashable>(_ id: ID, clearance: CGFloat) -> some View {
+        overlay(alignment: .top) {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .alignmentGuide(.top) { _ in clearance }
+                .id(id)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 // MARK: - Reply Coach Conversation
 
 struct ReplyCoachSheetView: View {
@@ -2866,6 +2951,26 @@ struct ReplyCoachSheetView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                // The same header as Favorites, Dictionary, and Settings.
+                KotobaPageHeader("Reply Coach") {
+                    HStack(spacing: 4) {
+                        Button(role: .destructive, action: onClear) {
+                            KotobaSymbol(.trash, size: 20)
+                                .foregroundStyle(canClearThread ? KotobaTheme.dangerText : KotobaTheme.textQuiet)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .disabled(!canClearThread)
+                        .accessibilityLabel("Clear practice conversation")
+
+                        Button("Done", action: onClose)
+                            .buttonStyle(.kotobaTertiary)
+                    }
+                }
+                .kotobaPageInsets()
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+
                 ReplyCoachConversationList(
                     messages: messages,
                     isActive: isActive,
@@ -2882,24 +2987,7 @@ struct ReplyCoachSheetView: View {
             }
             .background(KotobaTheme.canvas.ignoresSafeArea())
             .dictionaryAccess(isPresented: $showDictionarySheet)
-            .navigationTitle("Reply Coach")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onClose)
-                }
-
-                ToolbarItem(placement: .primaryAction) {
-                    Button(role: .destructive, action: onClear) {
-                        KotobaSymbol(.trash, size: 20)
-                            .foregroundStyle(canClearThread ? KotobaTheme.dangerText : KotobaTheme.textQuiet)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(!canClearThread)
-                    .accessibilityLabel("Clear practice conversation")
-                }
-            }
+            .navigationBarHidden(true)
         }
         .onAppear(perform: onAppear)
     }

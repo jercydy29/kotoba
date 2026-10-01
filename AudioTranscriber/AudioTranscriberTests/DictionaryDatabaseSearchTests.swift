@@ -174,7 +174,7 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
             ("teacher", ["先生"]), ("school", ["学校"]), ("time", ["時間", "時", "時刻"]),
             ("tomorrow", ["明日"]), ("today", ["今日"]), ("hello", ["今日は"]), ("easy", ["簡単"]),
             ("lottery", ["宝くじ"]), ("run", ["走る"]), ("swim", ["泳ぐ"]), ("sleep", ["寝る", "眠る"]),
-            ("buy", ["買う"]), ("hot", ["暑い", "熱い"])
+            ("buy", ["買う"]), ("hot", ["暑い", "熱い"]), ("station", ["駅"])
         ]
         for (query, words) in expectations {
             for (mode, results) in bothModes(database, query) {

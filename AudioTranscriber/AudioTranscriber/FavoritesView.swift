@@ -1154,7 +1154,7 @@ private struct FlashcardsTab: View {
             return nil
         }
 
-        return resolvedWord(for: card)?.senses.first?.partsOfSpeech.first
+        return resolvedWord(for: card)?.senses.first?.displayPartsOfSpeech.first
     }
 
     private func primaryMeaning(for card: Flashcard) -> String {

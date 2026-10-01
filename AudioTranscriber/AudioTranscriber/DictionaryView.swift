@@ -1004,7 +1004,7 @@ struct DictionaryView: View {
 
     @ViewBuilder
     private func resultMetadata(for word: JishoWord) -> some View {
-        let partOfSpeech = word.senses.first?.partsOfSpeech.first
+        let partOfSpeech = word.senses.first?.displayPartsOfSpeech.first
         if word.jlptLevel != nil || word.isCommon || partOfSpeech != nil {
             FlowLayout(spacing: 6, lineSpacing: 4) {
                 if let jlpt = word.jlptLevel {
@@ -1127,16 +1127,31 @@ struct DictionaryView: View {
         return attr
     }
 
+    /// The preview lists one sense: the one that matches the query best, otherwise the first.
+    /// Listing glosses from every sense ran unrelated meanings together, crude ones included.
     private func prioritizedDefinitions(for word: JishoWord, query: String) -> [String] {
-        let definitions = word.senses
-            .flatMap(\.definitions)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let senses = word.senses
+            .map { sense in
+                sense.definitions
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+            }
             .filter { !$0.isEmpty }
-
-        guard definitions.count > 1 else { return definitions }
+        guard var definitions = senses.first else { return [] }
 
         let normalizedQuery = normalizedGlossSearchTerm(query)
         guard !normalizedQuery.isEmpty else { return definitions }
+
+        // The earliest sense wins a tie, so a query that matches nothing keeps the first sense.
+        var bestScore = senseMatchScore(definitions, normalizedQuery: normalizedQuery)
+        for sense in senses.dropFirst() {
+            let score = senseMatchScore(sense, normalizedQuery: normalizedQuery)
+            if score > bestScore {
+                definitions = sense
+                bestScore = score
+            }
+        }
+        guard definitions.count > 1 else { return definitions }
 
         return definitions
             .enumerated()
@@ -1156,6 +1171,10 @@ struct DictionaryView: View {
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .lowercased()
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func senseMatchScore(_ definitions: [String], normalizedQuery: String) -> Int {
+        definitions.map { glossDisplayPriorityScore($0, normalizedQuery: normalizedQuery) }.max() ?? 0
     }
 
     private func glossDisplayPriorityScore(_ definition: String, normalizedQuery: String) -> Int {

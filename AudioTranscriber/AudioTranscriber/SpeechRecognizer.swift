@@ -226,9 +226,20 @@ class SpeechRecognizer: ObservableObject {
         speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: currentLocale))
     }
 
+    /// Prepares the audio session ahead of the first recording, but only when both permissions
+    /// were already granted. Kotoba asks for them the first time someone holds the microphone,
+    /// not when the app opens.
     func prepareForRecording() async {
-        guard await ensurePermissions() else { return }
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized, hasRecordPermission else { return }
+        hasPreparedRecordingPermissions = true
         _ = configureAudioSession(activate: false)
+    }
+
+    private var hasRecordPermission: Bool {
+        if #available(iOS 17.0, *) {
+            return AVAudioApplication.shared.recordPermission == .granted
+        }
+        return AVAudioSession.sharedInstance().recordPermission == .granted
     }
 
     private func ensurePermissions() async -> Bool {

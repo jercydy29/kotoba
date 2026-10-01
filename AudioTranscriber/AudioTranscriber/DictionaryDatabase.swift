@@ -124,6 +124,72 @@ struct JishoWord: Codable, Sendable {
     }
 }
 
+extension JishoWord.Sense {
+    /// Short learner labels for display, such as "Noun" or "Na-adjective". Conjugation and
+    /// matching keep using the dictionary's own `partsOfSpeech`.
+    var displayPartsOfSpeech: [String] {
+        var seen = Set<String>()
+        return partsOfSpeech.map(PartOfSpeechLabel.label(for:)).filter { seen.insert($0).inserted }
+    }
+}
+
+/// Turns JMdict part-of-speech descriptions, such as "noun (common) (futsuumeishi)", into the
+/// short labels learner dictionaries like Jisho use.
+enum PartOfSpeechLabel {
+    static func label(for description: String) -> String {
+        if let label = labels[description] { return label }
+        if description.hasSuffix("(archaic)") {
+            if description.contains("verb") { return "Archaic verb" }
+            if description.contains("adjective") { return "Archaic adjective" }
+        }
+        // Otherwise drop a romanized Japanese term in parentheses, such as "(fukushi)".
+        let trimmed = description.replacingOccurrences(of: #"\s*\([a-z]+\)"#, with: "", options: .regularExpression)
+        return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
+    }
+
+    private static let labels: [String: String] = [
+        "noun (common) (futsuumeishi)": "Noun",
+        "noun or participle which takes the aux. verb suru": "Suru verb",
+        "suru verb - included": "Suru verb",
+        "suru verb - special class": "Suru verb (special)",
+        "expressions (phrases, clauses, etc.)": "Expression",
+        "nouns which may take the genitive case particle 'no'": "No-adjective",
+        "adjectival nouns or quasi-adjectives (keiyodoshi)": "Na-adjective",
+        "archaic/formal form of na-adjective": "Na-adjective (archaic)",
+        "adjective (keiyoushi)": "I-adjective",
+        "adjective (keiyoushi) - yoi/ii class": "I-adjective (ii/yoi)",
+        "'taru' adjective": "Taru-adjective",
+        "pre-noun adjectival (rentaishi)": "Pre-noun adjective",
+        "noun or verb acting prenominally": "Pre-noun",
+        "adverb (fukushi)": "Adverb",
+        "adverb taking the 'to' particle": "Adverb (takes と)",
+        "noun, used as a suffix": "Noun (suffix)",
+        "noun, used as a prefix": "Noun (prefix)",
+        "interjection (kandoushi)": "Interjection",
+        "numeric": "Number",
+        "Ichidan verb - zuru verb (alternative form of -jiru verbs)": "Ichidan verb (-zuru)",
+        "Ichidan verb - kureru special class": "Ichidan verb (kureru)",
+        "Godan verb with 'u' ending": "Godan verb (-u)",
+        "Godan verb with 'u' ending (special class)": "Godan verb (-u, special)",
+        "Godan verb with 'ku' ending": "Godan verb (-ku)",
+        "Godan verb with 'gu' ending": "Godan verb (-gu)",
+        "Godan verb with 'su' ending": "Godan verb (-su)",
+        "Godan verb with 'tsu' ending": "Godan verb (-tsu)",
+        "Godan verb with 'nu' ending": "Godan verb (-nu)",
+        "Godan verb with 'bu' ending": "Godan verb (-bu)",
+        "Godan verb with 'mu' ending": "Godan verb (-mu)",
+        "Godan verb with 'ru' ending": "Godan verb (-ru)",
+        "Godan verb with 'ru' ending (irregular verb)": "Godan verb (-ru, irregular)",
+        "Godan verb - Iku/Yuku special class": "Godan verb (iku)",
+        "Godan verb - -aru special class": "Godan verb (-aru)",
+        "Kuru verb - special class": "Kuru verb",
+        "su verb - precursor to the modern suru": "Su verb (archaic)",
+        "irregular ru verb, plain form ends with -ri": "Irregular verb (-ri)",
+        "irregular nu verb": "Irregular verb (-nu)",
+        "verb unspecified": "Verb"
+    ]
+}
+
 struct DictionarySearchMatch: Identifiable, Sendable {
     let word: JishoWord
     let displayWord: String
@@ -1464,6 +1530,11 @@ final class DictionaryDatabase: Sendable {
             "簡単|かんたん": 1_200,
             "単純|たんじゅん": 900,
             "易しい|やさしい": 500
+        ],
+        // 駅 only has "railway station" and "train station", so rarer words whose gloss is
+        // exactly "station" (停留所, 牧場, 詰め所) used to fill the first screen.
+        "station": [
+            "駅|えき": 7_000
         ]
     ]
 

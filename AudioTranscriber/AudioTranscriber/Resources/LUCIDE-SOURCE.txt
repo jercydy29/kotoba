@@ -2,3 +2,5 @@ Lucide 1.48.0, npm package lucide-static@1.48.0 (ISC; see Resources/LUCIDE-LICEN
 Tarball SHA-256: 3c2ecda3d25f6a9692d83f8036d9a526f7da584a51af74cd16eda4498c5c33d8
 Transform (same as the iPhone Inbox app): license comment and class attribute removed,
 stroke="currentColor" -> "#000000", stroke-width 2 -> 1.5. Template rendering, vector data preserved.
+lucide-heart-fill (October 1, 2026) is derived from lucide-heart: the same path with fill="#000000",
+used to show that a word or sentence is saved.
