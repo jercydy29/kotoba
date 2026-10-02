@@ -4,7 +4,7 @@
 - For iOS app/client Swift work, use `AudioTranscriber/`.
 - For server/API/backend work, use `transcriber-server/`.
 - Do not edit `AudioTranscriber/server` unless explicitly requested.
-- `legacy-app` and `legacy-backend` refer to the original separate GitHub repositories. The monorepo has no publishing remote or upstream yet; choose its destination before publishing.
+- `origin` is the monorepo on GitHub (`jercydy29/kotoba`, formerly `transcriber`). `legacy-backend` is the original backend repository, which the live Vercel backend still deploys from.
 
 ## Current visual direction
 

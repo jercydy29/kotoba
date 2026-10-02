@@ -22,4 +22,4 @@ The app's saved stashes also have refs under `refs/legacy/app/stashes/`. Complet
 
 ## Publishing
 
-This migration is local. `legacy-app` and `legacy-backend` retain the original GitHub URLs; neither is the monorepo's publishing destination. The `main` branch has no upstream. Choose a monorepo destination before publishing. Deployment configuration must then target `transcriber-server/` as the backend project root. Existing remote repositories and deployments have not been changed.
+The monorepo is published as `origin`, [jercydy29/kotoba](https://github.com/jercydy29/kotoba) (the original app repository, renamed from `transcriber`). `legacy-backend` keeps the original backend repository URL. The live Vercel backend still deploys from that repository; to deploy from this monorepo instead, point the Vercel project at `jercydy29/kotoba` with `transcriber-server/` as its root directory.
