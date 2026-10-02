@@ -1,6 +1,6 @@
 # Kotoba Notion-inspired redesign progress
 
-Updated September 28, 2026.
+Updated October 2, 2026.
 
 **Current status: implemented and verified on a simulator fixture; signed build installed and launched on the iPhone; see remaining gaps below.**
 
@@ -140,6 +140,35 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   - Fixture screenshots checked the Home header and bottom bar (Pro and free), the strip while typing and after a translation, the dismissible error callout, the vocabulary hearts, translation furigana, word and verb pages, dictionary results for 駅 and "station", kanji details, History, Reply Coach, the empty saved-words page, and the flashcard answer.
   - Not checked: dark mode, accessibility text sizes, VoiceOver, and the permission prompts on a fresh install.
 - Found, not changed: the furigana tokenizer reads 三時 as みっじ.
+
+## Landing page — October 2, 2026
+
+- Rebuilt `transcriber-server/public/index.html`, `styles.css`, and `script.js`
+  with the blueprint's neutral light/dark roles, Inter 400–700, local Lucide
+  outlines, red link/focus accents, flat sections, and small control radii.
+- Added a translation example with Casual/Formal tones, plain-Japanese copy,
+  preview-only save state, a dictionary dialog, and three revealable flashcards.
+  Example content is labeled; the page does not call the translation API.
+- Updated feature and plan copy against current source: five free translations
+  daily, offline dictionary, and the existing Pro learning tools. Kept the
+  launch-update/support email destinations and linked the existing privacy page
+  and configured Apple EULA. Reused the current app icon without changing it.
+- Added keyboard/mobile navigation, native FAQ disclosures, visible focus,
+  reduced-motion and increased-contrast treatments, and usable content with
+  JavaScript disabled. All four local WOFF2 faces load; font/icon notices ship.
+- Validation: Chromium interaction checks passed for tone changes, per-example
+  saves, copy without furigana, dictionary Escape dismissal and focus return,
+  flashcard reveal/next/restart, FAQ, and mobile menu. Widths 320, 375, 390, 580,
+  768, 820, 1024, and 1440 px have no horizontal overflow or visible standalone
+  controls below 44 × 44 px. Light/dark desktop and mobile screenshots inspected.
+  Axe WCAG 2 A/AA, 2.1 AA, and 2.2 AA reported zero violations at 1440 and 390 px
+  in light and dark. Reduced motion, increased contrast, and no-JS fallback pass.
+  Enlarged text at 200% also fits at 320, 375, 390, 768, and 1440 px. Clipboard
+  permission failure shows a usable fallback; local section and privacy links resolve.
+- Evidence: `/tmp/kotoba-landing-qa/` contains local browser checks and screenshots.
+  `node --check public/script.js` and `git diff --check` pass. This is local website
+  implementation only; production publishing, iOS builds, and backend tests were
+  not performed. Manual screen-reader and Safari coverage remain unverified.
 
 ## Implementation checklist
 
