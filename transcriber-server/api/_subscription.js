@@ -5,6 +5,12 @@ const PRODUCTS = new Set(["kotoba.pro.monthly", "kotoba.pro.yearly"]);
 const cache = new Map();
 let configured;
 
+// Rebuild the .p8 key as PEM; dashboard pastes can lose line breaks, gain quotes, or drop the header.
+export function normalizePrivateKey(value) {
+  const body = value.replace(/\\n/g, "").replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/["'\s]/g, "");
+  return `-----BEGIN PRIVATE KEY-----\n${body.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
+}
+
 function services() {
   if (process.env.NODE_ENV === "test" && globalThis.__subscriptionTestServices) return globalThis.__subscriptionTestServices;
   if (configured) return configured;
@@ -21,7 +27,7 @@ function services() {
     ? process.env.APP_STORE_ROOT_CA_PATHS.split(",").map((path) => readFileSync(path.trim()))
     : [readFileSync(new URL("../certificates/AppleRootCA-G3.cer", import.meta.url))];
   const bundleId = process.env.APP_ATTEST_BUNDLE_ID || "com.jercydy.kotoba";
-  const privateKey = process.env.APP_STORE_PRIVATE_KEY.replace(/\\n/g, "\n");
+  const privateKey = normalizePrivateKey(process.env.APP_STORE_PRIVATE_KEY);
   const servicesFor = (target) => ({
     environment: target,
     verifier: new SignedDataVerifier(roots, true, target, bundleId, target === Environment.PRODUCTION ? appAppleId : undefined),
@@ -32,6 +38,19 @@ function services() {
   // also verifies sandbox transactions, as Apple recommends, with sandbox status lookups.
   if (environment === Environment.PRODUCTION) configured.sandbox = servicesFor(Environment.SANDBOX);
   return configured;
+}
+
+// Log only error shape, never the transaction or keys.
+function logFailure(stage, error) {
+  console.error("Subscription verification failed:", JSON.stringify({
+    stage,
+    name: error?.name,
+    message: error?.message,
+    status: error?.status,
+    httpStatusCode: error?.httpStatusCode,
+    apiError: error?.apiError,
+    errorMessage: error?.errorMessage,
+  }));
 }
 
 function eligibleProduct(transaction) {
@@ -47,7 +66,9 @@ export async function authorizeSubscription(req, res) {
   }
   let configuredServices;
   try { configuredServices = services(); }
-  catch { return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" }); }
+  catch (error) {
+    logFailure("configuration", error);
+    return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" }); }
   let { verifier, client } = configuredServices;
   let transaction;
   try {
@@ -59,6 +80,7 @@ export async function authorizeSubscription(req, res) {
     }
   } catch (error) {
     if (error?.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) {
+      logFailure("verification", error);
       return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
     }
     return res.status(401).json({ error: "Could not verify subscription.", detail: "invalid_subscription" });
@@ -95,7 +117,8 @@ export async function authorizeSubscription(req, res) {
       // Cache only a minute; all devices presenting one purchase share its abuse allowance.
       if (cache.size >= 1000) cache.delete(cache.keys().next().value);
       cache.set(cacheKey, { expiresAt, checkedUntil: Math.min(Date.now() + 60_000, expiresAt) });
-    } catch {
+    } catch (error) {
+      logFailure("status_lookup", error);
       return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });
     }
   }

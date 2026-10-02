@@ -196,3 +196,23 @@ test("production verifies App Review sandbox purchases with sandbox services", a
   await authorizeSubscription(proRequest(), invalid);
   assert.equal(invalid.statusCode, 401);
 });
+
+test("App Store key survives dashboard pastes that mangle its PEM format", async () => {
+  const { generateKeyPairSync, createPrivateKey } = await import("node:crypto");
+  const { normalizePrivateKey } = await import("../api/_subscription.js");
+  const pem = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const body = pem.split("\n").filter((line) => line && !line.startsWith("-----")).join("");
+  const pastes = [
+    pem,
+    pem.replace(/\n/g, "\\n"),
+    pem.replace(/\n/g, " "),
+    pem.replace(/\n/g, ""),
+    `"${pem.trim()}"`,
+    pem.replace(/\n/g, "\r\n"),
+    body,
+  ];
+  for (const paste of pastes) {
+    const key = createPrivateKey(normalizePrivateKey(paste));
+    assert.equal(key.asymmetricKeyType, "ec");
+  }
+});
