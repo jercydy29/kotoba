@@ -271,8 +271,7 @@ private struct OnboardingReadyPage: View {
     var body: some View {
         OnboardingPageLayout(
             title: "You're ready",
-            // App Review 5.1.2(i): name the third-party AI before Start, which is the agreement.
-            message: "Say it naturally, and learn as you go. Kotoba sends your text to DeepSeek, an AI service, to create the Japanese."
+            message: "Say it naturally, and learn as you go."
         ) { size in
             // Drawn at the waving octopus's size and height, so it lines up with page one.
             Image("octopus-cheer")
@@ -301,9 +300,9 @@ private struct OnboardingReadyPage: View {
 
 // MARK: - AI agreement
 
-/// "By continuing, you agree to our Privacy Policy & Terms of Use." Both screens that show it
-/// name the AI provider above it, and the Privacy Policy also says where the provider processes
-/// text, as App Review 5.1.2(i) and Japan's APPI (Article 28) require before any text is sent.
+/// "By continuing, you agree to our Privacy Policy & Terms of Use." The Privacy Policy names
+/// the AI provider and where it processes text, as App Review 5.1.2(i) and Japan's APPI
+/// (Article 28) require before any text is sent.
 struct AgreementFootnote: View {
     var body: some View {
         // The two links start their own line, and non-breaking spaces keep each link's name
@@ -329,7 +328,7 @@ struct AIAgreementSheet: View {
                 .kotobaFont(.detailTitle)
                 .foregroundStyle(KotobaTheme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text("Translation, suggested replies, and Reply Coach send your text to DeepSeek, an AI service, to create the Japanese.")
+            Text("Translation, suggested replies, and Reply Coach send your text to our server to create the Japanese.")
                 .kotobaFont(.body)
                 .foregroundStyle(KotobaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
