@@ -75,6 +75,8 @@ const CASES = [
   { id: "mr-tanaka", text: "Thank you for your help yesterday, Mr. Tanaka.", register: "polite", must: [["田中さん"], ["手伝", "助け", "力を貸", "お世話"]], mustNot: ["あなた"] },
   { id: "thanks-ride", text: "Thanks for the ride home last night.", tone: "Casual", register: "casual", must: [["送って", "送り", "乗せて"]] },
   { id: "question-tag", text: "You're coming, right?", tone: "Casual", register: "casual", must: [["よね", "でしょ", "だろ", "よな", "じゃん"]] },
+  { id: "meet-instead", text: "Sorry, I'm running a bit late. Can we meet at 7 instead?", tone: "Casual", register: "casual", must: [["7時に", "7時で", "七時に", "七時で"]], mustNot: ["のでいい", "のだけどいい", "のだけど、いい", "会うのでいい"] },
+  { id: "tomorrow-instead", text: "I can't make it today. Could we do tomorrow instead?", tone: "Casual", register: "casual", must: [["明日に", "明日で", "明日でも", "明日は"]], mustNot: ["のでいい", "のだけどいい"] },
 ];
 
 function parseArgs(argv) {

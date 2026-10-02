@@ -1343,8 +1343,7 @@ struct ContentView: View {
 
     private func ensureReplyCoachThread(for japanese: String) {
         if var messages = replyCoachThreads[japanese], !messages.isEmpty {
-            if messages[0].speaker == .them,
-               (messages[0].translation ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            if (messages[0].translation ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                let translation = initialReplyCoachTranslation() {
                 messages[0] = ReplyCoachMessage(
                     id: messages[0].id,
@@ -1360,7 +1359,7 @@ struct ContentView: View {
 
         replyCoachThreads[japanese] = [
             ReplyCoachMessage(
-                speaker: .them,
+                speaker: initialReplyCoachSpeaker(),
                 japanese: japanese,
                 translation: initialReplyCoachTranslation()
             )
@@ -1370,11 +1369,21 @@ struct ContentView: View {
     private func replyCoachMessages(for japanese: String) -> [ReplyCoachMessage] {
         replyCoachThreads[japanese] ?? [
             ReplyCoachMessage(
-                speaker: .them,
+                speaker: initialReplyCoachSpeaker(),
                 japanese: japanese,
                 translation: initialReplyCoachTranslation()
             )
         ]
+    }
+
+    /// The translation opens the practice conversation. When the user typed in their
+    /// own language, it is what they want to say, so it is "Me" and the other person
+    /// answers next. Japanese input is usually a message they received, so it is "Them".
+    private func initialReplyCoachSpeaker() -> ReplyCoachSpeaker {
+        let containsKana = speechRecognizer.transcribedText.unicodeScalars.contains {
+            (0x3040...0x30FF).contains($0.value)
+        }
+        return containsKana ? .them : .me
     }
 
     private func initialReplyCoachTranslation() -> String? {
@@ -1413,7 +1422,7 @@ struct ContentView: View {
         withAnimation(KotobaMotion.fade(reduceMotion)) {
             replyCoachThreads[trimmed] = [
                 ReplyCoachMessage(
-                    speaker: .them,
+                    speaker: initialReplyCoachSpeaker(),
                     japanese: trimmed,
                     translation: initialReplyCoachTranslation()
                 )

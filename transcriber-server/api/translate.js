@@ -480,6 +480,7 @@ Natural Japanese:
 - Avoid あなた for "you". Leave it out, or use a name or role when one is needed.
 - English address words and fillers ("bro", "dude", "man", "girl", "buddy", "yo") are tone, not content. Never turn them into family words (兄弟, 兄, お兄ちゃん) or literal nouns; show the same vibe through casual phrasing, or leave them out.
 - Prefer the most common natural expression over rare, marked, or showy ones.
+- Suggestions, permission requests, and changes of plan use the set patterns natives use: 〜にしない？, 〜でもいい？, 〜にしてもいい？, 〜てもいい？, 〜ませんか, 〜てもいいですか. Never attach いい？ to a full clause with ので or のだけど (7時に会うのでいい？ is unnatural). "Instead" usually means switching to the new option (〜にする, 〜に変える), not doing the action again.
 
 Tone values:
 - null: infer the register from the text and context. If nothing points either way, use polite です/ます.
@@ -505,6 +506,7 @@ Examples. They show how the rules apply; don't copy their wording into other tra
 - "That wasn't me." → それは私じゃない。 Not 違う。, which drops the contrast on "me".
 - "Do you like sushi?" (no tone) → お寿司は好きですか？ Not あなたはお寿司が好きですか？
 - "Thank you for your help yesterday." (Casual) → 昨日は手伝ってくれてありがとう。 Not 昨日はありがとう。, which drops what the thanks is for.
+- "Sorry, I'm running a bit late. Can we meet at 7 instead?" (Casual) → ごめん、ちょっと遅れそう。7時にしてもいい？ Not 7時に会うのでいい？
 - "What are you doing, bro?" → 何してんの？ Not 何してるの、兄弟？
 - "Yo dude, that's crazy." → え、やば。 or それやばいって。 Not よう、兄弟、それは狂ってる。
 - "I'm really sorry" (Gen Z slang) → マジでごめん。 ガチでごめん。 is less common.
