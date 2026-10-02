@@ -79,7 +79,8 @@
 
 ## iOS Release Prep
 
-- [ ] Consolidate iOS work onto `main`.
+- [x] Consolidate iOS work onto `main` (October 2, 2026).
+- [x] iPhone only for v1 (`TARGETED_DEVICE_FAMILY = 1`, portrait on iPad), so App Store Connect needs iPhone screenshots only (October 2, 2026).
 - [x] Configure App Store subscriptions (September 30 to October 1, 2026; each plan still needs a review screenshot).
 - [ ] Configure TestFlight build metadata.
 - [ ] Run Release archive.
