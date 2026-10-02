@@ -9,7 +9,6 @@ final class StoreKitManager: ObservableObject {
     static let allProductIDs: [String] = [monthlyProductID, yearlyProductID]
 
     private static let subscribedKey = "isSubscribed"
-    private static let debugOverrideKey = "debugProOverride"
 
     @Published private(set) var monthlyProduct: Product?
     @Published private(set) var yearlyProduct: Product?
@@ -21,22 +20,9 @@ final class StoreKitManager: ObservableObject {
     @Published private(set) var productLoadError: String?
     @Published var lastErrorMessage: String?
 
-    #if DEBUG
-    @Published var debugOverride: Bool {
-        didSet {
-            UserDefaults.standard.set(debugOverride, forKey: Self.debugOverrideKey)
-            syncFlag()
-        }
-    }
-    #endif
-
     private var updatesTask: Task<Void, Never>?
 
     init() {
-        #if DEBUG
-        self.debugOverride = UserDefaults.standard.bool(forKey: Self.debugOverrideKey)
-        #endif
-
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
                 await self?.handle(transactionResult: result, finishOnSuccess: true)
@@ -168,14 +154,7 @@ final class StoreKitManager: ObservableObject {
     }
 
     private func syncFlag() {
-        let effective: Bool = {
-            #if DEBUG
-            return isEntitled || debugOverride
-            #else
-            return isEntitled
-            #endif
-        }()
-        UserDefaults.standard.set(effective, forKey: Self.subscribedKey)
+        UserDefaults.standard.set(isEntitled, forKey: Self.subscribedKey)
     }
 }
 

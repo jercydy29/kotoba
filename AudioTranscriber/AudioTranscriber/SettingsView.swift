@@ -192,9 +192,6 @@ struct SettingsView: View {
                         translateButtonSection
                         flashcardsSection
                         proSection
-#if DEBUG
-                        developerSection
-#endif
                         supportSection
                         aboutSection
                     }
@@ -388,20 +385,6 @@ struct SettingsView: View {
             }
         }
     }
-
-#if DEBUG
-    private var developerSection: some View {
-        section("Developer", footer: "Debug-only controls. Hidden in release builds.") {
-            toggleRow(
-                "Pro testing override",
-                isOn: Binding(
-                    get: { storeKit.debugOverride },
-                    set: { storeKit.debugOverride = $0 }
-                )
-            )
-        }
-    }
-#endif
 
     private var supportSection: some View {
         section("Support") {
