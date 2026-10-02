@@ -1263,6 +1263,7 @@ struct ContentView: View {
             nextSpeaker: nextReplyCoachSpeaker(for: japanese),
             canRequestSuggestion: canRequestReplyCoachSuggestion(for: japanese),
             canClearThread: canClearReplyCoachThread(for: japanese),
+            isFinished: isReplyCoachFinished(for: japanese),
             colorScheme: colorScheme,
             onAppear: {
                 ensureReplyCoachThread(for: japanese)
@@ -1405,7 +1406,15 @@ struct ContentView: View {
     }
 
     private func canRequestReplyCoachSuggestion(for japanese: String) -> Bool {
-        !replyCoachService.isLoading && !replyCoachMessages(for: japanese).isEmpty
+        !replyCoachService.isLoading
+            && !replyCoachMessages(for: japanese).isEmpty
+            && !isReplyCoachFinished(for: japanese)
+    }
+
+    private func isReplyCoachFinished(for japanese: String) -> Bool {
+        let messages = replyCoachMessages(for: japanese)
+        return messages.last?.endsConversation == true
+            || messages.count >= ReplyCoachMessage.maxThreadMessages
     }
 
     private func canClearReplyCoachThread(for japanese: String) -> Bool {
@@ -1459,7 +1468,8 @@ struct ContentView: View {
                 ReplyCoachMessage(
                     speaker: nextSpeaker,
                     japanese: suggestion.reply,
-                    translation: suggestion.translation
+                    translation: suggestion.translation,
+                    endsConversation: suggestion.endsConversation
                 )
             )
             replyCoachThreads[trimmed] = messages
@@ -2930,6 +2940,7 @@ struct ReplyCoachSheetView: View {
     let nextSpeaker: ReplyCoachSpeaker
     let canRequestSuggestion: Bool
     let canClearThread: Bool
+    var isFinished = false
     let colorScheme: ColorScheme
     let onAppear: () -> Void
     let onClose: () -> Void
@@ -2973,13 +2984,42 @@ struct ReplyCoachSheetView: View {
 
                 KotobaSeparator()
 
-                generateButton
+                if isFinished {
+                    startOverButton
+                } else {
+                    generateButton
+                }
             }
             .background(KotobaTheme.canvas.ignoresSafeArea())
             .dictionaryAccess(isPresented: $showDictionarySheet)
             .navigationBarHidden(true)
         }
         .onAppear(perform: onAppear)
+    }
+
+    /// Replaces Generate once the conversation has wrapped up, so it can't drift off topic.
+    private var startOverButton: some View {
+        VStack(spacing: 8) {
+            Text("Conversation finished")
+                .kotobaFont(.meta)
+                .foregroundStyle(KotobaTheme.textSecondary)
+
+            Button(action: onClear) {
+                HStack(spacing: 8) {
+                    KotobaSymbol(.restart, size: 16)
+                    Text("Start over")
+                }
+            }
+            .buttonStyle(.kotobaPrimary)
+            .accessibilityLabel("Start the practice conversation over")
+        }
+        .kotobaReadingWidth()
+        .padding(.horizontal, KotobaTheme.pageInset)
+        .padding(.vertical, 12)
+        .background(KotobaTheme.canvas)
+#if DEBUG
+        .dictionaryAccessLayoutFrame("bottom-action-button")
+#endif
     }
 
     private var generateButton: some View {
@@ -3154,6 +3194,8 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat? = nil
     var horizontalAlignment: FlowHorizontalAlignment = .leading
+    /// Sits shorter items on the bottom of their row, so text of one font shares a baseline.
+    var alignsRowBottoms = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let result = arrange(proposal: proposal, subviews: subviews)
@@ -3181,6 +3223,7 @@ struct FlowLayout: Layout {
             && proposedWidth.map { $0.isFinite } == true
         var positions: [CGPoint] = []
         var proposals: [ProposedViewSize] = []
+        var heights: [CGFloat] = []
         var x: CGFloat = 0
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
@@ -3196,6 +3239,7 @@ struct FlowLayout: Layout {
             }
 
             if x + size.width > maxWidth, x > 0 {
+                alignRowBottoms(positions: &positions, heights: heights, startIndex: rowStartIndex, rowHeight: rowHeight)
                 alignRow(
                     positions: &positions,
                     startIndex: rowStartIndex,
@@ -3210,11 +3254,13 @@ struct FlowLayout: Layout {
             }
             positions.append(CGPoint(x: x, y: y))
             proposals.append(itemProposal)
+            heights.append(size.height)
             rowHeight = max(rowHeight, size.height)
             x += size.width + spacing
             maxX = max(maxX, x - spacing)
         }
 
+        alignRowBottoms(positions: &positions, heights: heights, startIndex: rowStartIndex, rowHeight: rowHeight)
         alignRow(
             positions: &positions,
             startIndex: rowStartIndex,
@@ -3227,6 +3273,18 @@ struct FlowLayout: Layout {
         let naturalWidth = shouldAlignRows ? (proposedWidth ?? maxX) : maxX
         let width = maxWidth.isFinite ? min(naturalWidth, maxWidth) : naturalWidth
         return (positions, proposals, CGSize(width: width, height: y + rowHeight))
+    }
+
+    private func alignRowBottoms(
+        positions: inout [CGPoint],
+        heights: [CGFloat],
+        startIndex: Int,
+        rowHeight: CGFloat
+    ) {
+        guard alignsRowBottoms else { return }
+        for index in startIndex..<positions.count {
+            positions[index].y += rowHeight - heights[index]
+        }
     }
 
     private func alignRow(

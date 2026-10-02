@@ -6,30 +6,39 @@ enum ReplyCoachSpeaker: String {
 }
 
 struct ReplyCoachMessage: Identifiable, Hashable {
+    /// A practice conversation ends by the server's judgment, or at this many messages
+    /// at the latest, so it can't drift into unrelated topics.
+    static let maxThreadMessages = 10
+
     let id: UUID
     let speaker: ReplyCoachSpeaker
     let japanese: String
     let translation: String?
     let createdAt: Date
+    /// True when this message closes the practice conversation.
+    let endsConversation: Bool
 
     init(
         id: UUID = UUID(),
         speaker: ReplyCoachSpeaker,
         japanese: String,
         translation: String? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        endsConversation: Bool = false
     ) {
         self.id = id
         self.speaker = speaker
         self.japanese = japanese
         self.translation = translation
         self.createdAt = createdAt
+        self.endsConversation = endsConversation
     }
 }
 
 struct ReplyCoachSuggestion {
     let reply: String
     let translation: String
+    var endsConversation = false
 }
 
 @MainActor
@@ -289,7 +298,8 @@ class ReplyCoachService: ObservableObject {
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let suggestion = ReplyCoachSuggestion(
                     reply: reply.trimmingCharacters(in: .whitespacesAndNewlines),
-                    translation: translation
+                    translation: translation,
+                    endsConversation: json?["done"] as? Bool ?? false
                 )
                 if activeRequestID == requestID {
                     pendingReply = suggestion.reply

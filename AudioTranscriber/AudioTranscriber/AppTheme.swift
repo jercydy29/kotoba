@@ -1156,7 +1156,8 @@ struct KotobaFieldLabel: View {
 // MARK: - Japanese reading
 
 /// Japanese with furigana above each word. Ruby space is reserved from the actual scaled
-/// reading font rather than drawn over the neighboring line.
+/// reading font rather than drawn over the neighboring line, and only on lines that have
+/// a reading.
 struct FuriganaSentenceText: View {
     let text: String
     let tokens: [ExampleSentence.FuriganaToken]?
@@ -1232,7 +1233,9 @@ struct FuriganaSentenceText: View {
             )
             let rubyHeight = ceil(rubyFont.lineHeight)
 
-            FlowLayout(spacing: 0, lineSpacing: 4, horizontalAlignment: alignment.flowAlignment) {
+            // Only a line that has readings gets their height, so a line of plain kana
+            // doesn't sit under an empty gap. Bottom alignment keeps one baseline per line.
+            FlowLayout(spacing: 0, lineSpacing: 4, horizontalAlignment: alignment.flowAlignment, alignsRowBottoms: true) {
                 ForEach(Array(tokenGroups.enumerated()), id: \.offset) { _, group in
                     HStack(alignment: .bottom, spacing: 0) {
                         ForEach(group, id: \.self) { index in
@@ -1411,10 +1414,7 @@ struct FuriganaSentenceText: View {
                     surface
                 }
             } else {
-                VStack(spacing: 0) {
-                    Color.clear.frame(width: 0, height: rubyHeight)
-                    surface
-                }
+                surface
             }
         }
         .accessibilityElement(children: .ignore)

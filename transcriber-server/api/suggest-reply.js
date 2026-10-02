@@ -40,6 +40,12 @@ Examples of natural direction:
 - Them: 今日の予定まだ決めてない。 / Me: じゃあ、軽くご飯だけでも行く？
 - Me: それってどういう意味？ / Them: あ、ごめん。つまり今は無理ってこと。
 
+Ending the conversation:
+- A practice conversation is short and stays on its first topic. Never open a new topic to keep it going.
+- Once the point of the conversation is settled (a plan is agreed, a question is answered, thanks are accepted), the next message should wrap up naturally, such as confirming, saying see you, or a short goodbye.
+- Set "done" to true when your message closes the conversation and nothing natural is left to say. Otherwise set it to false.
+- When the request says this is the last message, close the conversation naturally and set "done" to true.
+
 Rules for the English translation:
 - Natural, native-sounding English that conveys the same tone and meaning as the Japanese reply.
 - Not a literal word-for-word translation. Match register (casual/polite).
@@ -48,7 +54,10 @@ Output:
 Respond with ONLY one compact valid JSON object. No markdown, code fences, or commentary.
 
 The JSON object must use exactly these keys:
-{"reply":"<Japanese reply>","translation":"<natural English translation>"}`;
+{"reply":"<Japanese reply>","translation":"<natural English translation>","done":false}`;
+
+// A practice thread ends by the model's judgment, or at this many messages at the latest.
+export const MAX_THREAD_MESSAGES = 10;
 
 function aiErrorPayload(err) {
   return {
@@ -76,8 +85,9 @@ async function handleSuggestion(req, res) {
           text: typeof message?.text === "string" ? message.text.trim().slice(0, 500) : "",
         }))
         .filter((message) => message.text.length > 0)
-        .slice(-12)
+        .slice(-MAX_THREAD_MESSAGES)
     : [];
+  const isLastMessage = normalizedThread.length >= MAX_THREAD_MESSAGES - 1;
   const hasThread = normalizedThread.length > 0;
   const requestedSpeaker = targetSpeaker === "them" ? "Them" : "Me";
 
@@ -139,7 +149,7 @@ async function handleSuggestion(req, res) {
   const threadBlock = hasThread
     ? `Conversation thread:\n${normalizedThread
         .map((message) => `${message.speaker}: ${message.text}`)
-        .join("\n")}\n\nGenerate only ${requestedSpeaker}'s next message.`
+        .join("\n")}\n\nGenerate only ${requestedSpeaker}'s next message.${isLastMessage ? " This is the last message: close the conversation naturally." : ""}`
     : `Japanese: ${japanese}`;
   const guidanceBlock = [
     trimmedTone ? `Tone: ${trimmedTone}` : "",
@@ -164,6 +174,7 @@ async function handleSuggestion(req, res) {
 
     let reply = "";
     let translation = "";
+    let done = false;
     try {
       const jsonStart = raw.indexOf("{");
       const jsonEnd = raw.lastIndexOf("}");
@@ -171,6 +182,7 @@ async function handleSuggestion(req, res) {
       const parsed = JSON.parse(jsonSlice);
       reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
       translation = typeof parsed.translation === "string" ? parsed.translation.trim() : "";
+      done = parsed.done === true;
     } catch {
       return res.status(502).json({ error: "Suggestion response was malformed. Please try again." });
     }
@@ -179,7 +191,7 @@ async function handleSuggestion(req, res) {
       return res.status(502).json({ error: "Suggestion response was malformed. Please try again." });
     }
 
-    return res.status(200).json({ reply, translation });
+    return res.status(200).json({ reply, translation, done: hasThread && (done || isLastMessage) });
   } catch (err) {
     if (req.apiAbortSignal?.aborted) return;
     console.error("AI provider error:", {

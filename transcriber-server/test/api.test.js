@@ -1170,6 +1170,44 @@ test("suggest reply keeps explicit tone separate from custom context", async () 
   assert.match(calls[0].messages[1].content, /^Tone: Casual\nContext: Talking to a new coworker/);
 });
 
+test("suggest reply ends a practice thread at the last message", async () => {
+  setTestEnv();
+  const calls = [];
+  installSuggestionMock(calls);
+  const headers = { authorization: "Bearer test-secret" };
+  const thread = (count) => Array.from({ length: count }, (_, index) => ({
+    speaker: index % 2 ? "them" : "me",
+    text: `メッセージ${index}`,
+  }));
+
+  const early = await call(suggestReplyHandler, makeReq({ body: { thread: thread(3), targetSpeaker: "me" }, headers }));
+  const last = await call(suggestReplyHandler, makeReq({ body: { thread: thread(9), targetSpeaker: "me" }, headers }));
+  const single = await call(suggestReplyHandler, makeReq({ body: { japanese: "元気？" }, headers }));
+
+  assert.equal(early.payload.done, false);
+  assert.doesNotMatch(calls[0].messages[1].content, /last message/);
+  assert.equal(last.payload.done, true);
+  assert.match(calls[1].messages[1].content, /This is the last message/);
+  assert.equal(single.payload.done, false);
+});
+
+test("suggest reply passes on the model's done signal", async () => {
+  setTestEnv();
+  globalThis.__openAITestClient = {
+    chat: { completions: { create: async () => ({
+      choices: [{ message: { content: JSON.stringify({ reply: "じゃあまたね！", translation: "See you!", done: true }) } }],
+    }) } },
+  };
+
+  const res = await call(suggestReplyHandler, makeReq({
+    body: { thread: [{ speaker: "me", text: "またね" }], targetSpeaker: "them" },
+    headers: { authorization: "Bearer test-secret" },
+  }));
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.payload.done, true);
+});
+
 test("suggest reply rate limits requests", async () => {
   setTestEnv();
   process.env.RATE_LIMIT_SUGGEST_REPLY = "1";
