@@ -170,6 +170,44 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   implementation only; production publishing, iOS builds, and backend tests were
   not performed. Manual screen-reader and Safari coverage remain unverified.
 
+## Landing page — notion.com match, October 2, 2026
+
+- User request: match https://www.notion.com/ 1:1, including appearance mode and
+  font. User decisions: appearance follows the device plus a System/Light/Dark
+  footer switcher; Kotoba red `#B33A36` takes Notion blue's role; the octopus
+  plays the role of Notion's doodles (hero peek, How it works cards, Pro card).
+- notion.com is light-only, so dark mode uses Notion's own dark token layer
+  (`#191918` canvas, `#31302E` surfaces, white-alpha text and borders) with
+  `#E45D58` red. Its NotionInter font is replaced by the already-bundled Inter 4.1
+  (text widths within 0.3% at hero sizes); Lyon Text, Notion's logo, illustrations,
+  and copy are not used. No logo wall, testimonials, or statistics were invented;
+  existing Kotoba content fills those slots.
+- Rebuilt `transcriber-server/public/` with Notion's section structure: sticky 64 px
+  header, centered hero with a pill word (yours. → stick. → count. → yours., once,
+  under 5 s, static with Reduce Motion), demo panel, bento cards (Understand,
+  Remember, Reply Coach), How it works cards, pricing-style plans, privacy banner,
+  Q&A list, gray CTA band, and link-column footer. Product demos keep the app's own
+  tokens under `.app-ui`. Removed copy: hero and section eyebrows, step numbers,
+  button arrows, and the closing app icon. Added copy: the two pill words, FAQ and
+  Contact links, footer column labels, and a Get in touch button.
+- Intentional differences from Notion: every target has at least a 44 px hit area
+  (invisible extensions keep Notion's 30/36/38 px visuals); footer rows are 44 px;
+  no auto-scrolling marquees; the light "Free" badge text uses `#00000096` because
+  Notion's `#0000008A` on `#F6F5F4` measures 4.48:1.
+- Validation (Chromium, local server): computed h1, section and CTA headings, hero
+  deck, card titles, captions, footer type, header height, and button radius/height
+  match notion.com's measured values at 390, 768, 1024, 1280, and 1440 px with 0
+  differences. Interaction checks pass for tones, per-example save, copy, dialog
+  Escape and focus return, flashcards, FAQ, mobile menu, header hairline, the
+  appearance switcher with reload persistence and theme-color, the one-pass pill,
+  clipboard fallback, anchors, privacy route, and no-JS fallback. No horizontal
+  overflow and no targets under 44 px at 320–1440 px; 200% text fits at 320–1440 px.
+  Axe WCAG 2 A/AA, 2.1 AA, and 2.2 AA: 0 violations in 16 runs (system light/dark,
+  forced light/dark, increased contrast, menu, FAQ, and dialog states at 1440/390).
+- Evidence: `/tmp/kotoba-landing-qa/notion-match/` (scripts, Notion metrics,
+  side-by-side captures). Not performed: production deploy, Safari, and manual
+  screen-reader passes.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

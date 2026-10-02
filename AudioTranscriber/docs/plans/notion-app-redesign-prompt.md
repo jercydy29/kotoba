@@ -420,7 +420,7 @@ The redesign is complete only when the full applicable surface inventory follows
 
 ## 14. Website and assets
 
-The active website is `transcriber-server/public/index.html`. Its eventual visual alignment should use the same neutral roles, Inter hierarchy, and current Kotoba feature language. This blueprint does not authorize editing or publishing that site during an iOS implementation unless the user includes it in scope. Preserve working links, legal content, and actual product claims.
+The active website is `transcriber-server/public/index.html`. Its eventual visual alignment should use the same neutral roles, Inter hierarchy, and current Kotoba feature language. This blueprint does not authorize editing or publishing that site during an iOS implementation unless the user includes it in scope. Preserve working links, legal content, and actual product claims. Exception (user decision, October 2, 2026): the website's page chrome now follows notion.com's marketing tokens, with Kotoba red in Notion's blue role and the product demos kept in this blueprint's app styling; see the progress log. The app itself is unchanged by that decision.
 
 Keep current app/website icons until a separate icon change is requested or clearly included in implementation. Do not treat an app icon, font, offline dictionary, handwriting model, or shipped website asset as a disposable old concept image. Future App Store/screenshots must depict the actual redesigned Kotoba build; Inbox reference captures are not Kotoba marketing assets.
 

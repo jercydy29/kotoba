@@ -51,8 +51,8 @@ No production credentials, purchases, Apple verification requests, or deployment
 
 ### Landing page preview
 
-The static landing page lives in `public/` and follows Kotoba's Notion-inspired
-design blueprint. From this directory, preview it without API credentials:
+The static landing page lives in `public/` and follows notion.com's layout and
+type scale in Kotoba red. From this directory, preview it without API credentials:
 
 ```sh
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
@@ -62,6 +62,8 @@ Open `http://127.0.0.1:4173`. No build step or frontend dependencies are require
 The tone, dictionary, and flashcard demos use fixed examples. Launch updates
 and support open the existing contact email; no signup service is connected.
 The App Store CTA remains a launch-update link until a public release is confirmed.
+The footer's appearance switcher (System, Light, Dark) stores a Light or Dark choice
+in the browser's `localStorage` under `kotoba-theme`; System follows the device.
 
 ### API development
 
