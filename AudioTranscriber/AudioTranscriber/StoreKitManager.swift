@@ -169,7 +169,7 @@ enum SubscriptionLinks {
 
     /// Kotoba's numeric Apple ID from App Store Connect (App Information › Apple ID).
     /// The rating row stays hidden until it is set, so no placeholder ships.
-    static let appStoreID: String? = nil
+    static let appStoreID: String? = "6817398004"
     static var writeReview: URL? {
         appStoreID.flatMap { URL(string: "https://apps.apple.com/app/id\($0)?action=write-review") }
     }

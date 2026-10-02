@@ -82,6 +82,8 @@
 - [x] Consolidate iOS work onto `main` (October 2, 2026).
 - [x] iPhone only for v1 (`TARGETED_DEVICE_FAMILY = 1`, portrait on iPad), so App Store Connect needs iPhone screenshots only (October 2, 2026).
 - [x] Configure App Store subscriptions (September 30 to October 1, 2026; each plan still needs a review screenshot).
+- [x] App Store screenshots: 7 iPhone 6.9" images (1320×2868, no alpha) in `docs/appstore-screenshots/`, from the Figma file https://www.figma.com/design/rmIhLSp2WKT5l7Mz7BZjUj (page "Notion style v2", iPhone row) (October 2, 2026).
+- [x] Draft App Store listing text and App Review notes: `docs/appstore-listing.md` (October 2, 2026). Paste into App Store Connect after confirming the free-trial wording.
 - [ ] Configure TestFlight build metadata.
 - [ ] Run Release archive.
 - [ ] Run full smoke test on physical device.
@@ -103,7 +105,7 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [ ] Confirm `ekimheng.apps@gmail.com` receives mail (the support address in the app, privacy page, and website).
 - [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
 - [ ] Confirm export compliance: `NO` assumes only exempt encryption (HTTPS, App Attest). ML Kit's SSZipArchive dependency includes AES zip support that Kotoba doesn't use.
-- [ ] After the app exists in App Store Connect, set `SubscriptionLinks.appStoreID` to show the rating row (the app ID is 6817398004).
+- [x] Set `SubscriptionLinks.appStoreID` to 6817398004, which shows the Settings rating row (October 2, 2026). The link only opens a working page once the app is live.
 - [ ] App Store Connect: Privacy Policy URL; leave the custom EULA empty (Apple standard EULA) and mention it in the description; both subscriptions attached to the first version for review.
 - [ ] App Store Connect App Privacy answers (tracking: No):
   - Linked to you: Identifiers › Device ID (App Functionality, Analytics); Purchases › Purchase History (App Functionality).
