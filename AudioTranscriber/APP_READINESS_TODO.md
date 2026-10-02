@@ -51,6 +51,7 @@
   - [ ] `APP_ATTEST_ALLOW_DEVELOPMENT`
 - [ ] Keep `APP_ATTEST_REQUIRED=false` until the new iOS build is tested on a real device.
 - [ ] After real-device verification, set `APP_ATTEST_REQUIRED=true`.
+- [ ] Add App Store Server API env vars to Vercel (see `transcriber-server/README.md`): `APP_STORE_ENVIRONMENT=Production`, `APP_STORE_APPLE_ID`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID`, `APP_STORE_PRIVATE_KEY`. Until they're set, every request that carries a Pro subscription fails with 503 ("Subscription verification is temporarily unavailable"), including App Review's sandbox purchase. `APP_STORE_APPLE_ID` exists only after the app is created in App Store Connect.
 
 ## Backend Deploy
 
@@ -75,6 +76,7 @@
 ## Monetization / v1 Scope
 
 - [ ] Decide whether rewarded ads ship in v1.
+  - As of October 2, 2026, no ad can run: nothing calls `RewardedOverflow.grantAdReward`, and `.needsReward` falls back to the paywall in `ContentView`. Shipping as-is means free users get five translations a day, then the paywall.
 - [ ] Either finish rewarded ads and connect reward credits to backend mini quota, or remove rewarded-credit logic for v1.
 
 ## iOS Release Prep
@@ -84,13 +86,16 @@
 - [ ] Configure TestFlight build metadata.
 - [ ] Run Release archive.
 - [ ] Run full smoke test on physical device.
+- [x] Ship v1 on iPhone only (October 2, 2026): `TARGETED_DEVICE_FAMILY = 1`, and the iPad orientation list is portrait only, so an iPad running the iPhone version stays in portrait like the iPhone. iPad layouts were never tested, and an iPad build would need iPad screenshots and its own review.
 
 ## App Review and Privacy
 
 Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 5.1.1(i), 5.1.2(i)) and cross-checked with Codex.
 
 - [x] Paywall and Settings link Terms of Use (Apple standard EULA), Privacy Policy, and Manage subscription (`SubscriptionLinks` in `StoreKitManager.swift`).
-- [ ] Decided against an in-app AI permission prompt (5.1.2(i) asks for explicit permission before sharing personal data with third-party AI). The privacy policy discloses DeepSeek. Revisit this: DeepSeek's Open Platform terms require the developer to get end users' consent (or have another legal basis) for processing their personal information. If App Review rejects under 5.1.2(i), add a one-time system alert on the first Translate tap: "Translate with AI? Kotoba sends your text to DeepSeek to translate it." (Not Now / Allow).
+- [x] In-app AI agreement (5.1.2(i) asks for explicit permission before sharing personal data with third-party AI, and DeepSeek's Open Platform terms require the developer to get end users' consent or have another legal basis). Since September 30, 2026, the last onboarding page's Start button is the agreement, under "By continuing, you agree to our Privacy Policy & Terms of Use." No translation, suggested reply, or Reply Coach request is sent without it. Settings can withdraw it, and then a "Turn translation back on?" sheet asks again before the next request. Since October 2, 2026, the last page and that sheet both say Kotoba sends your text to DeepSeek, an AI service.
+  - [ ] Build and check the October 2 wording on the iPhone, including the last onboarding page at accessibility text sizes. It was written in a cloud session without Xcode.
+  - If App Review still rejects under 5.1.2(i), add a separate Not Now / Allow choice instead of treating Start as the agreement.
 - [x] App privacy manifest `PrivacyInfo.xcprivacy` (UserDefaults `CA92.1`; no tracking).
 - [x] Purpose strings mention Apple speech processing; `ITSAppUsesNonExemptEncryption = NO`.
 - [x] Server accepts App Review/TestFlight sandbox purchases in production (`_subscription.js`).

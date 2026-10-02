@@ -35,9 +35,9 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 
 ### Remaining gaps
 - On the iPhone: real recording, microphone/speech permission flows, ML Kit handwriting, and App Attest on the device.
-- Not performed: VoiceOver walkthrough, iPad and landscape layouts (iPhone is portrait-only by existing configuration), iOS 16 runtime (compile-time only), a live sandbox purchase.
+- Not performed: VoiceOver walkthrough, landscape layouts (iPhone is portrait-only by existing configuration), iOS 16 runtime (compile-time only), a live sandbox purchase. iPad layouts are out of scope: the app is iPhone only since October 2, 2026.
 - Recording visual states (arming, recording, cancel) are implemented from the real state machine but were not exercised on a simulator.
-- Settings privacy/terms URLs (`kotoba-app.com/privacy`, `/terms`) have no pages on the current website; unchanged.
+- Settings privacy/terms links: resolved September 29, 2026. They open `https://transcriber-gamma.vercel.app/privacy` and Apple's standard EULA (`SubscriptionLinks`).
 
 ### Review — September 28, 2026 (Claude + Codex)
 - Verified unchanged against HEAD: mic hold/arming/cancel functions and gesture wiring, source/context editor bindings (500-character limit, newline submit), dictionary search field, flashcard grading/progress, StoreKit purchase/restore flow, and every `@AppStorage` key. No iOS 16 availability issues found.
@@ -136,6 +136,12 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   - Not checked: dark mode, accessibility text sizes, VoiceOver, and the permission prompts on a fresh install.
 - Found, not changed: the furigana tokenizer reads 三時 as みっじ.
 
+### DeepSeek named at the AI agreement; iPhone only — October 2, 2026
+
+- At the user's request, ahead of App Review (guideline 5.1.2(i)), the screens that ask for the AI agreement now name the AI provider. The last onboarding page's message reads "Say it naturally, and learn as you go. Kotoba sends your text to DeepSeek, an AI service, to create the Japanese." The "Turn translation back on?" sheet says Translation, suggested replies, and Reply Coach "send your text to DeepSeek, an AI service, to create the Japanese", instead of "to our server". Start is still the agreement and the footnote is unchanged, so the footnote's reserved height and the art and title positions stay the same on every page. The new message is shorter than page 2's.
+- The app and test targets are iPhone only (`TARGETED_DEVICE_FAMILY = 1`). The iPad orientation list is portrait only, so an iPad running the iPhone version stays in portrait.
+- Validation: none. This was written in a cloud session without Xcode, so nothing was built or run. Still to check: a build, the last onboarding page at Large text and at accessibility sizes (it already scrolled at AX5), and the sheet after withdrawing the agreement in Settings.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
@@ -155,7 +161,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 | Reply Coach | Done | Captured with practice-only note. |
 | Settings and language picker | Done | Captured light/dark/AX-XXXL. |
 | StoreKit/paywall | Done | SKTestSession tests 4/4; paywall with test products captured; no live sandbox purchase. |
-| Accessibility and compatibility | Partial | Real AX-XXXL, Bold Text, Increase Contrast, Reduce Motion applied; VoiceOver, iPad, iOS 16 runtime pending. |
+| Accessibility and compatibility | Partial | Real AX-XXXL, Bold Text, Increase Contrast, Reduce Motion applied; VoiceOver and iOS 16 runtime pending. iPad is out of scope (iPhone only since October 2, 2026). |
 | Physical-device delivery | Done | Signed, installed without uninstalling, launched on the iPhone 16. |
 | Home header: History button and octopus | Done, device build only | Waving octopus (30 pt, scales with Dynamic Type) beside the title; Lucide History button (44 pt) opens History from the header; quota button unchanged for free users; Recent keeps its chips but drops the duplicate View all link; narrow widths stack the quota button under the title row. Built, installed, launched on the iPhone 16; not screenshot-verified. |
 
