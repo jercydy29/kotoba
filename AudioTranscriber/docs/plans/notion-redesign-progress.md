@@ -113,6 +113,12 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - The app writes the sentences. At the user's request they are travel phrases: "Where is the station?" → 駅はどこですか？, "One coffee, please." → コーヒーを一つください。, and "Can I pay by card?" → カードで払えますか？. The Japanese breaks between phrases (駅は / どこですか？), because the bubble is too narrow for one line and automatic wrapping split words. The Japanese still types itself out. The whole sentence is laid out once with its untyped characters clear, so it doesn't move or change size while typing. With Reduce Motion, the first pair shows in full and stays still. Page 3's fixed card ink is now a shared `OnboardingInk`.
 - Validation: the signed Debug build for the iPhone 16 succeeded and was installed and launched. A series of `devicectl` screenshots at Large text in Light Mode showed all three pairs, the typing in progress, and the finished two-line Japanese inside the bubbles. A temporary start-page launch flag was used and removed before the final build. Dark Mode, other text sizes, Reduce Motion, and VoiceOver were not checked for this page.
 
+### Sticker-sheet octopus on every onboarding page — October 2, 2026
+
+- At the user's request, all four onboarding pages use the octopuses from the user's "Kawaii Red Octopus Sticker Sheet" as drawn, cut out of the sheet's dark glow background by `scripts/mascot/sticker_sheet.js`. Welcome: open eyes with cheeks; its blink frame is the same octopus with only the eyes swapped for the sheet's closed eyes, so the body doesn't jump. "Say it naturally": the winking, talking octopus with the same bubbles and arrow. "Learn as you go": the plain smiling octopus, its raised arms holding the two cards' lower edges (cards slightly taller; text spots unchanged). "You're ready": closed eyes and open smile. No Swift changes; `octopus-wave` also changes the Home header and dictionary easter egg.
+- The sheet art has no off-white sticker edge; its dark outline sits directly on the canvas in Dark Mode.
+- Validation: mock overlays confirmed every text spot stays clear of the octopus. The signed Debug build for the iPhone 16 succeeded, was installed and launched, and a `devicectl` screenshot of "Say it naturally" in Light Mode showed the text inside the bubbles. Other pages, Dark Mode, and other text sizes were not screenshot on device.
+
 ### Layout review fixes — October 1, 2026
 
 - The user reviewed a whole-app layout review (simulator screenshots of every screen) and approved its fixes and recommendations, with the switches kept red. Changes:
