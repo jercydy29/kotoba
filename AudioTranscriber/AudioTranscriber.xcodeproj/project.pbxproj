@@ -498,6 +498,8 @@
 			baseConfigurationReference = 6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ATTEST_ENVIRONMENT = production;
+				CODE_SIGN_ENTITLEMENTS = AudioTranscriber/AudioTranscriber.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEFINES_MODULE = YES;

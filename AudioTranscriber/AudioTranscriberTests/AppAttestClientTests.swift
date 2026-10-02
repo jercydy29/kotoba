@@ -87,7 +87,7 @@ final class AppAttestClientTests: XCTestCase {
         state = AttestTestState()
         AttestTestProtocol.state = state
         client = AppAttestClient(session: session, service: service, defaults: defaults,
-                                baseURL: URL(string: "https://test.invalid/api")!, useDebugAuthentication: false, subscriptionProvider: { nil })
+                                baseURL: URL(string: "https://test.invalid/api")!, subscriptionProvider: { nil })
     }
 
     override func tearDown() {
@@ -130,7 +130,7 @@ final class AppAttestClientTests: XCTestCase {
 
     func testSubscriptionProofAndStableRequestIDAreInsideSignedPayload() async throws {
         client = AppAttestClient(session: session, service: service, defaults: defaults,
-                                baseURL: URL(string: "https://test.invalid/api")!, useDebugAuthentication: false,
+                                baseURL: URL(string: "https://test.invalid/api")!,
                                 subscriptionProvider: { "verified-storekit-jws" })
         state.statuses = [401, 200]
         _ = try await client.data(for: request(), body: Data("{}".utf8))

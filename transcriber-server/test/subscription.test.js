@@ -34,7 +34,6 @@ test("verified Pro passes the old daily cap; burst safeguard applies across devi
     assert.equal(await reserveTranslation(request, response()), null);
     assert.equal(request.translationReservation, undefined);
   }
-  assert.equal((await checkRateLimit(request, "translate:mini")).allowed, false);
 });
 
 test("inactive, refunded, wrong-product and unverified subscriptions cannot grant Pro", async () => {

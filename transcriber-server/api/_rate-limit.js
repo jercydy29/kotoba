@@ -3,7 +3,6 @@ import { recordTiming, setTimingMetadata, startTiming } from "./_timing.js";
 
 const DEFAULT_LIMITS = {
   "translate:standard": 20,
-  "translate:mini": 60,
   "suggest-reply": 40,
 };
 

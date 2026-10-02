@@ -756,7 +756,6 @@ async function handleTranslation(req, res) {
     sourceLanguage,
     showVocabulary,
     includeDebug,
-    tier,
     stream,
     warmup,
   } = req.body || {};
@@ -785,7 +784,7 @@ async function handleTranslation(req, res) {
   setTimingMetadata(req, {
     provider: AI_PROVIDER,
     model: AI_MODEL,
-    tier: tier === "mini" ? "mini" : "standard",
+    tier: "standard",
     streaming: stream === true,
   });
 
@@ -816,7 +815,7 @@ async function handleTranslation(req, res) {
   const subscriptionResponse = await authorizeSubscription(req, res);
   if (subscriptionResponse) return subscriptionResponse;
   const rateLimitStartedAt = startTiming();
-  const rateLimit = await checkRateLimit(req, `translate:${tier === "mini" ? "mini" : "standard"}`);
+  const rateLimit = await checkRateLimit(req, "translate:standard");
   recordTiming(req, "rate_limit_ms", rateLimitStartedAt);
   sendRateLimitHeaders(res, rateLimit);
   if (rateLimit.unavailable) {

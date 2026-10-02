@@ -169,7 +169,6 @@ struct ContentView: View {
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
-    private let rewardedOverflow = RewardedOverflow()
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @State private var showLanguagePicker = false
     @State private var showPaywall = false
@@ -1728,26 +1727,13 @@ struct ContentView: View {
             return
         }
 
-        let tier: String
         let requestGate = featureGate
-        if consumeUsage {
-            switch requestGate.routeForTranslation(quota: freeTranslationQuota, overflow: rewardedOverflow) {
-            case .standard:
-                tier = "standard"
-            case .mini:
-                tier = "mini"
-            case .needsReward, .paywall:
-                // TODO(piece D): show the rewarded-ad offer sheet for `.needsReward`
-                // once AdMob is wired; for now both fall back to the paywall.
-                refreshFreeTranslationQuota()
-                showPaywall = true
-                return
-            }
+        if consumeUsage, requestGate.translationDecision(quota: freeTranslationQuota) == .paywall {
             refreshFreeTranslationQuota()
-        } else {
-            tier = "standard"
-            refreshFreeTranslationQuota()
+            showPaywall = true
+            return
         }
+        refreshFreeTranslationQuota()
 
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: resetOutput)
@@ -1758,7 +1744,6 @@ struct ContentView: View {
                 context: customContext,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
-                tier: tier,
                 resetOutput: resetOutput
             )
 
@@ -1767,11 +1752,7 @@ struct ContentView: View {
             guard !translationService.translatedText.isEmpty else { return }
 
             if consumeUsage {
-                requestGate.recordSuccessfulTranslation(
-                    route: tier == "mini" ? .mini : .standard,
-                    quota: freeTranslationQuota,
-                    overflow: rewardedOverflow
-                )
+                requestGate.recordSuccessfulTranslation(quota: freeTranslationQuota)
                 refreshFreeTranslationQuota()
             }
             translationCache[cacheKey] = translationService.translatedText

@@ -6,7 +6,7 @@ Vercel API functions for Kotoba translation and reply suggestions.
 
 Set these variables in the Vercel project before deploying production builds:
 
-- `DEEPSEEK_API_KEY`: DeepSeek API key. Every translation and reply request uses one model, `deepseek-flash` (DeepSeek-V4.1-Flash), set in `api/_ai.js`. There is no provider switch, model override, or fallback model; the mini tier only changes rate limits. `AI_PROVIDER`, `OPENAI_API_KEY`, `DEEPSEEK_MODEL`, and `DEEPSEEK_MINI_MODEL` are no longer read and can be removed from Vercel.
+- `DEEPSEEK_API_KEY`: DeepSeek API key. Every translation and reply request uses one model, `deepseek-flash` (DeepSeek-V4.1-Flash), set in `api/_ai.js`. There is no provider switch, model override, or fallback model. `AI_PROVIDER`, `OPENAI_API_KEY`, `DEEPSEEK_MODEL`, and `DEEPSEEK_MINI_MODEL` are no longer read and can be removed from Vercel.
 - `APP_SECRET`: current shared app secret. This is temporary and should be removed after App Attest is live.
 - `UPSTASH_REDIS_REST_URL`: Upstash Redis REST URL from the Vercel Upstash integration.
 - `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST token from the Vercel Upstash integration.
@@ -26,9 +26,9 @@ Prefer the `UPSTASH_REDIS_*` names for new setup.
 
 Verified Pro subscriptions have **unlimited translations**, with a shared burst safeguard of 30 provider requests per minute across translation/reply endpoints and devices presenting the same subscription. There is no Pro daily allowance. HTTP 429 asks the client to retry after the returned `resetSeconds`.
 
-Free devices have five successful translations per UTC day, shared across standard and mini model tiers. In-flight work reserves a slot atomically; errors and disconnects release it. A function terminated without cleanup leaves a reservation for at most ten minutes. Completion is charged before the successful response is emitted; a network failure after that commit may still consume a credit. Retrying the same signed `requestId` returns 409 after success or while in progress, preventing duplicate provider calls. Context changes that require another provider response count; cached responses do not.
+Free devices have five successful translations per UTC day. In-flight work reserves a slot atomically; errors and disconnects release it. A function terminated without cleanup leaves a reservation for at most ten minutes. Completion is charged before the successful response is emitted; a network failure after that commit may still consume a credit. Retrying the same signed `requestId` returns 409 after success or while in progress, preventing duplicate provider calls. Context changes that require another provider response count; cached responses do not.
 
-Additional free-user abuse limits count attempts: 20 standard requests/day, 60 mini requests/day, and 40 reply requests/day. Override these with `RATE_LIMIT_TRANSLATE_STANDARD`, `RATE_LIMIT_TRANSLATE_MINI`, and `RATE_LIMIT_SUGGEST_REPLY`. These attempt limits are separate from the five successful translations. Rewarded ads are not enabled: client-created mini credits do not grant extra server allowance.
+Additional free-user abuse limits count attempts: 20 translation requests/day and 40 reply requests/day. Override these with `RATE_LIMIT_TRANSLATE_STANDARD` and `RATE_LIMIT_SUGGEST_REPLY`. These attempt limits are separate from the five successful translations. Version 1 has no rewarded ads; the old `tier: "mini"` request field is ignored.
 
 Quota identity comes only from verified App Attest. Shared-secret development callers share a development quota; require App Attest in production. Device quotas do not provide account-level enforcement across reinstalls or newly generated device keys.
 

@@ -390,7 +390,7 @@ test("translate allows a standard request", async () => {
   assert.equal(res.headers["RateLimit-Limit"], "20");
 });
 
-test("translate allows a mini request", async () => {
+test("translate ignores the retired mini tier", async () => {
   setTestEnv();
   const calls = [];
   installTranslationMock(calls);
@@ -405,10 +405,7 @@ test("translate allows a mini request", async () => {
 
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
-  // Mini keeps its own rate limit but uses the same model.
-  assert.equal(calls[0].model, "deepseek-flash");
-  assert.equal(res.payload.debug.model, "deepseek-flash");
-  assert.equal(res.headers["RateLimit-Limit"], "60");
+  assert.equal(res.headers["RateLimit-Limit"], "20");
 });
 
 test("translate always uses deepseek-flash and ignores old provider and model settings", async () => {
@@ -1146,23 +1143,6 @@ test("unverified app attest key headers cannot reset IP quota", async () => {
   }));
   assert.equal(first.statusCode, 200);
   assert.equal(second.statusCode, 429);
-});
-
-test("translate rate limits mini requests separately", async () => {
-  setTestEnv();
-  process.env.RATE_LIMIT_TRANSLATE_MINI = "1";
-  const calls = [];
-  installTranslationMock(calls);
-  const headers = { authorization: "Bearer test-secret" };
-
-  const first = await call(translateHandler, makeReq({ body: { text: "hello", tier: "mini" }, headers }));
-  const second = await call(translateHandler, makeReq({ body: { text: "again", tier: "mini" }, headers }));
-
-  assert.equal(first.statusCode, 200);
-  assert.equal(second.statusCode, 429);
-  assert.equal(second.payload.detail, "rate_limited");
-  assert.equal(second.payload.limit, 1);
-  assert.equal(calls.length, 1);
 });
 
 test("suggest reply keeps explicit tone separate from custom context", async () => {

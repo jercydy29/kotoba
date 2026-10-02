@@ -26,7 +26,7 @@
   - [x] Add Debug-only shared-secret fallback for personal-team device testing.
   - [x] Keep Debug fallback secret out of Release binaries.
 
-- [ ] Remove Debug fallback before production App Attest enforcement.
+- [x] Remove Debug fallback before production App Attest enforcement (2026-10-02: Debug builds now use App Attest in the production environment, like Release).
 
 ## Backend Tests
 
@@ -45,12 +45,12 @@
 
 - [x] Set up Upstash Redis in Vercel (2026-09-29, `upstash-kv-crimson-book`).
 - [x] Add Redis env vars to Vercel: the integration set `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the server also accepts.
-- [ ] Add App Attest env vars to Vercel:
-  - [ ] `APP_ATTEST_TEAM_ID`
-  - [ ] `APP_ATTEST_BUNDLE_ID`
-  - [ ] `APP_ATTEST_ALLOW_DEVELOPMENT`
-- [ ] Keep `APP_ATTEST_REQUIRED=false` until the new iOS build is tested on a real device.
-- [ ] After real-device verification, set `APP_ATTEST_REQUIRED=true`.
+- [x] Add App Attest env vars to Vercel (present in production on 2026-10-02):
+  - [x] `APP_ATTEST_TEAM_ID`
+  - [x] `APP_ATTEST_BUNDLE_ID`
+  - [x] `APP_ATTEST_ALLOW_DEVELOPMENT`
+- [x] Keep `APP_ATTEST_REQUIRED=false` until the new iOS build is tested on a real device (a Release build with a sandbox Pro purchase worked on the iPhone 16, October 2).
+- [ ] After real-device verification, set `APP_ATTEST_REQUIRED=true`. On October 2 production still accepted the old shared secret. The owner has to change this variable; Claude is not permitted to write Vercel secrets.
 
 ## Backend Deploy
 
@@ -74,13 +74,13 @@
 
 ## Monetization / v1 Scope
 
-- [ ] Decide whether rewarded ads ship in v1.
-- [ ] Either finish rewarded ads and connect reward credits to backend mini quota, or remove rewarded-credit logic for v1.
+- [x] Decide whether rewarded ads ship in v1: no (October 2, 2026).
+- [x] Removed the rewarded-credit logic from the app and the `translate:mini` tier from the server (October 2, 2026).
 
 ## iOS Release Prep
 
 - [ ] Consolidate iOS work onto `main`.
-- [ ] Configure App Store subscriptions.
+- [x] Configure App Store subscriptions (September 30 to October 1, 2026; each plan still needs a review screenshot).
 - [ ] Configure TestFlight build metadata.
 - [ ] Run Release archive.
 - [ ] Run full smoke test on physical device.
@@ -102,10 +102,10 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [ ] Confirm `ekimheng.apps@gmail.com` receives mail (the support address in the app, privacy page, and website).
 - [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
 - [ ] Confirm export compliance: `NO` assumes only exempt encryption (HTTPS, App Attest). ML Kit's SSZipArchive dependency includes AES zip support that Kotoba doesn't use.
-- [ ] After the app exists in App Store Connect, set `SubscriptionLinks.appStoreID` to show the rating row.
+- [ ] After the app exists in App Store Connect, set `SubscriptionLinks.appStoreID` to show the rating row (the app ID is 6817398004).
 - [ ] App Store Connect: Privacy Policy URL; leave the custom EULA empty (Apple standard EULA) and mention it in the description; both subscriptions attached to the first version for review.
 - [ ] App Store Connect App Privacy answers (tracking: No):
   - Linked to you: Identifiers › Device ID (App Functionality, Analytics); Purchases › Purchase History (App Functionality).
   - Not linked: User Content › Other User Content (App Functionality, Analytics); Usage Data › Product Interaction; Diagnostics › Performance Data, Other Diagnostic Data; Other Data (all Analytics and App Functionality, from Google ML Kit).
   - Compare with Xcode's privacy report (Organizer › archive › Generate Privacy Report) before submitting.
-- [ ] Decide on rewarded ads before adding AdMob: it would change tracking, ATT, the manifest, and the policy.
+- [x] No rewarded ads or AdMob in v1, so tracking, ATT, the manifest, and the policy stay as they are.

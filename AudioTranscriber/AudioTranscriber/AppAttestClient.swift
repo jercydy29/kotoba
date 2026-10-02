@@ -46,7 +46,6 @@ actor AppAttestClient {
     private let service: AppAttestServicing
     private let session: URLSession
     private let defaults: UserDefaults
-    private let useDebugAuthentication: Bool
     private let subscriptionProvider: @Sendable () async -> String?
     private var registrationTask: Task<String, Error>?
     private var requestInFlight = false
@@ -57,7 +56,6 @@ actor AppAttestClient {
         service: AppAttestServicing = DCAppAttestService.shared,
         defaults: UserDefaults = .standard,
         baseURL: URL = URL(string: "https://transcriber-gamma.vercel.app/api")!,
-        useDebugAuthentication: Bool? = nil,
         subscriptionProvider: @escaping @Sendable () async -> String? = { await AppAttestClient.currentSubscription() }
     ) {
         self.session = session
@@ -65,11 +63,6 @@ actor AppAttestClient {
         self.defaults = defaults
         self.baseURL = baseURL
         self.subscriptionProvider = subscriptionProvider
-        #if DEBUG
-        self.useDebugAuthentication = useDebugAuthentication ?? true
-        #else
-        self.useDebugAuthentication = false
-        #endif
     }
 
     // Serialize signing through response headers. Actor isolation alone allows
@@ -158,13 +151,6 @@ actor AppAttestClient {
 
     private func authenticate(_ original: URLRequest, body: Data) async throws -> (URLRequest, String?) {
         var request = original
-        #if DEBUG
-        if useDebugAuthentication {
-            request.httpBody = body
-            request.setValue("Bearer transcriber-app-2026", forHTTPHeaderField: "Authorization")
-            return (request, nil)
-        }
-        #endif
         guard service.isSupported else { throw AppAttestClientError.unsupported }
         guard var object = try JSONSerialization.jsonObject(with: body) as? [String: Any],
               request.httpMethod == "POST", let path = request.url?.path else {
