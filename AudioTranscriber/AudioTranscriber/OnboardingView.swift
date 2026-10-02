@@ -80,7 +80,7 @@ private struct OnboardingWelcomePage: View {
     var body: some View {
         OnboardingPageLayout(
             title: "Welcome to Kotoba",
-            message: "Say what you mean in natural Japanese, and learn the words as you go."
+            message: "Your pocket helper for real-life Japanese. Say what you mean the way people really talk, and pick up new words along the way."
         ) { size in
             ZStack {
                 Image(isBlinking ? "octopus-wave-blink" : "octopus-wave")
@@ -271,7 +271,7 @@ private struct OnboardingReadyPage: View {
     var body: some View {
         OnboardingPageLayout(
             title: "You're ready",
-            message: "Say it naturally, and learn as you go."
+            message: "Type or speak your first sentence to try it. Words you save will wait for you in your flashcards."
         ) { size in
             // Drawn at the waving octopus's size and height, so it lines up with page one.
             Image("octopus-cheer")

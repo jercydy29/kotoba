@@ -120,6 +120,11 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 - The sheet art has no off-white sticker edge; its dark outline sits directly on the canvas in Dark Mode.
 - Validation: mock overlays confirmed every text spot stays clear of the octopus. The signed Debug build for the iPhone 16 succeeded, was installed and launched, and a `devicectl` screenshot of "Say it naturally" in Light Mode showed the text inside the bubbles. Other pages, Dark Mode, and other text sizes were not screenshot on device.
 
+### Longer onboarding messages — October 2, 2026
+
+- The user found the Welcome and "You're ready" messages too short next to pages 2 and 3, and picked new wording from two choices each. Welcome: "Your pocket helper for real-life Japanese. Say what you mean the way people really talk, and pick up new words along the way." "You're ready": "Type or speak your first sentence to try it. Words you save will wait for you in your flashcards."
+- Validation: the signed Debug build for the iPhone 16 succeeded and was installed and launched. The new text was not screenshot on device.
+
 ### Layout review fixes — October 1, 2026
 
 - The user reviewed a whole-app layout review (simulator screenshots of every screen) and approved its fixes and recommendations, with the switches kept red. Changes:
