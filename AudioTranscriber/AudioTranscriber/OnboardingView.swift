@@ -8,8 +8,10 @@ enum KotobaOnboarding {
     static let aiConsentKey = "aiProcessingConsent"
 }
 
-/// Four short pages shown once on first launch. The octopus is the mascot's first-launch
-/// moment; every loop stops with Reduce Motion, and the last page asks for AI permission.
+/// Four short pages shown once on first launch, styled like the landing page: a framed,
+/// tinted artwork, an uppercase label, a condensed title, and light body text. The octopus
+/// is the mascot's first-launch moment; every loop stops with Reduce Motion, and the last
+/// page asks for AI permission.
 struct OnboardingView: View {
     /// Called when onboarding ends; `true` when the user allowed AI processing.
     let onFinish: (Bool) -> Void
@@ -24,9 +26,10 @@ struct OnboardingView: View {
         let isLastPage = page == pageCount - 1
         VStack(spacing: 0) {
             HStack {
+                OnboardingCounter(count: pageCount, current: page)
                 Spacer()
                 Button("Skip") { go(to: pageCount - 1) }
-                    .buttonStyle(.kotobaTertiary)
+                    .buttonStyle(OnboardingSkipButtonStyle())
                     .opacity(isLastPage ? 0 : 1)
                     .disabled(isLastPage)
                     .accessibilityHidden(isLastPage)
@@ -42,14 +45,12 @@ struct OnboardingView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
 
-            VStack(spacing: 16) {
-                OnboardingPageDots(count: pageCount, current: page)
-
+            VStack(spacing: 14) {
                 Button(isLastPage ? "Start" : "Continue") {
                     // On the last page, continuing is the agreement, as the line below says.
                     if isLastPage { onFinish(true) } else { go(to: page + 1) }
                 }
-                .buttonStyle(.kotobaPrimary)
+                .buttonStyle(OnboardingPrimaryButtonStyle())
                 // At accessibility text sizes the line is too tall to hold empty on every
                 // page, so there the pages keep that room for their own text.
                 if isLastPage || !dynamicTypeSize.isAccessibilitySize {
@@ -60,9 +61,10 @@ struct OnboardingView: View {
                 }
             }
             .kotobaPageInsets()
+            .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .background(KotobaTheme.canvas.ignoresSafeArea())
+        .background(OnboardingStyle.canvas.ignoresSafeArea())
     }
 
     private func go(to newPage: Int) {
@@ -79,6 +81,9 @@ private struct OnboardingWelcomePage: View {
 
     var body: some View {
         OnboardingPageLayout(
+            number: 1,
+            label: "Welcome",
+            tint: OnboardingStyle.peach,
             title: "Welcome to Kotoba",
             message: "Your pocket helper for real-life Japanese. Say what you mean the way people really talk, and pick up new words along the way."
         ) { size in
@@ -127,6 +132,9 @@ private struct OnboardingTranslatePage: View {
     var body: some View {
         let example = Self.examples[exampleIndex]
         OnboardingPageLayout(
+            number: 2,
+            label: "Translate",
+            tint: OnboardingStyle.sky,
             title: "Say it naturally",
             message: "Type or speak in your language. Kotoba gives you the Japanese people actually say, in the tone you pick: casual, polite, keigo, or Osaka-ben."
         ) { size in
@@ -199,6 +207,9 @@ private struct OnboardingLearnPage: View {
     var body: some View {
         let entry = Self.words[wordIndex]
         OnboardingPageLayout(
+            number: 3,
+            label: "Learn",
+            tint: OnboardingStyle.mint,
             title: "Learn as you go",
             message: "Every translation comes with readings and key words. Save them as flashcards and practice later."
         ) { size in
@@ -270,6 +281,9 @@ private struct OnboardingReadyPage: View {
 
     var body: some View {
         OnboardingPageLayout(
+            number: 4,
+            label: "Ready",
+            tint: OnboardingStyle.butter,
             title: "You're ready",
             message: "Type or speak your first sentence to try it. Words you save will wait for you in your flashcards."
         ) { size in
@@ -356,44 +370,136 @@ private enum OnboardingInk {
     static let secondary = Color(red: 0.40, green: 0.39, blue: 0.37)
 }
 
-/// Art on top, then a title and message. The art shrinks to leave room for large text. Every
-/// page's art gets the same fixed slot, so the art and title don't move between pages.
+/// The landing page's palette for onboarding: an off-white page and flat artwork tints.
+/// The tints are artwork backgrounds, so they stay the same in Dark Mode, like the art.
+private enum OnboardingStyle {
+    static let canvas = Color(uiColor: UIColor(light: 0xFAFAFA, dark: 0x191919))
+    static let peach = Color(red: 1.0, green: 0.776, blue: 0.659)      // #FFC6A8
+    static let sky = Color(red: 0.722, green: 0.827, blue: 0.984)      // #B8D3FB
+    static let mint = Color(red: 0.725, green: 0.890, blue: 0.792)     // #B9E3CA
+    static let butter = Color(red: 1.0, green: 0.890, blue: 0.604)     // #FFE39A
+    /// Kotoba red. White text on it measures 5.9:1 in both appearances.
+    static let brand = Color(red: 0.702, green: 0.227, blue: 0.212)    // #B33A36
+    static let brandPressed = Color(red: 0.557, green: 0.165, blue: 0.153) // #8E2A27
+    static let artRadius: CGFloat = 10
+}
+
+/// A framed, tinted artwork on top, then an uppercase label, a condensed title, and a
+/// light message, like an entry on the landing page. The frame gets the same slot on
+/// every page, so the art and title don't move between pages.
 private struct OnboardingPageLayout<Art: View>: View {
+    let number: Int
+    let label: String
+    let tint: Color
     let title: String
     let message: String
     var link: (label: String, url: URL)? = nil
     @ViewBuilder let art: (CGFloat) -> Art
+    /// The divider in the label grows with the label's text.
+    @ScaledMetric(relativeTo: .footnote) private var dividerHeight: CGFloat = 12
 
     var body: some View {
         GeometryReader { proxy in
-            let artSize = min(proxy.size.width * 0.7, proxy.size.height * 0.46, 300)
+            let frameHeight = min(proxy.size.width * 0.74, proxy.size.height * 0.5, 400)
+            let artSize = frameHeight * 0.86
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    art(artSize)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: artSize)
-                        .padding(.bottom, 20)
-                        .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: OnboardingStyle.artRadius, style: .continuous)
+                            .fill(tint)
+                            .shadow(color: .black.opacity(0.1), radius: 10, y: 8)
+                        art(artSize)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: frameHeight)
+                    .accessibilityHidden(true)
+
+                    HStack(spacing: 10) {
+                        Text(String(format: "%02d", number))
+                            .monospacedDigit()
+                        Rectangle()
+                            .fill(KotobaTheme.textPrimary)
+                            .frame(width: 1, height: dividerHeight)
+                        Text(label)
+                    }
+                    .kotobaFont(.label)
+                    .foregroundStyle(KotobaTheme.textPrimary)
+                    .padding(.top, 24)
+                    .accessibilityHidden(true)
+
                     Text(title)
-                        .kotobaFont(.rootTitle)
+                        .kotobaFont(KotobaTextStyle.rootTitle.weight(.regular))
                         .foregroundStyle(KotobaTheme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 8)
                     Text(message)
                         .kotobaFont(.body)
                         .foregroundStyle(KotobaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
                     if let link {
                         Link(link.label, destination: link.url)
                             .kotobaFont(.control)
                             .foregroundStyle(KotobaTheme.link)
                             .minimumTapTarget()
+                            .padding(.top, 8)
                     }
                 }
+                .padding(.top, 8)
+                .padding(.bottom, 12)
                 .frame(minHeight: proxy.size.height, alignment: .top)
                 .kotobaPageInsets()
                 .kotobaReadingWidth()
             }
         }
+    }
+}
+
+/// "01 / 04": the page position as a small uppercase label, in place of page dots.
+private struct OnboardingCounter: View {
+    let count: Int
+    let current: Int
+
+    var body: some View {
+        Text("\(String(format: "%02d", current + 1)) / \(String(format: "%02d", count))")
+            .monospacedDigit()
+            .kotobaFont(.label)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .accessibilityLabel("Page \(current + 1) of \(count)")
+    }
+}
+
+/// The landing page's button: Kotoba red with white uppercase condensed text.
+private struct OnboardingPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .kotobaFont(KotobaTextStyle.button.weight(.semibold))
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(configuration.isPressed ? OnboardingStyle.brandPressed : OnboardingStyle.brand,
+                        in: RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: KotobaTheme.controlRadius, style: .continuous))
+            .animation(.easeOut(duration: configuration.isPressed ? 0.09 : (reduceMotion ? 0.1 : 0.14)), value: configuration.isPressed)
+    }
+}
+
+/// Skip as a small uppercase text link with a full 44 pt target.
+private struct OnboardingSkipButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .kotobaFont(.label)
+            .underline(configuration.isPressed)
+            .foregroundStyle(KotobaTheme.textPrimary)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
     }
 }
 
@@ -419,24 +525,6 @@ private struct OnboardingSparkle: View {
                 guard await OnboardingMotionKey.pause(UInt64(delay * 1_000_000_000)) else { return }
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isBright = true }
             }
-    }
-}
-
-private struct OnboardingPageDots: View {
-    let count: Int
-    let current: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<count, id: \.self) { index in
-                Capsule()
-                    .fill(index == current ? KotobaTheme.textPrimary : KotobaTheme.separator)
-                    .frame(width: index == current ? 18 : 6, height: 6)
-            }
-        }
-        .animation(KotobaMotion.quick(KotobaMotion.reduceMotion), value: current)
-        .accessibilityElement()
-        .accessibilityLabel("Page \(current + 1) of \(count)")
     }
 }
 

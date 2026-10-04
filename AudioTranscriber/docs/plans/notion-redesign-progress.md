@@ -309,6 +309,34 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   at 1440 and 390 px: no overflow, no console errors, zero axe violations.
 - Evidence: `output/landing-chromatic-journal/`. Local only; not deployed.
 
+## App typography and onboarding — landing page style, October 5, 2026
+
+- User asked to redesign onboarding in the landing page's style and to change the whole
+  app's fonts to the landing page's. Myriad Pro cannot be embedded in an App Store app
+  under a desktop license, so the user chose Source Sans 3 as its stand-in. Work is on
+  branch `onboarding-redesign`, started from `chromatic-journal` (`2b51a3b`).
+- Fonts: bundled Roboto Condensed (Regular, Medium, SemiBold, Bold), Source Sans 3
+  (Light, Regular, Medium, SemiBold, Bold), and Barlow Condensed (Medium, SemiBold, Bold)
+  as static TTFs from Google Fonts with their OFL licenses (`Fonts/FONT-SOURCES.txt`);
+  removed Inter. `KotobaTextStyle` gained a family: titles and buttons use Roboto
+  Condensed, text roles Source Sans 3 (1 pt larger than the Inter sizes; body Light 18),
+  tags and the new `label` role Barlow Condensed in capitals. Bold Text still raises each
+  face one step; families map missing weights to their closest face; the Hiragino Sans
+  cascade is unchanged. All call sites pick this up through the shared roles.
+- Onboarding: same four pages, copy, animations, Skip/Continue/Start flow, and AI
+  agreement. New look: #FAFAFA page (dark canvas in Dark Mode), each pose in a framed
+  flat tint with a soft shadow, "01 | Welcome" label, Roboto Condensed title, Source Sans
+  3 Light message, "01 / 04" counter, uppercase Skip link, Kotoba-red uppercase button
+  (white on #B33A36, 5.9:1 in both appearances).
+- Verified on the isolated Pods-free simulator copy (Kotoba UI QA, iOS 27; ML Kit
+  excluded as before): `KotobaDesignSystemTests` 16/16 pass, including face
+  registration, role families, Bold Text steps, Dynamic Type scaling, Hiragino fallback,
+  other-script cascade, and contrast. Screenshots: all four pages in light, three in
+  dark, the Learn page at Accessibility XXXL (scrolls, divider scales), and Home with the
+  new fonts. A scratch-only environment switch picked the start page; it is not in the
+  product code. Not yet checked: every other screen at large text after the font change,
+  VoiceOver, physical iPhone.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
