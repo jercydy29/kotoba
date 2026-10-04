@@ -3,10 +3,10 @@
 The landing page on branch `chromatic-journal` applies the saved Chromatic Journal
 design study (Basic Apple Guy, inspected October 4, 2026): a #fafafa journal canvas,
 a two-column grid of peer entries with 3:2 rounded, softly shadowed artwork, condensed
-uppercase metadata and titles, Myriad Pro body copy, a compact gradient ribbon, and
+uppercase metadata and titles, Myriad Pro body copy, a compact flat Kotoba-red ribbon, and
 one centered reading column for plans and questions. Color comes from Kotoba's own
 material: App Store captures, mascot poses, and the live samples, each on its own
-gradient. The app samples keep Inter and Lucide. The iOS app design is unchanged.
+flat tint (gradients removed at the user's request, October 4, 2026). The app samples keep Inter and Lucide. The iOS app design is unchanged.
 The study guide lives in the design-study skill (`references/chromatic-journal.md`);
 no reference artwork, logos, or page code was copied.
 

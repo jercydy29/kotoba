@@ -88,9 +88,9 @@ rt { font-size: .52em; font-weight: 400; }
 .header-link .icon { width: 18px; height: 18px; }
 .menu-toggle { display: none; }
 
-/* A narrow announcement ribbon carries the page's loudest color. */
+/* A narrow announcement ribbon carries the page's loudest color, as one flat Kotoba red. */
 main { padding-top: var(--header); }
-.ribbon { display: block; color: #fff; background: linear-gradient(100deg, #6e1f1d 0%, #a8312e 30%, #c2453a 58%, #a13a4f 82%, #5e2a4c 100%); }
+.ribbon { display: block; color: #fff; background: #b33a36; }
 .ribbon-inner { display: flex; align-items: center; gap: 22px; min-height: 84px; padding-block: 10px; }
 .ribbon-mascot { width: 66px; flex: none; filter: drop-shadow(0 3px 6px rgb(0 0 0 / 22%)); }
 .ribbon-text { font-size: 1.1705rem; letter-spacing: .04em; text-transform: uppercase; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 6px; transition: text-decoration-color 140ms ease; }
@@ -118,13 +118,14 @@ main { padding-top: var(--header); }
 .entry-text > p:not(.meta) { max-width: 34em; margin-top: 8px; color: var(--muted); }
 .entry .read-link { margin-top: 10px; }
 
-/* Authentic Kotoba material supplies the color: captures, mascot poses, live samples. */
-.art-peach { background: radial-gradient(120% 90% at 20% 0%, #ffe7d6 0%, #ffc6a8 46%, #f2907a 100%); }
-.art-sky { background: radial-gradient(120% 90% at 80% 0%, #e3efff 0%, #b8d3fb 48%, #7fa8ea 100%); }
-.art-sand { background: linear-gradient(160deg, #fbf1dc 0%, #f1d9a9 55%, #e6bf7e 100%); }
-.art-mint { background: linear-gradient(160deg, #e3f5ea 0%, #b9e3ca 55%, #86c9a6 100%); }
-.art-lilac { background: radial-gradient(110% 100% at 30% 10%, #f1ebff 0%, #d2c3f7 52%, #a690e6 100%); }
-.art-butter { background: radial-gradient(110% 100% at 70% 10%, #fff7d6 0%, #ffe39a 50%, #f7bf5c 100%); }
+/* Authentic Kotoba material supplies the color: captures, mascot poses, live samples,
+   each on a flat tint. */
+.art-peach { background: #ffc6a8; }
+.art-sky { background: #b8d3fb; }
+.art-sand { background: #f1d9a9; }
+.art-mint { background: #b9e3ca; }
+.art-lilac { background: #d2c3f7; }
+.art-butter { background: #ffe39a; }
 .art-shot { position: absolute; left: 50%; bottom: 0; width: 56%; height: 91%; transform: translateX(-50%); object-fit: cover; object-position: 50% 10%; border-radius: 14px 14px 0 0; box-shadow: 0 10px 30px rgb(40 20 10 / 18%); }
 .art-mascot { position: absolute; top: 50%; left: 50%; width: 42%; transform: translate(-50%, -50%); filter: drop-shadow(0 10px 14px rgb(60 30 30 / 18%)); }
 .art-live { display: flex; align-items: center; justify-content: center; aspect-ratio: auto; min-height: 100%; padding: clamp(24px, 3.4vw, 48px); overflow: visible; }

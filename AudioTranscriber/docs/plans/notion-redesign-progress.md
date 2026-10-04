@@ -284,7 +284,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   design study to the landing page, with the reference's exact fonts. The previous
   editorial work was committed first on `landing-notion-match` (`10de0b7`).
 - Rebuilt the page as a journal: translucent fixed header with app-icon mark and
-  uppercase Roboto Condensed navigation; a narrow Kotoba-red gradient ribbon; a short
+  uppercase Roboto Condensed navigation; a narrow Kotoba-red ribbon; a short
   two-column opening; six peer entries in a 3:2 framed grid (two App Store captures,
   the live translation and flashcard samples, two mascot poses), each with Barlow
   Condensed metadata, Roboto Condensed title, Myriad Pro Light excerpt, and an
@@ -304,7 +304,10 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   return work. Axe (WCAG 2 A/AA + best practice) reports zero violations at 1440 px.
   The only sub-44 px targets are inline links in FAQ answers. Not tested: 200% text,
   increased contrast, VoiceOver, physical iPhone.
-- Evidence: `output/landing-chromatic-journal/`. Local only; not committed or deployed.
+- Follow-up (user request): removed all gradients. The ribbon is flat #b33a36 and
+  each artwork frame uses one flat tint from its former gradient. Re-verified in Edge
+  at 1440 and 390 px: no overflow, no console errors, zero axe violations.
+- Evidence: `output/landing-chromatic-journal/`. Local only; not deployed.
 
 ## Implementation checklist
 
