@@ -278,6 +278,34 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   screenshots, plus layout/text-size/axe results. `node --check public/script.js` and
   `git diff --check` pass. Local implementation only; no deployment or commit.
 
+## Landing page — Chromatic Journal, October 4, 2026
+
+- User asked for a `chromatic-journal` branch applying the saved Chromatic Journal
+  design study to the landing page, with the reference's exact fonts. The previous
+  editorial work was committed first on `landing-notion-match` (`10de0b7`).
+- Rebuilt the page as a journal: translucent fixed header with app-icon mark and
+  uppercase Roboto Condensed navigation; a narrow Kotoba-red gradient ribbon; a short
+  two-column opening; six peer entries in a 3:2 framed grid (two App Store captures,
+  the live translation and flashcard samples, two mascot poses), each with Barlow
+  Condensed metadata, Roboto Condensed title, Myriad Pro Light excerpt, and an
+  underlined link; plans and FAQ in a 640 px reading column with uppercase Myriad
+  headings; quiet closing row and footer. Phones get one column and a full-screen menu.
+- Fonts: Myriad Pro Light/Regular/Semibold from user-supplied desktop files (subset,
+  WOFF2; web license unverified, see `public/assets/fonts/WEBSITE-FONTS.md`); Roboto
+  Condensed and Barlow Condensed from Google Fonts (OFL). Interactive samples keep Inter.
+- All existing copy, product claims, email/privacy/terms links, FAQ answers, and
+  sample behavior are unchanged. Added: "What works offline" opens its FAQ item; the
+  open mobile menu makes the page inert and focuses its first link. Entries ease in
+  on scroll where supported, starting at 40% opacity, skipped with reduced motion.
+- Verified with Playwright in Edge and WebKit 26.6 at 1440, 1100, 820, 390, and
+  320 px: no horizontal overflow, no console errors, measured type matches the study
+  (27.37/22.08 px titles, 18.73/17.01 px excerpts, 15.27 px nav). Tone switch,
+  dictionary dialog, flashcard reveal, FAQ deep link, and menu open/Escape/focus
+  return work. Axe (WCAG 2 A/AA + best practice) reports zero violations at 1440 px.
+  The only sub-44 px targets are inline links in FAQ answers. Not tested: 200% text,
+  increased contrast, VoiceOver, physical iPhone.
+- Evidence: `output/landing-chromatic-journal/`. Local only; not committed or deployed.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

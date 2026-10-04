@@ -27,8 +27,16 @@ const examples = {
 const menuButton = document.querySelector(".menu-toggle");
 const navigation = document.querySelector(".site-nav");
 
+const pageRegions = document.querySelectorAll("main, .site-footer");
+
+function setPageInert(inert) {
+  for (const region of pageRegions) region.inert = inert;
+  document.documentElement.dataset.menuOpen = String(inert);
+}
+
 function closeMenu({ restoreFocus = false } = {}) {
   navigation.dataset.open = "false";
+  setPageInert(false);
   menuButton.setAttribute("aria-expanded", "false");
   menuButton.setAttribute("aria-label", "Open menu");
   menuButton.querySelector("use").setAttribute("href", "assets/lucide.svg#list");
@@ -44,6 +52,8 @@ if (menuButton && navigation) {
     menuButton.setAttribute("aria-expanded", "true");
     menuButton.setAttribute("aria-label", "Close menu");
     menuButton.querySelector("use").setAttribute("href", "assets/lucide.svg#x");
+    setPageInert(true);
+    navigation.querySelector("a").focus();
   });
   navigation.addEventListener("click", event => {
     if (event.target.closest("a")) closeMenu();
@@ -51,8 +61,16 @@ if (menuButton && navigation) {
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && navigation.dataset.open === "true") closeMenu({ restoreFocus: true });
   });
-  window.matchMedia("(max-width: 839px)").addEventListener("change", () => closeMenu());
+  window.matchMedia("(max-width: 899px)").addEventListener("change", () => closeMenu());
 }
+
+// Links such as "What works offline" open the matching question.
+function openLinkedQuestion() {
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target instanceof HTMLDetailsElement) target.open = true;
+}
+openLinkedQuestion();
+window.addEventListener("hashchange", openLinkedQuestion);
 
 const translation = document.querySelector("[data-translation]");
 const toneButtons = document.querySelectorAll("[data-tone]");

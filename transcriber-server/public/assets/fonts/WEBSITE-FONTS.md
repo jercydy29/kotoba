@@ -1,28 +1,41 @@
 # Website typography
 
-Added October 4, 2026 for the user's requested editorial landing page. These fonts
-apply to the website; the iOS app and the website's product samples continue to use
-Inter.
+Updated October 4, 2026 for the Chromatic Journal landing page (branch
+`chromatic-journal`). The user asked for the reference site's exact fonts. These apply
+to the website only; the iOS app and the website's interactive product samples continue
+to use Inter.
 
 | File | Family | Role |
 | --- | --- | --- |
-| `newsreader-normal.woff2` | Newsreader, regular | Headings and wordmark |
-| `newsreader-italic.woff2` | Newsreader, italic | Display emphasis |
-| `ibm-plex-sans-latin.woff2` | IBM Plex Sans, weights 400–500 | Body copy, navigation, controls |
+| `myriad-pro-light.woff2` | Myriad Pro Light (300) | Body copy, excerpts, ribbon |
+| `myriad-pro-regular.woff2` | Myriad Pro Regular (400) | Uppercase reading-section headings, FAQ questions, links |
+| `myriad-pro-semibold.woff2` | Myriad Pro Semibold (600) | Declared for emphasis; not currently used |
+| `roboto-condensed-latin.woff2` | Roboto Condensed, variable 100–900 | Entry titles, hero, navigation, buttons |
+| `barlow-condensed-400.woff2`, `barlow-condensed-500.woff2` | Barlow Condensed | Uppercase metadata labels |
 
-Acquired from the official [Google Fonts CSS API](https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap).
+## Myriad Pro — license not verified
+
+Myriad Pro is a commercial Adobe typeface. The user supplied desktop OpenType files
+(`~/Downloads/myriad-pro`, no license file included). They were subset to Latin
+(U+0000–00FF plus common punctuation) and converted to WOFF2 with fontTools 4.x;
+glyph outlines were not modified. The fonts' OS/2 `fsType` is 8 (editable embedding),
+which concerns document embedding and does not grant web-hosting rights. Before this
+page is deployed publicly, confirm a Myriad Pro web-font license (for example from
+Adobe/Monotype) or switch to Adobe Fonts' hosted kit. Until then, treat these files as
+local-preview only.
+
+## Open fonts
+
+Roboto Condensed and Barlow Condensed were acquired from the official
+[Google Fonts CSS API](https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500&family=Barlow+Condensed:wght@400;500&display=swap).
 The WOFF2 files are the Latin subsets returned by fonts.gstatic.com, copied without
-conversion or modification. IBM Plex Sans 400 and 500 resolve to the same variable
-font; one shared local file avoids downloading it twice. Japanese uses the platform
-font cascade. Font files are served locally with `font-display: swap`; the page does
-not contact Google Fonts at runtime.
+modification. Roboto Condensed 400 and 500 resolve to one variable file. Licenses
+copied from the official Google Fonts repository: `Roboto-Condensed-OFL.txt` and
+`Barlow-Condensed-OFL.txt` (SIL Open Font License 1.1).
 
-Licenses copied from the official Google Fonts repository:
+Japanese uses the platform font cascade. All fonts are served locally with
+`font-display: swap`; the page does not contact Google Fonts or Adobe at runtime.
 
-- [Newsreader OFL](https://github.com/google/fonts/blob/main/ofl/newsreader/OFL.txt),
-  included as `Newsreader-OFL.txt`.
-- [IBM Plex Sans OFL](https://github.com/google/fonts/blob/main/ofl/ibmplexsans/OFL.txt),
-  included as `IBM-Plex-Sans-OFL.txt`.
-
-Both use the SIL Open Font License 1.1. The existing Inter source record and license
-remain in `INTER-SOURCE.txt` and `Inter-OFL.txt`.
+The previous editorial fonts (Newsreader, IBM Plex Sans) remain in this folder with
+their OFL licenses but are no longer referenced by `styles.css` on this branch. The
+existing Inter source record and license remain in `INTER-SOURCE.txt` and `Inter-OFL.txt`.
