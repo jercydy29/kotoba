@@ -2,9 +2,11 @@ import SwiftUI
 import UIKit
 
 // Kotoba's design layer. It follows the Notion-inspired system implemented in the
-// iPhone Inbox app (docs/design-reference/inbox): neutral semantic colors, Inter with
-// a Japanese (Hiragino Sans) cascade, Lucide outline icons, flat rows, small radii,
-// and restrained motion. Views use these roles, never raw colors or font names.
+// iPhone Inbox app (docs/design-reference/inbox): neutral semantic colors, Lucide outline
+// icons, flat rows, small radii, and restrained motion. Typography follows the landing
+// page (user decision, October 5, 2026): Roboto Condensed titles and buttons, Source Sans 3
+// text, Barlow Condensed labels, each with a Japanese (Hiragino Sans) cascade. Views use
+// these roles, never raw colors or font names.
 
 // MARK: - Color
 
@@ -150,24 +152,16 @@ enum KotobaChrome {
 
 // MARK: - Typography
 
-/// Inter faces bundled in `Fonts/` (Inter 4.1, SIL OFL 1.1).
+/// A weight step shared by the bundled families. Each family maps a step to its nearest
+/// bundled face, so a role can be re-weighted (or raised by Bold Text) in any family.
 enum KotobaFontWeight: Int, Comparable, CaseIterable {
-    case regular, medium, semibold, bold
+    case light, regular, medium, semibold, bold
 
-    var postScriptName: String {
-        switch self {
-        case .regular: return "Inter-Regular"
-        case .medium: return "Inter-Medium"
-        case .semibold: return "Inter-SemiBold"
-        case .bold: return "Inter-Bold"
-        }
-    }
-
-    /// The installed iOS Japanese face that follows Inter in the cascade. iOS ships
-    /// Hiragino Sans W3, W6, and W7; it is referenced, never bundled.
+    /// The installed iOS Japanese face that follows the Latin face in the cascade. iOS
+    /// ships Hiragino Sans W3, W6, and W7; it is referenced, never bundled.
     var japaneseFaceName: String {
         switch self {
-        case .regular, .medium: return "HiraginoSans-W3"
+        case .light, .regular, .medium: return "HiraginoSans-W3"
         case .semibold: return "HiraginoSans-W6"
         case .bold: return "HiraginoSans-W7"
         }
@@ -175,6 +169,7 @@ enum KotobaFontWeight: Int, Comparable, CaseIterable {
 
     var systemWeight: UIFont.Weight {
         switch self {
+        case .light: return .light
         case .regular: return .regular
         case .medium: return .medium
         case .semibold: return .semibold
@@ -190,44 +185,109 @@ enum KotobaFontWeight: Int, Comparable, CaseIterable {
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// A type role: base size at the default text setting, weight, the Dynamic Type
-/// style it scales with, and the extra line spacing that reaches its line height.
+/// The three families bundled in `Fonts/` (SIL OFL 1.1; see `Fonts/FONT-SOURCES.txt`).
+enum KotobaFontFamily: CaseIterable {
+    /// Roboto Condensed: page and detail titles, buttons.
+    case display
+    /// Source Sans 3: reading text, lists, controls, metadata.
+    case text
+    /// Barlow Condensed: short uppercase labels and tags.
+    case label
+
+    var familyName: String {
+        switch self {
+        case .display: return "Roboto Condensed"
+        case .text: return "Source Sans 3"
+        case .label: return "Barlow Condensed"
+        }
+    }
+
+    /// The weights bundled for this family.
+    var bundledWeights: [KotobaFontWeight] {
+        switch self {
+        case .display: return [.regular, .medium, .semibold, .bold]
+        case .text: return KotobaFontWeight.allCases
+        case .label: return [.medium, .semibold, .bold]
+        }
+    }
+
+    /// The bundled face for a weight step, or the closest one the family has.
+    func face(for weight: KotobaFontWeight) -> KotobaFontWeight {
+        if bundledWeights.contains(weight) { return weight }
+        return bundledWeights.min { abs($0.rawValue - weight.rawValue) < abs($1.rawValue - weight.rawValue) } ?? .regular
+    }
+
+    func postScriptName(_ weight: KotobaFontWeight) -> String {
+        let prefix: String
+        switch self {
+        case .display: prefix = "RobotoCondensed"
+        case .text: prefix = "SourceSans3"
+        case .label: prefix = "BarlowCondensed"
+        }
+        let suffix: String
+        switch face(for: weight) {
+        case .light: suffix = "Light"
+        case .regular: suffix = "Regular"
+        case .medium: suffix = "Medium"
+        case .semibold: suffix = "SemiBold"
+        case .bold: suffix = "Bold"
+        }
+        return "\(prefix)-\(suffix)"
+    }
+}
+
+/// A type role: family, base size at the default text setting, weight, the Dynamic Type
+/// style it scales with, and the extra line spacing that reaches its line height. Source
+/// Sans 3 sits about 1 pt smaller than Inter at the same size, so text roles are 1 pt
+/// larger than the blueprint's Inter sizes.
 struct KotobaTextStyle: Hashable {
+    var family: KotobaFontFamily = .text
     let size: CGFloat
     let weight: KotobaFontWeight
     let textStyle: UIFont.TextStyle
     let lineSpacing: CGFloat
     var tracking: CGFloat = 0
+    /// Labels and tags are set in capitals, like the landing page's metadata.
+    var uppercase = false
 
-    static let rootTitle = KotobaTextStyle(size: 32, weight: .bold, textStyle: .largeTitle, lineSpacing: 4, tracking: -0.4)
-    static let detailTitle = KotobaTextStyle(size: 24, weight: .semibold, textStyle: .title2, lineSpacing: 5)
+    static let rootTitle = KotobaTextStyle(family: .display, size: 34, weight: .medium, textStyle: .largeTitle, lineSpacing: 2, tracking: 0.3)
+    static let detailTitle = KotobaTextStyle(family: .display, size: 26, weight: .medium, textStyle: .title2, lineSpacing: 4, tracking: 0.4)
     /// The primary translated sentence or the front of a study card.
     static let learning = KotobaTextStyle(size: 22, weight: .medium, textStyle: .title2, lineSpacing: 6)
-    static let body = KotobaTextStyle(size: 17, weight: .regular, textStyle: .body, lineSpacing: 6)
-    static let sectionHeading = KotobaTextStyle(size: 16, weight: .semibold, textStyle: .headline, lineSpacing: 4)
-    static let listTitle = KotobaTextStyle(size: 16, weight: .medium, textStyle: .headline, lineSpacing: 4)
-    static let control = KotobaTextStyle(size: 15, weight: .medium, textStyle: .subheadline, lineSpacing: 4)
-    static let property = KotobaTextStyle(size: 15, weight: .regular, textStyle: .subheadline, lineSpacing: 4)
-    static let listPreview = KotobaTextStyle(size: 14, weight: .regular, textStyle: .subheadline, lineSpacing: 4)
-    static let meta = KotobaTextStyle(size: 13, weight: .regular, textStyle: .footnote, lineSpacing: 3)
-    static let tag = KotobaTextStyle(size: 12, weight: .medium, textStyle: .caption1, lineSpacing: 2)
+    /// Reading text, set light like the landing page's body copy.
+    static let body = KotobaTextStyle(size: 18, weight: .light, textStyle: .body, lineSpacing: 4, tracking: 0.2)
+    static let sectionHeading = KotobaTextStyle(size: 17, weight: .semibold, textStyle: .headline, lineSpacing: 4)
+    static let listTitle = KotobaTextStyle(size: 17, weight: .medium, textStyle: .headline, lineSpacing: 4)
+    static let control = KotobaTextStyle(size: 16, weight: .medium, textStyle: .subheadline, lineSpacing: 4)
+    /// Button labels: condensed, like the landing page's buttons and navigation.
+    static let button = KotobaTextStyle(family: .display, size: 17, weight: .medium, textStyle: .subheadline, lineSpacing: 2, tracking: 0.4)
+    static let property = KotobaTextStyle(size: 16, weight: .regular, textStyle: .subheadline, lineSpacing: 4)
+    static let listPreview = KotobaTextStyle(size: 15, weight: .regular, textStyle: .subheadline, lineSpacing: 4)
+    static let meta = KotobaTextStyle(size: 14, weight: .regular, textStyle: .footnote, lineSpacing: 3)
+    static let tag = KotobaTextStyle(family: .label, size: 13, weight: .medium, textStyle: .caption1, lineSpacing: 2, tracking: 0.4, uppercase: true)
+    /// A short uppercase label above a title, such as "01 | Welcome".
+    static let label = KotobaTextStyle(family: .label, size: 14, weight: .medium, textStyle: .footnote, lineSpacing: 2, tracking: 0.5, uppercase: true)
     /// Furigana above its word. Space for it is reserved by the ruby layout.
     static let ruby = KotobaTextStyle(size: 12, weight: .regular, textStyle: .caption1, lineSpacing: 0)
     /// A single kanji specimen; not ordinary body text.
     static let studyCharacter = KotobaTextStyle(size: 44, weight: .medium, textStyle: .largeTitle, lineSpacing: 0)
 
     func weight(_ weight: KotobaFontWeight) -> KotobaTextStyle {
-        KotobaTextStyle(size: size, weight: weight, textStyle: textStyle, lineSpacing: lineSpacing, tracking: tracking)
+        var style = KotobaTextStyle(family: family, size: size, weight: weight, textStyle: textStyle, lineSpacing: lineSpacing, tracking: tracking)
+        style.uppercase = uppercase
+        return style
     }
 
     func size(_ size: CGFloat) -> KotobaTextStyle {
-        KotobaTextStyle(size: size, weight: weight, textStyle: textStyle, lineSpacing: lineSpacing, tracking: tracking)
+        var style = KotobaTextStyle(family: family, size: size, weight: weight, textStyle: textStyle, lineSpacing: lineSpacing, tracking: tracking)
+        style.uppercase = uppercase
+        return style
     }
 }
 
-/// Which installed face should render CJK ideographs that Inter lacks.
+/// Which installed face should render CJK ideographs that the bundled families lack.
 enum KotobaScript: Hashable {
-    /// Japanese glyph forms (Hiragino Sans) follow Inter. The default: Kotoba's content is Japanese.
+    /// Japanese glyph forms (Hiragino Sans) follow the Latin face. The default: Kotoba's content is Japanese.
     case japanese
     /// No Japanese preference; iOS chooses, for example for Chinese or Korean source text.
     case system
@@ -248,13 +308,15 @@ enum KotobaFonts {
     private static var cache: [CacheKey: UIFont] = [:]
     private static let cacheLock = NSLock()
 
-    /// True only when every bundled Inter face registered from the app bundle.
-    static var interAvailable: Bool {
-        KotobaFontWeight.allCases.allSatisfy { UIFont(name: $0.postScriptName, size: 12) != nil }
+    /// True only when every bundled face of every family registered from the app bundle.
+    static var bundledFontsAvailable: Bool {
+        KotobaFontFamily.allCases.allSatisfy { family in
+            family.bundledWeights.allSatisfy { UIFont(name: family.postScriptName($0), size: 12) != nil }
+        }
     }
 
-    /// A scaled Inter font whose cascade renders Japanese in Hiragino Sans, then any other
-    /// script (Korean, Thai, Devanagari, Arabic, …) through the iOS cascade.
+    /// A scaled font in the role's family whose cascade renders Japanese in Hiragino Sans,
+    /// then any other script (Korean, Thai, Devanagari, Arabic, …) through the iOS cascade.
     static func uiFont(
         _ style: KotobaTextStyle,
         weight: KotobaFontWeight? = nil,
@@ -275,14 +337,15 @@ enum KotobaFonts {
 
         let traits = UITraitCollection(preferredContentSizeCategory: sizeCategory)
         let size = UIFontMetrics(forTextStyle: style.textStyle).scaledValue(for: style.size, compatibleWith: traits)
-        var descriptor = UIFontDescriptor(name: face.postScriptName, size: size)
+        let postScriptName = style.family.postScriptName(face)
+        var descriptor = UIFontDescriptor(name: postScriptName, size: size)
         if script == .japanese {
             descriptor = descriptor.addingAttributes([
                 .cascadeList: [UIFontDescriptor(name: face.japaneseFaceName, size: size)]
             ])
         }
         let font: UIFont
-        if UIFont(name: face.postScriptName, size: size) != nil {
+        if UIFont(name: postScriptName, size: size) != nil {
             font = UIFont(descriptor: descriptor, size: size)
         } else {
             font = UIFont.systemFont(ofSize: size, weight: face.systemWeight)
@@ -321,7 +384,7 @@ private struct KotobaTextModifier: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        content
+        let styled = content
             .font(Font(KotobaFonts.uiFont(
                 style,
                 weight: weight,
@@ -331,11 +394,17 @@ private struct KotobaTextModifier: ViewModifier {
             ) as CTFont))
             .lineSpacing(style.lineSpacing)
             .tracking(style.tracking)
+        // Only uppercase roles set a case: a nil case here would override a container's own.
+        if style.uppercase {
+            styled.textCase(.uppercase)
+        } else {
+            styled
+        }
     }
 }
 
 extension View {
-    /// Applies an Inter role with Dynamic Type, Bold Text, and the Japanese cascade.
+    /// Applies a type role with Dynamic Type, Bold Text, and the Japanese cascade.
     func kotobaFont(_ style: KotobaTextStyle, weight: KotobaFontWeight? = nil, script: KotobaScript = .japanese) -> some View {
         modifier(KotobaTextModifier(style: style, weight: weight, script: script))
     }
@@ -625,7 +694,7 @@ struct KotobaButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .kotobaFont(.control, weight: kind == .primary ? .semibold : .medium)
+            .kotobaFont(.button, weight: kind == .primary ? .semibold : .medium)
             .multilineTextAlignment(.center)
             .foregroundStyle(foreground)
             .padding(.horizontal, kind == .tertiary ? 4 : 16)
