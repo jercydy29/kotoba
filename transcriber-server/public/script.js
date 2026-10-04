@@ -3,59 +3,11 @@ document.documentElement.classList.add("js");
 const year = document.querySelector("[data-year]");
 if (year) year.textContent = new Date().getFullYear();
 
-// Appearance: System follows the device; Light and Dark are remembered in this browser.
-const themeControl = document.querySelector("[data-theme-control]");
-const themeSelect = document.querySelector("[data-theme-select]");
-const themeColors = { light: "#ffffff", dark: "#191918" };
-
-function applyTheme(choice) {
-  const root = document.documentElement;
-  const forced = choice === "light" || choice === "dark";
-  if (forced) root.dataset.theme = choice;
-  else delete root.dataset.theme;
-  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-    meta.content = forced ? themeColors[choice] : meta.media.includes("dark") ? themeColors.dark : themeColors.light;
-  }
-}
-
-if (themeControl && themeSelect) {
-  let saved = null;
-  try { saved = localStorage.getItem("kotoba-theme"); } catch {}
-  themeSelect.value = saved === "light" || saved === "dark" ? saved : "system";
-  applyTheme(themeSelect.value);
-  themeControl.hidden = false;
-  themeSelect.addEventListener("change", () => {
-    const choice = themeSelect.value;
-    applyTheme(choice);
-    try {
-      if (choice === "system") localStorage.removeItem("kotoba-theme");
-      else localStorage.setItem("kotoba-theme", choice);
-    } catch {}
-  });
-}
-
 const header = document.querySelector("[data-site-header]");
 if (header) {
   const updateHeader = () => { header.dataset.scrolled = String(window.scrollY > 0); };
   updateHeader();
   window.addEventListener("scroll", updateHeader, { passive: true });
-}
-
-// The headline pill changes word once, within five seconds, and then rests on "yours."
-const pill = document.querySelector("[data-pill]");
-const pillWord = document.querySelector("[data-pill-word]");
-const pillSteps = [["stick.", "yellow"], ["count.", "green"], ["yours.", "red"]];
-if (pill && pillWord && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  pillSteps.forEach(([word, tone], index) => {
-    window.setTimeout(() => {
-      const from = pill.getBoundingClientRect().width;
-      pillWord.textContent = word;
-      pill.dataset.pillTone = tone;
-      const to = pill.getBoundingClientRect().width;
-      pill.animate([{ width: from + "px" }, { width: to + "px" }], { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
-      pillWord.animate([{ opacity: 0, transform: "translateY(.2em)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
-    }, 1100 * (index + 1));
-  });
 }
 
 // The landing page uses fixed examples. It never records audio or calls the API.

@@ -208,6 +208,76 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   side-by-side captures). Not performed: production deploy, Safari, and manual
   screen-reader passes.
 
+## Landing page — approved illustrated layout, October 3, 2026
+
+- User approved the supplied split-hero reference and a replacement six-pose mascot
+  sheet, asked to remove other versions, and authorized website implementation.
+  This supersedes the October 2 Notion marketing layout. The app design is unchanged.
+- Rebuilt `transcriber-server/public/index.html` and `styles.css` with a split hero,
+  four illustrated benefits, alternating Translate / Understand / Practice / Everyday
+  sections, Free and Pro summaries, a compact FAQ, and the illustrated closing CTA.
+  Uses local Inter 400–700, Lucide, neutral colors, red actions, and pale art panels.
+- The approved `assets/mascot/kotoba-poses.png` matches the uploaded file byte-for-byte
+  (SHA-256 `692c6dfdcca9b4c366d81f93e93093673810e6bef6ad92decdc0bc1bcb138ff1`).
+  CSS selects each pose without modifying its pixels or alpha. Removed the six older
+  website mascot copies and superseded generated design drafts; iOS assets remain.
+- Reused unchanged App Store screenshots 02 and 03, with CSS windows for the phone
+  and vocabulary, plus HTML hero callouts from the screenshot's Japanese example.
+  Existing tone, copy, per-example save, dictionary dialog, and flashcard demos remain
+  functional. The old animated headline pill and its script were removed.
+- Preserved system/light/dark appearance with local persistence, native FAQ disclosures,
+  no-JS content, mobile navigation, support/launch-update email links, privacy and terms.
+  Product captures and example cards stay light in both website themes. No release URL,
+  testimonials, ratings, user totals, hard-coded prices, or trial claims were added.
+- Validation: Chromium passes 20 layout checks at 320, 375, 390, 599, 600, 768, 839,
+  840, 1024, and 1440 px in light and dark, with no horizontal overflow or standalone
+  interactive targets below 44 × 44 px. At 200% text, 320, 390, 768, and 1440 px fit.
+  All four Inter faces load. Axe WCAG 2 A/AA, 2.1 AA, and 2.2 AA reports no violations
+  in four runs (390/1440 px × light/dark). Interaction checks cover tones, copying
+  Japanese without furigana, per-tone saving, dialog Escape/focus return, flashcard
+  reveal/next/restart, FAQ, local links, theme persistence, menu/Escape, reduced motion,
+  increased contrast, and no-JS fallback. No page errors or failed asset requests.
+- WebKit 26.5 passes 390/1440 px in both themes, including sprite display, tone changes,
+  dialog dismissal, flashcards, and mobile menu. This is automated WebKit coverage,
+  not a physical iPhone Safari or manual screen-reader pass.
+- Evidence: `output/landing-page/` contains final desktop, mobile, dark, and hero images.
+  `/tmp/kotoba-landing-v2-qa/` contains verification scripts and JSON results.
+  `node --check public/script.js` and `git diff --check` pass. No backend or iOS behavior
+  changed; no deployment or commit was performed.
+
+## Landing page — editorial spacing and typography, October 4, 2026
+
+- User requested a less generic landing page, different typography, generous negative
+  space, and browser research on Dribbble and Pinterest. The supplied image appeared
+  only as a text placeholder. Inspected the Todor Dimov Pinterest reference and LAIN's
+  Lapalma Dribbble design; links and observations are in `public/assets/README.md`.
+- Rebuilt the landing page around an oversized Newsreader heading, a small dictionary
+  definition on the opposite edge, restrained IBM Plex Sans copy, open section spacing,
+  flat learning notes, and ruled Free/Pro comparisons. Removed the floating phone
+  collage, pastel illustration panels, and repeated mascot decorations. One small
+  approved mascot remains in the closing section. Source images are unchanged.
+- Website fonts are local WOFF2 assets with SIL OFL licenses and source metadata.
+  Interactive translation, dictionary, and flashcard samples keep Inter and Lucide.
+  Existing product claims, privacy/terms destinations, email links, and FAQ answers
+  remain. The website is light only. No iOS or backend behavior changed.
+- Versioned stylesheet/script URLs resolve the old cached script observed in the
+  user's browser. The navigation's JavaScript class is now set by the external script,
+  so the navigation stays usable if that script fails to load.
+- Verified in the user's Edge browser at 320, 390, 640, 768, 1024, and 1440 px: no
+  horizontal overflow or standalone interactive targets below 44 × 44 px. Fixed
+  enlarged-heading/grid overflow; 200% text fits at 320, 390, 768, and 1440 px.
+- Verified tone selection, per-tone preview saving, copying Japanese without ruby
+  readings, dictionary dismissal and focus return, flashcard reveal/next, mobile
+  menu/Escape/focus return, FAQ expansion, internal anchors, reduced motion, and
+  no-JavaScript navigation/readable examples. Newsreader Roman/Italic, IBM Plex Sans,
+  and all three used Inter weights load successfully.
+- Axe WCAG 2 A/AA, 2.1 AA, and 2.2 AA reports zero violations at 390 and 1440 px,
+  plus zero violations with increased contrast at 390 px. This is automated browser
+  coverage; Safari and manual screen-reader coverage were not performed this turn.
+- Evidence: `output/landing-editorial/` contains desktop/mobile full pages and hero
+  screenshots, plus layout/text-size/axe results. `node --check public/script.js` and
+  `git diff --check` pass. Local implementation only; no deployment or commit.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
