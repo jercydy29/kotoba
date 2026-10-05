@@ -7,46 +7,34 @@ import XCTest
 final class KotobaDesignSystemTests: XCTestCase {
     // MARK: - Fonts
 
-    func testEveryBundledFaceRegistersFromTheAppBundle() {
-        for family in KotobaFontFamily.allCases {
-            for weight in family.bundledWeights {
-                let name = family.postScriptName(weight)
-                let font = UIFont(name: name, size: 17)
-                XCTAssertNotNil(font, "\(name) did not register")
-                XCTAssertTrue(font?.familyName.hasPrefix(family.familyName) ?? false,
-                              "\(name) resolved to \(font?.familyName ?? "nil")")
-            }
+    func testAllFourInterFacesRegisterFromTheAppBundle() {
+        for face in KotobaFontWeight.allCases {
+            let font = UIFont(name: face.postScriptName, size: 17)
+            XCTAssertNotNil(font, "\(face.postScriptName) did not register")
+            XCTAssertEqual(font?.familyName, "Inter", "\(face.postScriptName) resolved to \(font?.familyName ?? "nil")")
         }
-        XCTAssertTrue(KotobaFonts.bundledFontsAvailable)
+        XCTAssertTrue(KotobaFonts.interAvailable)
     }
 
-    func testRolesResolveToTheLandingPageFamilies() {
+    func testRolesResolveToTheExpectedInterFace() {
         let large = UIContentSizeCategory.large
-        XCTAssertEqual(KotobaFonts.uiFont(.rootTitle, sizeCategory: large, boldText: false).fontName, "RobotoCondensed-Medium")
-        XCTAssertEqual(KotobaFonts.uiFont(.detailTitle, sizeCategory: large, boldText: false).fontName, "RobotoCondensed-Medium")
-        XCTAssertEqual(KotobaFonts.uiFont(.button, sizeCategory: large, boldText: false).fontName, "RobotoCondensed-Medium")
-        XCTAssertEqual(KotobaFonts.uiFont(.control, sizeCategory: large, boldText: false).fontName, "SourceSans3-Medium")
-        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: false).fontName, "SourceSans3-Light")
-        XCTAssertEqual(KotobaFonts.uiFont(.tag, sizeCategory: large, boldText: false).fontName, "BarlowCondensed-Medium")
-        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: false).pointSize, 18, accuracy: 0.01)
+        XCTAssertEqual(KotobaFonts.uiFont(.rootTitle, sizeCategory: large, boldText: false).fontName, "Inter-Bold")
+        XCTAssertEqual(KotobaFonts.uiFont(.detailTitle, sizeCategory: large, boldText: false).fontName, "Inter-SemiBold")
+        XCTAssertEqual(KotobaFonts.uiFont(.control, sizeCategory: large, boldText: false).fontName, "Inter-Medium")
+        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: false).fontName, "Inter-Regular")
+        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: false).pointSize, 17, accuracy: 0.01)
     }
 
     func testBoldTextRaisesEachFaceOneStep() {
         let large = UIContentSizeCategory.large
-        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: true).fontName, "SourceSans3-Regular")
-        XCTAssertEqual(KotobaFonts.uiFont(.control, sizeCategory: large, boldText: true).fontName, "SourceSans3-SemiBold")
-        XCTAssertEqual(KotobaFonts.uiFont(.sectionHeading, sizeCategory: large, boldText: true).fontName, "SourceSans3-Bold")
-        XCTAssertEqual(KotobaFonts.uiFont(.rootTitle, sizeCategory: large, boldText: true).fontName, "RobotoCondensed-SemiBold")
-        XCTAssertEqual(KotobaFonts.uiFont(.tag, sizeCategory: large, boldText: true).fontName, "BarlowCondensed-SemiBold")
-    }
-
-    func testWeightsAFamilyLacksUseItsClosestFace() {
-        XCTAssertEqual(KotobaFontFamily.display.postScriptName(.light), "RobotoCondensed-Regular")
-        XCTAssertEqual(KotobaFontFamily.label.postScriptName(.regular), "BarlowCondensed-Medium")
+        XCTAssertEqual(KotobaFonts.uiFont(.body, sizeCategory: large, boldText: true).fontName, "Inter-Medium")
+        XCTAssertEqual(KotobaFonts.uiFont(.control, sizeCategory: large, boldText: true).fontName, "Inter-SemiBold")
+        XCTAssertEqual(KotobaFonts.uiFont(.sectionHeading, sizeCategory: large, boldText: true).fontName, "Inter-Bold")
+        XCTAssertEqual(KotobaFonts.uiFont(.rootTitle, sizeCategory: large, boldText: true).fontName, "Inter-Bold")
     }
 
     func testDynamicTypeScalesEveryRole() {
-        let roles: [KotobaTextStyle] = [.rootTitle, .detailTitle, .learning, .body, .sectionHeading, .control, .button, .listPreview, .meta, .tag, .label, .ruby]
+        let roles: [KotobaTextStyle] = [.rootTitle, .detailTitle, .learning, .body, .sectionHeading, .control, .listPreview, .meta, .tag, .label, .ruby]
         for role in roles {
             let base = KotobaFonts.uiFont(role, sizeCategory: .large, boldText: false).pointSize
             let largest = KotobaFonts.uiFont(role, sizeCategory: .accessibilityExtraExtraExtraLarge, boldText: false).pointSize
@@ -70,7 +58,7 @@ final class KotobaDesignSystemTests: XCTestCase {
                 XCTAssertTrue(name.hasPrefix("HiraginoSans"), "\(sample) rendered with \(name)")
             }
             let latin = CTFontCreateForString(font, "Kotoba" as CFString, CFRange(location: 0, length: 6))
-            XCTAssertTrue((CTFontCopyPostScriptName(latin) as String).hasPrefix("SourceSans3"))
+            XCTAssertTrue((CTFontCopyPostScriptName(latin) as String).hasPrefix("Inter"))
         }
     }
 

@@ -8,8 +8,8 @@ enum KotobaOnboarding {
     static let aiConsentKey = "aiProcessingConsent"
 }
 
-/// Four short pages shown once on first launch, styled like the landing page: a framed,
-/// tinted artwork, an uppercase label, a condensed title, and light body text. The octopus
+/// Four short pages shown once on first launch, laid out like the landing page: a framed,
+/// tinted artwork, an uppercase label, a title, and a message. The octopus
 /// is the mascot's first-launch moment; every loop stops with Reduce Motion, and the last
 /// page asks for AI permission.
 struct OnboardingView: View {
@@ -384,8 +384,8 @@ private enum OnboardingStyle {
     static let artRadius: CGFloat = 10
 }
 
-/// A framed, tinted artwork on top, then an uppercase label, a condensed title, and a
-/// light message, like an entry on the landing page. The frame gets the same slot on
+/// A framed, tinted artwork on top, then an uppercase label, a title, and a message,
+/// like an entry on the landing page. The frame gets the same slot on
 /// every page, so the art and title don't move between pages.
 private struct OnboardingPageLayout<Art: View>: View {
     let number: Int
@@ -428,7 +428,7 @@ private struct OnboardingPageLayout<Art: View>: View {
                     .accessibilityHidden(true)
 
                     Text(title)
-                        .kotobaFont(KotobaTextStyle.rootTitle.weight(.regular))
+                        .kotobaFont(.rootTitle)
                         .foregroundStyle(KotobaTheme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.top, 8)
@@ -469,13 +469,13 @@ private struct OnboardingCounter: View {
     }
 }
 
-/// The landing page's button: Kotoba red with white uppercase condensed text.
+/// The landing page's button: Kotoba red with white uppercase text.
 private struct OnboardingPrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .kotobaFont(KotobaTextStyle.button.weight(.semibold))
+            .kotobaFont(.control, weight: .semibold)
             .textCase(.uppercase)
             .tracking(0.6)
             .multilineTextAlignment(.center)

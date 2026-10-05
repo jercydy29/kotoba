@@ -337,6 +337,14 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   product code. Not yet checked: every other screen at large text after the font change,
   VoiceOver, physical iPhone.
 
+- Follow-up, same day (user request): reverted the app's fonts to Inter and kept the
+  onboarding layout. Inter faces, `Info.plist`, project file, and font tests are back to
+  `2b51a3b`; the three landing-page families are removed from the bundle. `AppTheme`
+  differs from `2b51a3b` only by an Inter `label` role (12 pt Medium, uppercase) used by
+  onboarding's step label, counter, and Skip link. Onboarding uses the root title, body,
+  and control roles; its frames, tints, counter, and red uppercase button stay. Tags
+  elsewhere are back to sentence case. The font attempt remains in history (`d2e9870`).
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

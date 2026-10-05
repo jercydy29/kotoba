@@ -16,25 +16,14 @@
 		A1000005 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* TranslationService.swift */; };
 		C1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* PrivacyInfo.xcprivacy */; };
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
-		F4100000 /* RobotoCondensed-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100000 /* RobotoCondensed-Regular.ttf */; };
-		F4100001 /* RobotoCondensed-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100001 /* RobotoCondensed-Medium.ttf */; };
-		F4100002 /* RobotoCondensed-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100002 /* RobotoCondensed-SemiBold.ttf */; };
-		F4100003 /* RobotoCondensed-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100003 /* RobotoCondensed-Bold.ttf */; };
-		F4100004 /* SourceSans3-Light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100004 /* SourceSans3-Light.ttf */; };
-		F4100005 /* SourceSans3-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100005 /* SourceSans3-Regular.ttf */; };
-		F4100006 /* SourceSans3-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100006 /* SourceSans3-Medium.ttf */; };
-		F4100007 /* SourceSans3-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100007 /* SourceSans3-SemiBold.ttf */; };
-		F4100008 /* SourceSans3-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100008 /* SourceSans3-Bold.ttf */; };
-		F4100009 /* BarlowCondensed-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3100009 /* BarlowCondensed-Medium.ttf */; };
-		F410000A /* BarlowCondensed-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F310000A /* BarlowCondensed-SemiBold.ttf */; };
-		F410000B /* BarlowCondensed-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F310000B /* BarlowCondensed-Bold.ttf */; };
-		F410000C /* RobotoCondensed-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F310000C /* RobotoCondensed-OFL.txt */; };
-		F410000D /* SourceSans3-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F310000D /* SourceSans3-OFL.txt */; };
-		F410000E /* BarlowCondensed-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F310000E /* BarlowCondensed-OFL.txt */; };
-		F410000F /* FONT-SOURCES.txt in Resources */ = {isa = PBXBuildFile; fileRef = F310000F /* FONT-SOURCES.txt */; };
+		F4000001 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000001 /* Inter-Regular.ttf */; };
+		F4000002 /* Inter-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000002 /* Inter-Medium.ttf */; };
+		F4000003 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000003 /* Inter-SemiBold.ttf */; };
+		F4000004 /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000004 /* Inter-Bold.ttf */; };
 		F400000B /* LUCIDE-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F300000B /* LUCIDE-LICENSE.txt */; };
 		T1000006 /* KotobaDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000006 /* KotobaDesignSystemTests.swift */; };
 		T1000007 /* PaywallStoreKitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000007 /* PaywallStoreKitTests.swift */; };
+		F4000009 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F3000009 /* Inter-OFL.txt */; };
 		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
@@ -85,25 +74,14 @@
 		A2000006 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
 		C2000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
-		F3100000 /* RobotoCondensed-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RobotoCondensed-Regular.ttf"; sourceTree = "<group>"; };
-		F3100001 /* RobotoCondensed-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RobotoCondensed-Medium.ttf"; sourceTree = "<group>"; };
-		F3100002 /* RobotoCondensed-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RobotoCondensed-SemiBold.ttf"; sourceTree = "<group>"; };
-		F3100003 /* RobotoCondensed-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RobotoCondensed-Bold.ttf"; sourceTree = "<group>"; };
-		F3100004 /* SourceSans3-Light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SourceSans3-Light.ttf"; sourceTree = "<group>"; };
-		F3100005 /* SourceSans3-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SourceSans3-Regular.ttf"; sourceTree = "<group>"; };
-		F3100006 /* SourceSans3-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SourceSans3-Medium.ttf"; sourceTree = "<group>"; };
-		F3100007 /* SourceSans3-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SourceSans3-SemiBold.ttf"; sourceTree = "<group>"; };
-		F3100008 /* SourceSans3-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SourceSans3-Bold.ttf"; sourceTree = "<group>"; };
-		F3100009 /* BarlowCondensed-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BarlowCondensed-Medium.ttf"; sourceTree = "<group>"; };
-		F310000A /* BarlowCondensed-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BarlowCondensed-SemiBold.ttf"; sourceTree = "<group>"; };
-		F310000B /* BarlowCondensed-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BarlowCondensed-Bold.ttf"; sourceTree = "<group>"; };
-		F310000C /* RobotoCondensed-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "RobotoCondensed-OFL.txt"; sourceTree = "<group>"; };
-		F310000D /* SourceSans3-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SourceSans3-OFL.txt"; sourceTree = "<group>"; };
-		F310000E /* BarlowCondensed-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "BarlowCondensed-OFL.txt"; sourceTree = "<group>"; };
-		F310000F /* FONT-SOURCES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FONT-SOURCES.txt"; sourceTree = "<group>"; };
+		F3000001 /* Inter-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Regular.ttf"; sourceTree = "<group>"; };
+		F3000002 /* Inter-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Medium.ttf"; sourceTree = "<group>"; };
+		F3000003 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-SemiBold.ttf"; sourceTree = "<group>"; };
+		F3000004 /* Inter-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Bold.ttf"; sourceTree = "<group>"; };
 		F300000B /* LUCIDE-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LUCIDE-LICENSE.txt"; sourceTree = "<group>"; };
 		T2000006 /* KotobaDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotobaDesignSystemTests.swift; sourceTree = "<group>"; };
 		T2000007 /* PaywallStoreKitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallStoreKitTests.swift; sourceTree = "<group>"; };
+		F3000009 /* Inter-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Inter-OFL.txt"; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A200000C /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
@@ -234,22 +212,11 @@
 		A4000004 /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				F3100000 /* RobotoCondensed-Regular.ttf */,
-				F3100001 /* RobotoCondensed-Medium.ttf */,
-				F3100002 /* RobotoCondensed-SemiBold.ttf */,
-				F3100003 /* RobotoCondensed-Bold.ttf */,
-				F3100004 /* SourceSans3-Light.ttf */,
-				F3100005 /* SourceSans3-Regular.ttf */,
-				F3100006 /* SourceSans3-Medium.ttf */,
-				F3100007 /* SourceSans3-SemiBold.ttf */,
-				F3100008 /* SourceSans3-Bold.ttf */,
-				F3100009 /* BarlowCondensed-Medium.ttf */,
-				F310000A /* BarlowCondensed-SemiBold.ttf */,
-				F310000B /* BarlowCondensed-Bold.ttf */,
-				F310000C /* RobotoCondensed-OFL.txt */,
-				F310000D /* SourceSans3-OFL.txt */,
-				F310000E /* BarlowCondensed-OFL.txt */,
-				F310000F /* FONT-SOURCES.txt */,
+				F3000001 /* Inter-Regular.ttf */,
+				F3000002 /* Inter-Medium.ttf */,
+				F3000003 /* Inter-SemiBold.ttf */,
+				F3000004 /* Inter-Bold.ttf */,
+				F3000009 /* Inter-OFL.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -357,23 +324,12 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F4100000 /* RobotoCondensed-Regular.ttf in Resources */,
-				F4100001 /* RobotoCondensed-Medium.ttf in Resources */,
-				F4100002 /* RobotoCondensed-SemiBold.ttf in Resources */,
-				F4100003 /* RobotoCondensed-Bold.ttf in Resources */,
-				F4100004 /* SourceSans3-Light.ttf in Resources */,
-				F4100005 /* SourceSans3-Regular.ttf in Resources */,
-				F4100006 /* SourceSans3-Medium.ttf in Resources */,
-				F4100007 /* SourceSans3-SemiBold.ttf in Resources */,
-				F4100008 /* SourceSans3-Bold.ttf in Resources */,
-				F4100009 /* BarlowCondensed-Medium.ttf in Resources */,
-				F410000A /* BarlowCondensed-SemiBold.ttf in Resources */,
-				F410000B /* BarlowCondensed-Bold.ttf in Resources */,
-				F410000C /* RobotoCondensed-OFL.txt in Resources */,
-				F410000D /* SourceSans3-OFL.txt in Resources */,
-				F410000E /* BarlowCondensed-OFL.txt in Resources */,
-				F410000F /* FONT-SOURCES.txt in Resources */,
+				F4000001 /* Inter-Regular.ttf in Resources */,
+				F4000002 /* Inter-Medium.ttf in Resources */,
+				F4000003 /* Inter-SemiBold.ttf in Resources */,
+				F4000004 /* Inter-Bold.ttf in Resources */,
 				F400000B /* LUCIDE-LICENSE.txt in Resources */,
+				F4000009 /* Inter-OFL.txt in Resources */,
 				A100001A /* Assets.xcassets in Resources */,
 				C1000002 /* PrivacyInfo.xcprivacy in Resources */,
 				E1000007 /* dictionary.db in Resources */,
