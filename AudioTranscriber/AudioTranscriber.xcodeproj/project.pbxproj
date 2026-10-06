@@ -27,6 +27,8 @@
 		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
+		K1000001 /* FlashcardImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = K2000001 /* FlashcardImport.swift */; };
+		K3000003 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = K3000002 /* libzstd */; };
 		A100000B /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D /* FavoritesView.swift */; };
 		A100000C /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000E /* SupportedLanguage.swift */; };
 		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
@@ -84,6 +86,7 @@
 		F3000009 /* Inter-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Inter-OFL.txt"; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A200000C /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
+		K2000001 /* FlashcardImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardImport.swift; sourceTree = "<group>"; };
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
 		A200000E /* SupportedLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedLanguage.swift; sourceTree = "<group>"; };
 		A200000F /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
@@ -119,6 +122,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E1000003 /* GRDB in Frameworks */,
+				K3000003 /* libzstd in Frameworks */,
 				5EE32A55D6E9AC7F222E4717 /* libPods-AudioTranscriber.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -182,6 +186,7 @@
 				A2000007 /* RecordIntent.swift */,
 				A200000B /* RecentPhraseStore.swift */,
 				A200000C /* FavoritesStore.swift */,
+				K2000001 /* FlashcardImport.swift */,
 				A200000D /* FavoritesView.swift */,
 				A200000E /* SupportedLanguage.swift */,
 				A200000F /* LanguagePickerView.swift */,
@@ -264,6 +269,7 @@
 			name = AudioTranscriber;
 			packageProductDependencies = (
 				E1000002 /* GRDB */,
+				K3000002 /* libzstd */,
 			);
 			productName = AudioTranscriber;
 			productReference = A2000010 /* AudioTranscriber.app */;
@@ -308,6 +314,7 @@
 			mainGroup = A4000001;
 			packageReferences = (
 				E1000001 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				K3000001 /* XCRemoteSwiftPackageReference "zstd" */,
 			);
 			productRefGroup = A4000003 /* Products */;
 			projectDirPath = "";
@@ -407,6 +414,7 @@
 				A1000006 /* RecordIntent.swift in Sources */,
 				A1000009 /* RecentPhraseStore.swift in Sources */,
 				A100000A /* FavoritesStore.swift in Sources */,
+				K1000001 /* FlashcardImport.swift in Sources */,
 				A100000B /* FavoritesView.swift in Sources */,
 				A100000C /* SupportedLanguage.swift in Sources */,
 				A100000D /* LanguagePickerView.swift in Sources */,
@@ -674,6 +682,14 @@
 				minimumVersion = 7.0.0;
 			};
 		};
+		K3000001 /* XCRemoteSwiftPackageReference "zstd" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/zstd.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.5.7;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -681,6 +697,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E1000001 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
 			productName = GRDB;
+		};
+		K3000002 /* libzstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = K3000001 /* XCRemoteSwiftPackageReference "zstd" */;
+			productName = libzstd;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

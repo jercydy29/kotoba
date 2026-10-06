@@ -941,6 +941,50 @@ final class FlashcardDeckStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testHandMadeCardsCanBeAddedEditedAndRemoved() throws {
+        let store = FavoritesStore(defaults: defaults)
+        let deck = try XCTUnwrap(store.createDeck(named: "My words"))
+        let card = Flashcard(word: " 猫 ", reading: "ねこ", meaning: "cat", example: "猫が好き。")
+
+        XCTAssertTrue(store.addCard(card, to: deck.id))
+        XCTAssertFalse(store.addCard(Flashcard(word: "猫", reading: "ねこ", meaning: "kitty"), to: deck.id))
+        XCTAssertFalse(store.addCard(Flashcard(word: "犬", meaning: " "), to: deck.id))
+
+        var edited = try XCTUnwrap(store.flashcardDecks.first { $0.id == deck.id }?.cards.first)
+        XCTAssertEqual(edited.word, "猫")
+        edited.meaning = "feline"
+        XCTAssertTrue(store.updateCard(edited, in: deck.id))
+        XCTAssertEqual(store.flashcardDecks.first { $0.id == deck.id }?.cards.map(\.meaning), ["feline"])
+
+        // Persisted, so a fresh store sees the same card.
+        XCTAssertEqual(FavoritesStore(defaults: defaults).flashcardDecks.first { $0.id == deck.id }?.cards.count, 1)
+
+        store.removeCard(id: edited.id, from: deck.id)
+        XCTAssertEqual(store.flashcardDecks.first { $0.id == deck.id }?.cards.count, 0)
+    }
+
+    @MainActor
+    func testSavedWordsDeckRejectsHandMadeCards() {
+        let store = FavoritesStore(defaults: defaults)
+
+        XCTAssertFalse(store.isEditableDeck(FavoritesStore.savedWordsDeckID))
+        XCTAssertFalse(store.addCard(Flashcard(word: "猫", meaning: "cat"), to: FavoritesStore.savedWordsDeckID))
+    }
+
+    @MainActor
+    func testRenameDeckKeepsCards() throws {
+        let store = FavoritesStore(defaults: defaults)
+        let deck = try XCTUnwrap(store.createDeck(named: "Draft"))
+        store.addCard(Flashcard(word: "猫", meaning: "cat"), to: deck.id)
+
+        store.renameDeck(deck, to: "  Animals ")
+
+        let renamed = store.flashcardDecks.first { $0.id == deck.id }
+        XCTAssertEqual(renamed?.name, "Animals")
+        XCTAssertEqual(renamed?.cards.count, 1)
+    }
+
+    @MainActor
     func testImportCanSkipOrUpdateDuplicates() throws {
         let store = FavoritesStore(defaults: defaults)
         let deck = try XCTUnwrap(store.createDeck(named: "JLPT N5"))
@@ -975,4 +1019,128 @@ final class FlashcardDeckStoreTests: XCTestCase {
         XCTAssertEqual(importedCard.example, japanese)
         XCTAssertEqual(importedCard.exampleTranslation, english)
     }
+}
+
+
+final class FlashcardImportFormatTests: XCTestCase {
+    private func table(_ text: String) throws -> FlashcardImportTable {
+        try FlashcardImportReader.table(fromText: text, suggestedDeckName: nil)
+    }
+
+    private func rows(_ text: String) throws -> [FlashcardImportRow] {
+        let table = try table(text)
+        return table.result(for: table.suggestedMapping).rows
+    }
+
+    func testQuizletTabExportKeepsCommasInsideDefinitions() throws {
+        let table = try table("食べる\tto eat, to consume\n猫\tcat\n")
+        let rows = table.result(for: table.suggestedMapping).rows
+
+        XCTAssertEqual(table.source, .quizlet)
+        XCTAssertEqual(rows.map(\.word), ["食べる", "猫"])
+        XCTAssertEqual(rows.map(\.meaning), ["to eat, to consume", "cat"])
+    }
+
+    func testQuizletEnglishTermsStillPutJapaneseOnTheFront() throws {
+        let rows = try rows("to eat\t食べる\ncat\t猫")
+
+        XCTAssertEqual(rows.map(\.word), ["食べる", "猫"])
+        XCTAssertEqual(rows.map(\.meaning), ["to eat", "cat"])
+    }
+
+    func testQuizletCommaSeparatorRejoinsUnquotedDefinitions() throws {
+        let rows = try rows("食べる,to eat, to consume\n猫,cat")
+
+        XCTAssertEqual(rows.map(\.meaning), ["to eat, to consume", "cat"])
+    }
+
+    func testQuizletCustomDashSeparator() throws {
+        let rows = try rows("食べる - to eat, to consume\n猫 - cat\n犬 - dog")
+
+        XCTAssertEqual(rows.map(\.word), ["食べる", "猫", "犬"])
+        XCTAssertEqual(rows.map(\.meaning), ["to eat, to consume", "cat", "dog"])
+    }
+
+    func testQuizletStrayQuoteDoesNotSwallowFollowingCards() throws {
+        let rows = try rows("言う\tto say \"hello\"\n猫\tcat")
+
+        XCTAssertEqual(rows.map(\.word), ["言う", "猫"])
+        XCTAssertEqual(rows.first?.meaning, "to say \"hello\"")
+    }
+
+    func testAnkiTextExportReadsHeaderHTMLAndFurigana() throws {
+        let table = try table("#separator:tab\n#html:true\n#columns:Front\tBack\n 食[た]べる\tto eat<br>to consume\n<b>猫</b>\tcat &amp; kitty\n")
+        let rows = table.result(for: table.suggestedMapping).rows
+
+        XCTAssertEqual(table.source, .ankiText)
+        XCTAssertEqual(rows.map(\.word), ["食べる", "猫"])
+        XCTAssertEqual(rows.first?.reading, "たべる")
+        XCTAssertEqual(rows.map(\.meaning), ["to eat\nto consume", "cat & kitty"])
+    }
+
+    func testAnkiTextExportSkipsBookkeepingColumns() throws {
+        let rows = try rows("#separator:tab\n#html:false\n#guid column:1\n#notetype column:2\n#deck column:3\nf8Kq\tBasic\tJapanese\t猫\tcat\n")
+
+        XCTAssertEqual(rows.map(\.word), ["猫"])
+        XCTAssertEqual(rows.map(\.meaning), ["cat"])
+    }
+
+    func testSpreadsheetHeadersFromJapaneseCoreDecks() throws {
+        let table = try table("Vocabulary-Kanji,Vocabulary-Furigana,Vocabulary-English,Vocabulary-Audio\n日本語,日本語[にほんご],Japanese,[sound:a.mp3]\n")
+        let rows = table.result(for: table.suggestedMapping).rows
+
+        XCTAssertEqual(table.source, .spreadsheet)
+        XCTAssertNil(table.suggestedMapping.example)
+        XCTAssertEqual(rows.first?.word, "日本語")
+        XCTAssertEqual(rows.first?.reading, "にほんご")
+        XCTAssertEqual(rows.first?.meaning, "Japanese")
+    }
+
+    func testShiftJISSpreadsheetFromJapaneseExcel() throws {
+        let data = try XCTUnwrap("単語,意味\n猫,cat\n".data(using: .shiftJIS))
+        let text = try FlashcardImportReader.decodeText(data)
+        let table = try FlashcardImportReader.table(fromText: text, suggestedDeckName: nil)
+
+        XCTAssertEqual(table.result(for: table.suggestedMapping).rows.map(\.meaning), ["cat"])
+    }
+
+    func testUserCanRemapColumns() throws {
+        let table = try table("猫\tcat\tねこ")
+        var mapping = table.suggestedMapping
+        mapping.reading = nil
+
+        XCTAssertEqual(table.result(for: table.suggestedMapping).rows.first?.reading, "ねこ")
+        XCTAssertEqual(table.result(for: mapping).rows.first?.reading, "")
+    }
+
+    func testLegacyAnkiPackageReadsModelFieldNames() throws {
+        let data = try XCTUnwrap(Data(base64Encoded: Self.legacyPackage))
+        let table = try AnkiPackageReader.table(from: data, suggestedDeckName: "Legacy")
+        let rows = table.result(for: table.suggestedMapping).rows
+
+        XCTAssertEqual(table.source, .ankiPackage)
+        XCTAssertEqual(table.columns, ["Front", "Back"])
+        XCTAssertEqual(rows.map(\.word), ["犬", "本"])
+        XCTAssertEqual(rows.map(\.meaning), ["dog", "book (noun)"])
+    }
+
+    func testModernAnkiPackageDecompressesAndMergesNoteTypes() throws {
+        let data = try XCTUnwrap(Data(base64Encoded: Self.modernPackage))
+        let table = try AnkiPackageReader.table(from: data, suggestedDeckName: "Modern")
+        let rows = table.result(for: table.suggestedMapping).rows
+
+        XCTAssertEqual(table.columns.first, "Expression / Front")
+        XCTAssertEqual(rows.map(\.word), ["日本語", "食べる", "猫"])
+        XCTAssertEqual(rows.map(\.reading), ["にほんご", "たべる", ""])
+        XCTAssertEqual(rows.map(\.meaning), ["Japanese language\n(the language)", "to eat, to consume", "cat & kitty"])
+        XCTAssertEqual(rows.first?.example, "日本語を勉強する。")
+        XCTAssertEqual(rows.first?.exampleTranslation, "I study Japanese.")
+    }
+
+    func testDamagedPackageIsRejected() {
+        XCTAssertThrowsError(try AnkiPackageReader.table(from: Data("not a zip".utf8), suggestedDeckName: nil))
+    }
+
+    private static let legacyPackage = "UEsDBBQAAAAIAO8ER12X+/KtLgIAAABAAAAQAAAAY29sbGVjdGlvbi5hbmtpMu3YT2vTYBwH8CdtxooauzChhx32kMNYsTi7zelmKW5SQdxF3UXEQ5qkITR5npE8HZbSQ8tO+goEwaOXHTz4djwJ+jZ8klXWP0+ZIGOX76fN0/b78Hvyy5NT+vrlYSA82uJxZAu6RZaIppEnlBJC9NHxV37qt0Yup5N7n74ZabGhk9vfjY+GfmkNAAAAAADAlRno+cVSqaQNfGE3Q8+xYzfJBv3pq8b+UYMe7R8cNmgW0fXApQETnu/F9DgOIjvu0rbXrVA2NsG4oKwThhXqKlMez6bl4Voua+P0btaGzL0kG/ITbWTR/Db8jpwR3nsxdrpI2UTEFekNmukkTFEhbD+ZXrsVujNZIkNFuZN0orlnbIXp4ooNtIU9uX55+FxbLC0va6fd8/vFQ/nOTd4rHs7fIicW/7odNHHmt3wiM0XDoqtI1Rsaqq7Y4aw1taOjE8oWvXBmt13Pac+GilUU96+cPptrxYDINwAAAAAAAAD8r8EdrUgKhYImD3O4YJrmzV6/Z1W3tjd3dh8+2KluV3etPdqzAld+TMQVajE78mRsHdhJ4FgySP92kcHb3tiU005neJwt0K/Qi7lnMWfiYvJ+/12/38te6fN/rviVFH/KAQAAAAAAAACu017uFjEXCgXjjSEHf1N79CX340XNDU7qvz6f1TbSL6tNzttrrJkcP64F9XXGO6xc2wjqK9qodiWrrZ7X/v5wtupyP33+J0vXfXkAAAAAAAAAcJX+AFBLAwQUAAAACADvBEddQ7+mowQAAAACAAAABQAAAG1lZGlhq64FAFBLAQIUAxQAAAAIAO8ER12X+/KtLgIAAABAAAAQAAAAAAAAAAAAAACkgQAAAABjb2xsZWN0aW9uLmFua2kyUEsBAhQDFAAAAAgA7wRHXUO/pqMEAAAAAgAAAAUAAAAAAAAAAAAAAIABXAIAAG1lZGlhUEsFBgAAAAACAAIAcQAAAIMCAAAAAA=="
+    private static let modernPackage = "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"
 }

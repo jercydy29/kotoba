@@ -292,14 +292,21 @@ private struct FlashcardDecksTab: View {
 
     @State private var selectedDeckID: UUID?
     @State private var showFileImporter = false
-    @State private var importRows: [FlashcardImportRow] = []
-    @State private var excludedImportCardCount = 0
-    @State private var showImportLimitWarning = false
+    @State private var importTable: FlashcardImportTable?
     @State private var showImportSheet = false
     @State private var importError: String?
     @State private var importTask: Task<Void, Never>?
     @State private var importSummary: String?
     @State private var deckPendingDeletion: FlashcardDeck?
+    @State private var deckNamePrompt: DeckNamePrompt?
+    @State private var deckNameDraft = ""
+    @State private var cardEditorTarget: FlashcardEditorTarget?
+
+    /// One name alert serves both creating and renaming a deck.
+    private enum DeckNamePrompt: Equatable {
+        case create
+        case rename(FlashcardDeck)
+    }
 
     private var selectedDeck: FlashcardDeck? {
         guard let selectedDeckID else { return nil }
@@ -309,6 +316,7 @@ private struct FlashcardDecksTab: View {
     var body: some View {
         Group {
             if let deck = selectedDeck {
+                let isEditable = store.isEditableDeck(deck.id)
                 VStack(alignment: .leading, spacing: 0) {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
@@ -316,9 +324,14 @@ private struct FlashcardDecksTab: View {
                             deckTitle(deck.name)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
+                            if isEditable { addCardButton(for: deck) }
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            decksBackButton
+                            HStack {
+                                decksBackButton
+                                Spacer(minLength: 8)
+                                if isEditable { addCardButton(for: deck) }
+                            }
                             deckTitle(deck.name)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -330,7 +343,9 @@ private struct FlashcardDecksTab: View {
                         cards: deck.cards,
                         currentIndex: $currentIndex,
                         isAnswerVisible: $isAnswerVisible,
-                        grades: $grades
+                        grades: $grades,
+                        onAddCard: isEditable ? { cardEditorTarget = .add(deckID: deck.id) } : nil,
+                        onEditCard: isEditable ? { card in cardEditorTarget = .edit(deckID: deck.id, card: card) } : nil
                     )
                     .id(deck.id)
                 }
@@ -340,20 +355,21 @@ private struct FlashcardDecksTab: View {
         }
         .fileImporter(
             isPresented: $showFileImporter,
-            allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText],
+            allowedContentTypes: Self.importableTypes,
             allowsMultipleSelection: false
         ) { result in
             handleFileImport(result)
         }
         .onDisappear { importTask?.cancel() }
         .sheet(isPresented: $showImportSheet) {
-            FlashcardImportSheet(
-                rows: importRows,
-                excludedCardCount: excludedImportCardCount,
-                store: store,
-                preferredDeckID: selectedDeckID
-            ) { summary in
-                importSummary = summary
+            if let importTable {
+                FlashcardImportSheet(
+                    table: importTable,
+                    store: store,
+                    preferredDeckID: selectedDeckID
+                ) { summary in
+                    importSummary = summary
+                }
             }
         }
         .alert("Couldn’t Import File", isPresented: Binding(
@@ -373,19 +389,6 @@ private struct FlashcardDecksTab: View {
         } message: {
             let summary = importSummary ?? ""
             Text(summary)
-        }
-        .alert("Some Cards Will Be Excluded", isPresented: $showImportLimitWarning) {
-            if !importRows.isEmpty {
-                Button("Continue") {
-                    showImportSheet = true
-                }
-            }
-            Button(importRows.isEmpty ? "OK" : "Cancel", role: .cancel) {
-                importRows = []
-                excludedImportCardCount = 0
-            }
-        } message: {
-            Text(importLimitWarningMessage)
         }
         .confirmationDialog(
             "Delete \(deckPendingDeletion?.name ?? "Deck")?",
@@ -407,6 +410,52 @@ private struct FlashcardDecksTab: View {
         } message: {
             Text("This will permanently delete the deck and all of its cards. This action cannot be undone.")
         }
+        .alert(deckNamePrompt == .create ? "New Deck" : "Rename Deck", isPresented: Binding(
+            get: { deckNamePrompt != nil },
+            set: { if !$0 { deckNamePrompt = nil } }
+        )) {
+            TextField("Deck name", text: $deckNameDraft)
+            Button(deckNamePrompt == .create ? "Create" : "Rename") {
+                commitDeckName()
+            }
+            .disabled(deckNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) { deckNamePrompt = nil }
+        } message: {
+            Text(deckNamePrompt == .create ? "You can add cards by hand or import a file." : "")
+        }
+        .sheet(item: $cardEditorTarget) { target in
+            FlashcardEditorSheet(store: store, target: target)
+        }
+    }
+
+    private func addCardButton(for deck: FlashcardDeck) -> some View {
+        KotobaIconButton(icon: .plus, label: "Add card") {
+            cardEditorTarget = .add(deckID: deck.id)
+        }
+    }
+
+    private func presentDeckNamePrompt(_ prompt: DeckNamePrompt) {
+        if case .rename(let deck) = prompt {
+            deckNameDraft = deck.name
+        } else {
+            deckNameDraft = ""
+        }
+        deckNamePrompt = prompt
+    }
+
+    private func commitDeckName() {
+        switch deckNamePrompt {
+        case .create:
+            if let deck = store.createDeck(named: deckNameDraft) {
+                isAnswerVisible = false
+                selectedDeckID = deck.id
+            }
+        case .rename(let deck):
+            store.renameDeck(deck, to: deckNameDraft)
+        case nil:
+            break
+        }
+        deckNamePrompt = nil
     }
 
     private var decksBackButton: some View {
@@ -437,14 +486,10 @@ private struct FlashcardDecksTab: View {
                         .foregroundStyle(KotobaTheme.textSecondary)
                 }
                 Spacer(minLength: 8)
-                Button {
-                    showFileImporter = true
-                } label: {
-                    Label("Import", icon: .importFile)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { deckListActions }
+                    VStack(alignment: .trailing, spacing: 8) { deckListActions }
                 }
-                .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
-                .accessibilityLabel("Import flashcards")
-                .accessibilityHint("Choose a UTF-8 CSV or TSV file. You can review the cards before anything is added.")
             }
             .kotobaPageInsets()
             .padding(.top, 8)
@@ -454,7 +499,7 @@ private struct FlashcardDecksTab: View {
                     KotobaEmptyState(
                         icon: .cards,
                         title: "No decks yet",
-                        message: "Save words to build the Saved Words deck, or import a CSV or TSV file."
+                        message: "Save words to build the Saved Words deck, create a deck and add cards, or import from Anki, Quizlet, or a spreadsheet."
                     )
                     .kotobaPageInsets()
                     .padding(.top, 16)
@@ -507,6 +552,21 @@ private struct FlashcardDecksTab: View {
                                     Label("Delete Deck", menuIcon: .trash)
                                 }
                                 .accessibilityLabel("Delete deck")
+                                Button { presentDeckNamePrompt(.rename(deck)) } label: {
+                                    Label("Rename", menuIcon: .pencil)
+                                }
+                                .tint(KotobaTheme.textSecondary)
+                                .accessibilityLabel("Rename deck")
+                            }
+                        }
+                        .contextMenu {
+                            if !isSavedWordsDeck {
+                                Button { presentDeckNamePrompt(.rename(deck)) } label: {
+                                    Label("Rename Deck", menuIcon: .pencil)
+                                }
+                                Button(role: .destructive) { deckPendingDeletion = deck } label: {
+                                    Label("Delete Deck", menuIcon: .trash)
+                                }
                             }
                         }
                     }
@@ -517,97 +577,130 @@ private struct FlashcardDecksTab: View {
         }
     }
 
+    @ViewBuilder
+    private var deckListActions: some View {
+        Button {
+            presentDeckNamePrompt(.create)
+        } label: {
+            Label("New deck", icon: .plus)
+        }
+        .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+        .accessibilityHint("Creates an empty deck you can add cards to")
+
+        Menu {
+            Button {
+                showFileImporter = true
+            } label: {
+                Label("Choose File", menuIcon: .importFile)
+            }
+            // Quizlet's export is text to copy rather than a file.
+            Button {
+                importFromClipboard()
+            } label: {
+                Label("Paste from Clipboard", menuIcon: .copy)
+            }
+        } label: {
+            Label("Import", icon: .importFile)
+        }
+        .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
+        .accessibilityLabel("Import flashcards")
+        .accessibilityHint("Import an Anki deck, a Quizlet export, or a spreadsheet. You can review the cards before anything is added.")
+    }
+
+    private static let importableTypes: [UTType] = [
+        UTType(filenameExtension: "apkg", conformingTo: .data),
+        UTType(filenameExtension: "colpkg", conformingTo: .data),
+        .commaSeparatedText,
+        .tabSeparatedText,
+        .plainText,
+        .text,
+    ].compactMap { $0 }
+
     private func handleFileImport(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else { return }
-            importTask?.cancel()
-            importTask = Task { @MainActor in
-                do {
-                    let parseResult = try await Task.detached(priority: .userInitiated) {
-                        let accessed = url.startAccessingSecurityScopedResource()
-                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                        let file = try FileHandle(forReadingFrom: url)
-                        defer { try? file.close() }
-                        let data = try file.read(upToCount: FlashcardCSVParser.maximumFileBytes + 1) ?? Data()
-                        guard data.count <= FlashcardCSVParser.maximumFileBytes else {
-                            throw FlashcardCSVParser.ParseError.fileTooLarge
-                        }
-                        guard let text = String(data: data, encoding: .utf8) else {
-                            throw ImportFileError.unsupportedEncoding
-                        }
-                        return try FlashcardCSVParser.parseResult(text)
-                    }.value
-                    guard !Task.isCancelled else { return }
-                    guard !parseResult.rows.isEmpty || parseResult.excludedCardCount > 0 else {
-                        throw ImportFileError.noValidRows
-                    }
-                    importRows = parseResult.rows
-                    excludedImportCardCount = parseResult.excludedCardCount
-                    if parseResult.excludedCardCount > 0 {
-                        showImportLimitWarning = true
-                    } else {
-                        showImportSheet = true
-                    }
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    importError = error.localizedDescription
-                }
+            loadImportTable {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                return try FlashcardImportReader.table(fromFileAt: url)
             }
         } catch {
             importError = error.localizedDescription
         }
     }
 
-    private var importLimitWarningMessage: String {
-        let excluded = excludedImportCardCount
-        let noun = excluded == 1 ? "card exceeds" : "cards exceed"
-        let limits = "the \(FlashcardCSVParser.japaneseExampleCharacterLimit)-character Japanese example or \(FlashcardCSVParser.englishExampleCharacterLimit)-character English translation limit"
-        if importRows.isEmpty {
-            return "\(excluded) \(noun) \(limits). No cards can be imported."
+    private func importFromClipboard() {
+        guard let text = UIPasteboard.general.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            importError = ImportFileError.emptyClipboard.localizedDescription
+            return
         }
-        return "\(excluded) \(noun) \(limits). Those cards will be excluded; \(importRows.count) remaining card\(importRows.count == 1 ? "" : "s") can be imported."
+        loadImportTable {
+            try FlashcardImportReader.table(fromText: text, suggestedDeckName: nil)
+        }
+    }
+
+    /// Parses off the main thread; Anki decks can take a moment to unpack.
+    private func loadImportTable(_ read: @escaping @Sendable () throws -> FlashcardImportTable) {
+        importTask?.cancel()
+        importTask = Task { @MainActor in
+            do {
+                let table = try await Task.detached(priority: .userInitiated) { try read() }.value
+                guard !Task.isCancelled else { return }
+                guard !table.records.isEmpty else { throw ImportFileError.noValidRows }
+                importTable = table
+                showImportSheet = true
+            } catch {
+                guard !Task.isCancelled else { return }
+                importError = error.localizedDescription
+            }
+        }
     }
 
     private enum ImportFileError: LocalizedError {
-        case unsupportedEncoding
         case noValidRows
+        case emptyClipboard
 
         var errorDescription: String? {
             switch self {
-            case .unsupportedEncoding: return "Please choose a UTF-8 CSV or TSV file."
-            case .noValidRows: return "No valid cards were found in this file."
+            case .noValidRows: return "No cards were found in this file."
+            case .emptyClipboard: return "Copy your Quizlet export or other card list first, then choose Paste from Clipboard."
             }
         }
     }
 }
 
 private struct FlashcardImportSheet: View {
-    let rows: [FlashcardImportRow]
-    let excludedCardCount: Int
+    let table: FlashcardImportTable
     @ObservedObject var store: FavoritesStore
     let preferredDeckID: UUID?
     let onImport: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var mapping: FlashcardImportMapping
     @State private var selectedDeckID: UUID
-    @State private var newDeckName = ""
+    @State private var newDeckName: String
     @State private var updateDuplicates = false
     @FocusState private var isNewDeckNameFocused: Bool
 
     init(
-        rows: [FlashcardImportRow],
-        excludedCardCount: Int,
+        table: FlashcardImportTable,
         store: FavoritesStore,
         preferredDeckID: UUID?,
         onImport: @escaping (String) -> Void
     ) {
-        self.rows = rows
-        self.excludedCardCount = excludedCardCount
+        self.table = table
         self.store = store
         self.preferredDeckID = preferredDeckID
         self.onImport = onImport
+        _mapping = State(initialValue: table.suggestedMapping)
         let initialID = preferredDeckID ?? store.flashcardDecks.first?.id ?? FavoritesStore.savedWordsDeckID
         _selectedDeckID = State(initialValue: initialID)
+        // A deck from elsewhere usually becomes its own deck, named after the file.
+        _newDeckName = State(initialValue: preferredDeckID == nil ? (table.suggestedDeckName ?? "") : "")
+    }
+
+    private var result: FlashcardImportParseResult {
+        table.result(for: mapping)
     }
 
     private var destinationName: String {
@@ -617,40 +710,39 @@ private struct FlashcardImportSheet: View {
     }
 
     var body: some View {
+        let result = result
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(alignment: .leading, spacing: 8) {
-                        KotobaSectionHeading("\(rows.count) card\(rows.count == 1 ? "" : "s") ready to import")
-                        if excludedCardCount > 0 {
-                            Text("\(excludedCardCount) card\(excludedCardCount == 1 ? " is" : "s are") excluded because an example is over the length limit.")
+                        HStack(spacing: 8) {
+                            KotobaTag(text: table.source.label)
+                            Text("\(table.records.count) row\(table.records.count == 1 ? "" : "s") found")
+                                .kotobaFont(.meta)
+                                .monospacedDigit()
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                        }
+                        KotobaSectionHeading("\(result.rows.count) card\(result.rows.count == 1 ? "" : "s") ready to import")
+                        if result.excludedCardCount > 0 {
+                            Text("\(result.excludedCardCount) card\(result.excludedCardCount == 1 ? " has" : "s have") an example over the length limit and will be skipped. Set Example to None to keep \(result.excludedCardCount == 1 ? "it" : "them").")
                                 .kotobaFont(.meta)
                                 .foregroundStyle(KotobaTheme.warningText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        preview(result.rows)
+                    }
 
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { index, row in
-                                if index > 0 { KotobaSeparator() }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.word)
-                                        .kotobaFont(.listTitle, weight: .semibold)
-                                        .foregroundStyle(KotobaTheme.textPrimary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Text(row.meaning)
-                                        .kotobaFont(.listPreview)
-                                        .foregroundStyle(KotobaTheme.textSecondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .padding(.vertical, 10)
-                                .accessibilityElement(children: .combine)
-                            }
-                        }
-                        if rows.count > 5 {
-                            Text("And \(rows.count - 5) more")
-                                .kotobaFont(.meta)
-                                .foregroundStyle(KotobaTheme.textSecondary)
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        KotobaSectionHeading("Fields")
+                        Text("Check which column fills each part of the card.")
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .padding(.bottom, 4)
+                        fieldPicker("Word", selection: $mapping.word, optional: false)
+                        fieldPicker("Meaning", selection: $mapping.meaning, optional: false)
+                        fieldPicker("Reading", selection: $mapping.reading, optional: true)
+                        fieldPicker("Example", selection: $mapping.example, optional: true)
+                        fieldPicker("Example translation", selection: $mapping.exampleTranslation, optional: true)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -719,32 +811,360 @@ private struct FlashcardImportSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") { performImport() }
+                    Button("Import") { performImport(result) }
                         .fontWeight(.semibold)
-                        .disabled(rows.isEmpty)
+                        .disabled(result.rows.isEmpty)
                 }
             }
         }
         .navigationViewStyle(.stack)
     }
 
-    private func performImport() {
+    @ViewBuilder
+    private func preview(_ rows: [FlashcardImportRow]) -> some View {
+        if rows.isEmpty {
+            Text("No cards match these fields yet. Choose the columns that hold the word and its meaning.")
+                .kotobaFont(.listPreview)
+                .foregroundStyle(KotobaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { index, row in
+                    if index > 0 { KotobaSeparator() }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(row.word)
+                                .kotobaFont(.listTitle, weight: .semibold)
+                                .foregroundStyle(KotobaTheme.textPrimary)
+                            if !row.reading.isEmpty, row.reading != row.word {
+                                Text(row.reading)
+                                    .kotobaFont(.listPreview)
+                                    .foregroundStyle(KotobaTheme.textSecondary)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        Text(row.meaning)
+                            .kotobaFont(.listPreview)
+                            .foregroundStyle(KotobaTheme.textSecondary)
+                            .lineLimit(3)
+                        if let example = row.example {
+                            Text(example)
+                                .kotobaFont(.meta)
+                                .foregroundStyle(KotobaTheme.textSecondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if rows.count > 5 {
+                Text("And \(rows.count - 5) more")
+                    .kotobaFont(.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(KotobaTheme.textSecondary)
+            }
+        }
+    }
+
+    private func fieldPicker(_ title: String, selection: Binding<Int?>, optional: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title)
+                .kotobaFont(.property)
+                .foregroundStyle(KotobaTheme.textPrimary)
+            Spacer(minLength: 8)
+            Picker(title, selection: selection) {
+                if optional || selection.wrappedValue == nil {
+                    Text(optional ? "None" : "Choose…").tag(Int?.none)
+                }
+                ForEach(table.columns.indices, id: \.self) { index in
+                    Text(columnLabel(index)).tag(Int?.some(index))
+                }
+            }
+            .pickerStyle(.menu)
+        }
+        .frame(minHeight: 44)
+    }
+
+    /// The column name plus a sample, so unnamed columns like “Column 2” are recognizable.
+    private func columnLabel(_ index: Int) -> String {
+        let name = table.columns[index]
+        guard let sample = table.sampleValue(forColumn: index), sample != name else { return name }
+        let flattened = sample.replacingOccurrences(of: "\n", with: " ")
+        let short = flattened.count > 24 ? String(flattened.prefix(24)) + "…" : flattened
+        return "\(name) · \(short)"
+    }
+
+    private func performImport(_ result: FlashcardImportParseResult) {
         var destinationID = selectedDeckID
         if !newDeckName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let deck = store.createDeck(named: newDeckName) {
             destinationID = deck.id
         }
-        let result = store.importCards(
-            rows,
+        let outcome = store.importCards(
+            result.rows,
             into: destinationID,
             duplicatePolicy: updateDuplicates ? .update : .skip
         )
-        var parts = ["Added \(result.added)"]
-        if result.updated > 0 { parts.append("updated \(result.updated)") }
-        if result.skipped > 0 { parts.append("skipped \(result.skipped)") }
-        if excludedCardCount > 0 { parts.append("excluded \(excludedCardCount) over the length limit") }
+        var parts = ["Added \(outcome.added)"]
+        if outcome.updated > 0 { parts.append("updated \(outcome.updated)") }
+        if outcome.skipped > 0 { parts.append("skipped \(outcome.skipped)") }
+        if result.excludedCardCount > 0 { parts.append("excluded \(result.excludedCardCount) over the length limit") }
         dismiss()
         onImport(parts.joined(separator: ", ") + ".")
+    }
+}
+
+// MARK: - Card Editor
+
+enum FlashcardEditorTarget: Identifiable {
+    case add(deckID: UUID)
+    case edit(deckID: UUID, card: Flashcard)
+
+    var id: String {
+        switch self {
+        case .add(let deckID): return "add-\(deckID)"
+        case .edit(_, let card): return "edit-\(card.id)"
+        }
+    }
+
+    var deckID: UUID {
+        switch self {
+        case .add(let deckID), .edit(let deckID, _): return deckID
+        }
+    }
+}
+
+/// Adds or edits one hand-made card. Examples follow the same length limits as CSV import.
+private struct FlashcardEditorSheet: View {
+    @ObservedObject var store: FavoritesStore
+    let target: FlashcardEditorTarget
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var word: String
+    @State private var reading: String
+    @State private var meaning: String
+    @State private var example: String
+    @State private var exampleTranslation: String
+    @State private var addedCount = 0
+    @State private var showDeleteConfirmation = false
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable { case word, reading, meaning, example, exampleTranslation }
+
+    init(store: FavoritesStore, target: FlashcardEditorTarget) {
+        self.store = store
+        self.target = target
+        let card: Flashcard? = {
+            if case .edit(_, let card) = target { return card }
+            return nil
+        }()
+        _word = State(initialValue: card?.word ?? "")
+        _reading = State(initialValue: card?.reading ?? "")
+        _meaning = State(initialValue: card?.meaning ?? "")
+        _example = State(initialValue: card?.example ?? "")
+        _exampleTranslation = State(initialValue: card?.exampleTranslation ?? "")
+    }
+
+    private var editingCard: Flashcard? {
+        if case .edit(_, let card) = target { return card }
+        return nil
+    }
+
+    private var draft: Flashcard {
+        Flashcard(
+            id: editingCard?.id ?? UUID(),
+            word: word,
+            reading: reading,
+            meaning: meaning,
+            example: example,
+            exampleTranslation: exampleTranslation
+        )
+    }
+
+    private var isDuplicate: Bool {
+        let card = draft
+        guard !card.word.isEmpty else { return false }
+        return store.deckContainsCard(
+            word: card.word,
+            reading: card.reading,
+            in: target.deckID,
+            excludingCardID: editingCard?.id
+        )
+    }
+
+    private var isExampleTooLong: Bool {
+        (draft.example?.count ?? 0) > FlashcardCSVParser.japaneseExampleCharacterLimit
+    }
+
+    private var isExampleTranslationTooLong: Bool {
+        (draft.exampleTranslation?.count ?? 0) > FlashcardCSVParser.englishExampleCharacterLimit
+    }
+
+    private var canSave: Bool {
+        let card = draft
+        return !card.word.isEmpty && !card.meaning.isEmpty
+            && !isDuplicate && !isExampleTooLong && !isExampleTranslationTooLong
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    field("Word", required: true, text: $word, prompt: "e.g. 猫", focus: .word, next: .reading)
+
+                    if isDuplicate {
+                        Text("This word is already in the deck.")
+                            .kotobaFont(.meta)
+                            .foregroundStyle(KotobaTheme.warningText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    field("Reading", required: false, text: $reading, prompt: "e.g. ねこ", focus: .reading, next: .meaning)
+                    field("Meaning", required: true, text: $meaning, prompt: "e.g. cat", focus: .meaning, next: .example)
+
+                    VStack(alignment: .leading, spacing: 20) {
+                        KotobaSectionHeading("Example (optional)")
+                        field(
+                            "Japanese sentence",
+                            required: false,
+                            text: $example,
+                            prompt: "e.g. 猫が好きです。",
+                            focus: .example,
+                            next: .exampleTranslation,
+                            limit: FlashcardCSVParser.japaneseExampleCharacterLimit
+                        )
+                        field(
+                            "Translation",
+                            required: false,
+                            text: $exampleTranslation,
+                            prompt: "e.g. I like cats.",
+                            focus: .exampleTranslation,
+                            next: nil,
+                            limit: FlashcardCSVParser.englishExampleCharacterLimit
+                        )
+                    }
+                    .padding(.top, 8)
+
+                    if editingCard == nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button("Save and add another") { saveAndContinue() }
+                                .buttonStyle(.kotobaSecondary)
+                                .disabled(!canSave)
+                            if addedCount > 0 {
+                                Text("\(addedCount) card\(addedCount == 1 ? "" : "s") added")
+                                    .kotobaFont(.meta)
+                                    .monospacedDigit()
+                                    .foregroundStyle(KotobaTheme.successText)
+                            }
+                        }
+                        .padding(.top, 8)
+                    } else {
+                        Button("Delete card", role: .destructive) { showDeleteConfirmation = true }
+                            .buttonStyle(.kotobaDestructive)
+                            // Anchored here so the confirmation points at the button that raised it.
+                            .confirmationDialog("Delete this card?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+                                Button("Delete Card", role: .destructive) {
+                                    if let card = editingCard {
+                                        store.removeCard(id: card.id, from: target.deckID)
+                                    }
+                                    dismiss()
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("This removes the card from the deck. This action cannot be undone.")
+                            }
+                            .padding(.top, 8)
+                    }
+                }
+                .kotobaReadingWidth()
+                .kotobaPageInsets()
+                .padding(.vertical, 16)
+            }
+            .background(KotobaTheme.canvas.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(editingCard == nil ? "Add Card" : "Edit Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(addedCount > 0 ? "Done" : "Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { saveAndClose() }
+                        .fontWeight(.semibold)
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                if editingCard == nil { focusedField = .word }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func field(
+        _ label: String,
+        required: Bool,
+        text: Binding<String>,
+        prompt: String,
+        focus: Field,
+        next: Field?,
+        limit: Int? = nil
+    ) -> some View {
+        let count = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).count
+        let isOverLimit = limit.map { count > $0 } ?? false
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                KotobaFieldLabel(required ? label : "\(label) (optional)")
+                Spacer(minLength: 8)
+                if let limit {
+                    Text("\(count)/\(limit)")
+                        .kotobaFont(.meta)
+                        .monospacedDigit()
+                        .foregroundStyle(isOverLimit ? KotobaTheme.dangerText : KotobaTheme.textSecondary)
+                }
+            }
+            TextField(label, text: text, prompt: kotobaPrompt(prompt), axis: limit == nil ? .horizontal : .vertical)
+                .kotobaFont(.body)
+                .lineLimit(limit == nil ? 1...1 : 1...4)
+                .textInputAutocapitalization(.never)
+                // Japanese fields skip autocorrect; English meaning and translation keep it.
+                .autocorrectionDisabled([.word, .reading, .example].contains(focus))
+                .focused($focusedField, equals: focus)
+                .submitLabel(next == nil ? .done : .next)
+                .onSubmit { focusedField = next }
+                .padding(.vertical, limit == nil ? 0 : 12)
+                .kotobaField(focused: focusedField == focus, invalid: isOverLimit)
+            if isOverLimit, let limit {
+                Text("Keep this under \(limit) characters.")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.dangerText)
+            }
+        }
+    }
+
+    private func saveAndClose() {
+        guard save() else { return }
+        dismiss()
+    }
+
+    private func saveAndContinue() {
+        guard save() else { return }
+        addedCount += 1
+        word = ""
+        reading = ""
+        meaning = ""
+        example = ""
+        exampleTranslation = ""
+        focusedField = .word
+    }
+
+    private func save() -> Bool {
+        guard canSave else { return false }
+        if editingCard != nil {
+            return store.updateCard(draft, in: target.deckID)
+        }
+        return store.addCard(draft, to: target.deckID)
     }
 }
 
@@ -754,6 +1174,9 @@ private struct FlashcardsTab: View {
     @Binding var currentIndex: Int
     @Binding var isAnswerVisible: Bool
     @Binding var grades: [UUID: Bool]
+    /// Present only for decks that take hand-made cards.
+    var onAddCard: (() -> Void)?
+    var onEditCard: ((Flashcard) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -771,13 +1194,17 @@ private struct FlashcardsTab: View {
         cards: [Flashcard],
         currentIndex: Binding<Int>,
         isAnswerVisible: Binding<Bool>,
-        grades: Binding<[UUID: Bool]>
+        grades: Binding<[UUID: Bool]>,
+        onAddCard: (() -> Void)? = nil,
+        onEditCard: ((Flashcard) -> Void)? = nil
     ) {
         self.deckID = deckID
         self.cards = cards
         _currentIndex = currentIndex
         _isAnswerVisible = isAnswerVisible
         _grades = grades
+        self.onAddCard = onAddCard
+        self.onEditCard = onEditCard
         _orderedCards = State(initialValue: cards)
     }
 
@@ -816,74 +1243,103 @@ private struct FlashcardsTab: View {
     }
 
     var body: some View {
-        Group {
-            if cards.isEmpty {
-                emptyState
-            } else if isDeckFinished {
-                finishScreen
-            } else if let card = currentCard, dynamicTypeSize.isAccessibilitySize {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        progressRow
-                        flashcard(for: card)
-                        actionRow
-                    }
-                    .kotobaReadingWidth()
-                    .kotobaPageInsets()
-                    .padding(.vertical, 8)
-                }
-                .task(id: isAnswerVisible ? card : nil) {
-                    guard isAnswerVisible, loadedDetailWordID != card.id else { return }
-                    await loadDetails(for: card)
-                }
-            } else if let card = currentCard {
-                VStack(spacing: 12) {
-                    progressRow
-                        .kotobaPageInsets()
-
+        // The container stays put while branches swap, so its change handlers still run
+        // when a deck gets its first card and no branch is on screen yet.
+        VStack(spacing: 0) {
+            Group {
+                if cards.isEmpty {
+                    emptyState
+                } else if isDeckFinished {
+                    finishScreen
+                } else if let card = currentCard, dynamicTypeSize.isAccessibilitySize {
                     ScrollView {
-                        flashcard(for: card)
-                            .kotobaReadingWidth()
-                            .kotobaPageInsets()
-                            .padding(.vertical, 4)
+                        VStack(spacing: 16) {
+                            progressRow
+                            flashcard(for: card)
+                            actionRow
+                        }
+                        .kotobaReadingWidth()
+                        .kotobaPageInsets()
+                        .padding(.vertical, 8)
                     }
+                    .task(id: isAnswerVisible ? card : nil) {
+                        guard isAnswerVisible, loadedDetailWordID != card.id else { return }
+                        await loadDetails(for: card)
+                    }
+                } else if let card = currentCard {
+                    VStack(spacing: 12) {
+                        progressRow
+                            .kotobaPageInsets()
 
-                    VStack(spacing: 0) {
-                        KotobaSeparator()
-                        actionRow
-                            .kotobaReadingWidth()
-                            .kotobaPageInsets()
-                            .padding(.top, 12)
-                            .padding(.bottom, 8)
+                        ScrollView {
+                            flashcard(for: card)
+                                .kotobaReadingWidth()
+                                .kotobaPageInsets()
+                                .padding(.vertical, 4)
+                        }
+
+                        VStack(spacing: 0) {
+                            KotobaSeparator()
+                            actionRow
+                                .kotobaReadingWidth()
+                                .kotobaPageInsets()
+                                .padding(.top, 12)
+                                .padding(.bottom, 8)
+                        }
                     }
-                }
-                .padding(.top, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .task(id: isAnswerVisible ? card : nil) {
-                    guard isAnswerVisible, loadedDetailWordID != card.id else { return }
-                    await loadDetails(for: card)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .task(id: isAnswerVisible ? card : nil) {
+                        guard isAnswerVisible, loadedDetailWordID != card.id else { return }
+                        await loadDetails(for: card)
+                    }
                 }
             }
+            .onAppear {
+                currentIndex = FlashcardProgressStorage.currentIndex(for: deckID)
+                syncDeckOrder()
+                isAnswerVisible = false
+            }
         }
-        .onAppear {
-            currentIndex = FlashcardProgressStorage.currentIndex(for: deckID)
-            syncDeckOrder()
-            isAnswerVisible = false
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: currentIndex) { newIndex in
             FlashcardProgressStorage.saveCurrentIndex(newIndex, for: deckID)
         }
+        // Cards added or edited by hand land in the current round without restarting it.
+        .onChange(of: cards) { newCards in
+            loadedDetailWordID = nil
+            // The closure can still see the previous `cards`, so pass the new ones in.
+            syncDeckOrder(with: newCards)
+        }
     }
 
+    @ViewBuilder
     private var emptyState: some View {
         ScrollView {
-            KotobaEmptyState(
-                icon: .cards,
-                title: "No cards in this deck",
-                message: "Save words from translations or the dictionary, or import a CSV or TSV file into this deck."
-            )
-            .kotobaPageInsets()
-            .padding(.top, 16)
+            if let onAddCard {
+                KotobaEmptyState(
+                    icon: .cards,
+                    title: "No cards in this deck",
+                    message: "Add your first card by hand, or import from Anki, Quizlet, or a spreadsheet."
+                ) {
+                    Button {
+                        onAddCard()
+                    } label: {
+                        Label("Add card", icon: .plus)
+                    }
+                    .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
+                }
+                .kotobaPageInsets()
+                .padding(.top, 16)
+            } else {
+                KotobaEmptyState(
+                    icon: .cards,
+                    title: "No cards in this deck",
+                    message: "Save words from translations or the dictionary, or import from Anki, Quizlet, or a spreadsheet."
+                )
+                .kotobaPageInsets()
+                .padding(.top, 16)
+            }
         }
     }
 
@@ -950,6 +1406,12 @@ private struct FlashcardsTab: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityValue("\(gradedCount) answered")
+
+            if let onEditCard, let card = currentCard {
+                KotobaIconButton(icon: .pencil, label: "Edit card") {
+                    onEditCard(card)
+                }
+            }
 
             KotobaIconButton(icon: .shuffle, label: "Shuffle flashcards") {
                 shuffleCard()
@@ -1250,7 +1712,8 @@ private struct FlashcardsTab: View {
         }
     }
 
-    private func syncDeckOrder() {
+    private func syncDeckOrder(with sourceCards: [Flashcard]? = nil) {
+        let cards = sourceCards ?? cards
         let storedIDs = UserDefaults.standard.string(forKey: deckOrderStorageKey)?
             .split(separator: ",")
             .compactMap { UUID(uuidString: String($0)) } ?? []
@@ -1260,7 +1723,7 @@ private struct FlashcardsTab: View {
         let addedIDs = cards.map(\.id).filter { !preservedIDSet.contains($0) }
         let orderIDs = preservedIDs + addedIDs
 
-        applyDeckOrder(orderIDs)
+        applyDeckOrder(orderIDs, from: cards)
         persistDeckOrderIDs(orderIDs)
 
         guard !orderIDs.isEmpty else {
@@ -1280,8 +1743,8 @@ private struct FlashcardsTab: View {
         persistDeckOrderIDs(ids)
     }
 
-    private func applyDeckOrder(_ ids: [UUID]) {
-        let cardsByID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+    private func applyDeckOrder(_ ids: [UUID], from sourceCards: [Flashcard]? = nil) {
+        let cardsByID = Dictionary(uniqueKeysWithValues: (sourceCards ?? cards).map { ($0.id, $0) })
         let reordered = ids.compactMap { cardsByID[$0] }
         if orderedCards != reordered {
             orderedCards = reordered

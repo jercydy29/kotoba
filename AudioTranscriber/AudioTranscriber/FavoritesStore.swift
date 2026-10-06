@@ -398,6 +398,51 @@ class FavoritesStore: ObservableObject {
         saveDecks()
     }
 
+    /// Saved Words mirrors the Words tab, so only custom decks take hand-made cards.
+    func isEditableDeck(_ deckID: UUID) -> Bool {
+        deckID != Self.savedWordsDeckID && flashcardDecks.contains { $0.id == deckID }
+    }
+
+    /// True when the deck already has a card with this word and reading, ignoring `excludingCardID`.
+    func deckContainsCard(word: String, reading: String, in deckID: UUID, excludingCardID: UUID? = nil) -> Bool {
+        let probe = Flashcard(word: word, reading: reading, meaning: "")
+        return flashcardDecks.first { $0.id == deckID }?.cards.contains {
+            $0.id != excludingCardID && $0.word == probe.word && $0.reading == probe.reading
+        } ?? false
+    }
+
+    @discardableResult
+    func addCard(_ card: Flashcard, to deckID: UUID) -> Bool {
+        guard isEditableDeck(deckID),
+              !card.word.isEmpty,
+              !card.meaning.isEmpty,
+              !deckContainsCard(word: card.word, reading: card.reading, in: deckID),
+              let deckIndex = flashcardDecks.firstIndex(where: { $0.id == deckID }) else { return false }
+        flashcardDecks[deckIndex].cards.append(card)
+        saveDecks()
+        return true
+    }
+
+    @discardableResult
+    func updateCard(_ card: Flashcard, in deckID: UUID) -> Bool {
+        guard isEditableDeck(deckID),
+              !card.word.isEmpty,
+              !card.meaning.isEmpty,
+              !deckContainsCard(word: card.word, reading: card.reading, in: deckID, excludingCardID: card.id),
+              let deckIndex = flashcardDecks.firstIndex(where: { $0.id == deckID }),
+              let cardIndex = flashcardDecks[deckIndex].cards.firstIndex(where: { $0.id == card.id }) else { return false }
+        flashcardDecks[deckIndex].cards[cardIndex] = card
+        saveDecks()
+        return true
+    }
+
+    func removeCard(id cardID: UUID, from deckID: UUID) {
+        guard isEditableDeck(deckID),
+              let deckIndex = flashcardDecks.firstIndex(where: { $0.id == deckID }) else { return }
+        flashcardDecks[deckIndex].cards.removeAll { $0.id == cardID }
+        saveDecks()
+    }
+
     @discardableResult
     func importCards(
         _ rows: [FlashcardImportRow],
@@ -507,148 +552,6 @@ class FavoritesStore: ObservableObject {
     }
 }
 
-enum FlashcardCSVParser {
-    static let maximumFileBytes = 2 * 1024 * 1024
-    static let maximumRows = 10_000
-    static let japaneseExampleCharacterLimit = 80
-    static let englishExampleCharacterLimit = 160
-
-    enum ParseError: LocalizedError {
-        case emptyFile
-        case missingRequiredColumns
-        case fileTooLarge
-        case tooManyRows
-
-        var errorDescription: String? {
-            switch self {
-            case .emptyFile:
-                return "The selected file is empty."
-            case .missingRequiredColumns:
-                return "The file needs word and meaning columns."
-            case .fileTooLarge:
-                return "Choose a file smaller than 2 MB."
-            case .tooManyRows:
-                return "Import no more than 10,000 cards at a time."
-            }
-        }
-    }
-
-    static func parse(_ text: String) throws -> [FlashcardImportRow] {
-        try parseResult(text).rows
-    }
-
-    static func parseResult(_ text: String) throws -> FlashcardImportParseResult {
-        guard text.utf8.count <= maximumFileBytes else { throw ParseError.fileTooLarge }
-        let delimiter: Character = text.contains("\t") && !text.contains(",") ? "\t" : ","
-        let table = rows(in: text, delimiter: delimiter)
-            .filter { $0.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
-        guard !table.isEmpty else { throw ParseError.emptyFile }
-
-        let normalizedHeader = table[0].map(normalizeHeader)
-        let hasHeader = normalizedHeader.contains(where: { ["word", "japanese", "front"].contains($0) })
-        let header = hasHeader ? normalizedHeader : ["word", "reading", "meaning", "example", "exampletranslation"]
-        let dataRows = hasHeader ? Array(table.dropFirst()) : table
-        guard dataRows.count <= maximumRows else { throw ParseError.tooManyRows }
-
-        guard let wordIndex = index(of: ["word", "japanese", "front"], in: header),
-              let meaningIndex = index(of: ["meaning", "english", "definition", "back"], in: header) else {
-            throw ParseError.missingRequiredColumns
-        }
-        let readingIndex = index(of: ["reading", "kana", "pronunciation"], in: header)
-        let exampleIndex = index(of: ["example", "examplesentence"], in: header)
-        let translationIndex = index(of: ["exampletranslation", "exampleenglish", "translation"], in: header)
-
-        var parsedRows: [FlashcardImportRow] = []
-        var excludedCardCount = 0
-
-        for row in dataRows {
-            let word = value(at: wordIndex, in: row)
-            let meaning = value(at: meaningIndex, in: row)
-            guard !word.isEmpty, !meaning.isEmpty else { continue }
-
-            let example = exampleIndex
-                .map { value(at: $0, in: row) }
-                .flatMap(\.nilIfEmpty)
-            let exampleTranslation = translationIndex
-                .map { value(at: $0, in: row) }
-                .flatMap(\.nilIfEmpty)
-
-            if (example?.count ?? 0) > japaneseExampleCharacterLimit
-                || (exampleTranslation?.count ?? 0) > englishExampleCharacterLimit {
-                excludedCardCount += 1
-                continue
-            }
-
-            parsedRows.append(FlashcardImportRow(
-                word: word,
-                reading: readingIndex.map { value(at: $0, in: row) } ?? "",
-                meaning: meaning,
-                example: example,
-                exampleTranslation: exampleTranslation
-            ))
-        }
-
-        return FlashcardImportParseResult(
-            rows: parsedRows,
-            excludedCardCount: excludedCardCount
-        )
-    }
-
-    private static func normalizeHeader(_ value: String) -> String {
-        value.lowercased().filter { $0.isLetter || $0.isNumber }
-    }
-
-    private static func index(of aliases: [String], in header: [String]) -> Int? {
-        header.firstIndex { aliases.contains($0) }
-    }
-
-    private static func value(at index: Int, in row: [String]) -> String {
-        guard row.indices.contains(index) else { return "" }
-        return row[index].trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func rows(in text: String, delimiter: Character) -> [[String]] {
-        var rows: [[String]] = []
-        var row: [String] = []
-        var field = ""
-        var insideQuotes = false
-        var index = text.startIndex
-
-        while index < text.endIndex {
-            let character = text[index]
-            if character == "\"" {
-                let next = text.index(after: index)
-                if insideQuotes, next < text.endIndex, text[next] == "\"" {
-                    field.append("\"")
-                    index = next
-                } else {
-                    insideQuotes.toggle()
-                }
-            } else if character == delimiter, !insideQuotes {
-                row.append(field)
-                field = ""
-            } else if (character == "\n" || character == "\r"), !insideQuotes {
-                if character == "\r" {
-                    let next = text.index(after: index)
-                    if next < text.endIndex, text[next] == "\n" { index = next }
-                }
-                row.append(field)
-                rows.append(row)
-                row = []
-                field = ""
-            } else {
-                field.append(character)
-            }
-            index = text.index(after: index)
-        }
-        if !field.isEmpty || !row.isEmpty {
-            row.append(field)
-            rows.append(row)
-        }
-        return rows
-    }
-}
-
-private extension String {
+extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
