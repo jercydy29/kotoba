@@ -11,16 +11,6 @@ private struct RecentChipsFramePreferenceKey: PreferenceKey {
     }
 }
 
-private struct ContextChipsFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        guard next != .zero else { return }
-        value = next
-    }
-}
-
 private struct InputFramePreferenceKey: PreferenceKey {
     static var defaultValue: [String: CGRect] = [:]
 
@@ -31,8 +21,65 @@ private struct InputFramePreferenceKey: PreferenceKey {
 
 struct TranslationContextSelection: Equatable {
     let selectedContextTag: String
+    var selectedScenarioTag = ""
     let translationContext: String
     let appliedCustomContext: String
+}
+
+/// Tone sets how the Japanese sounds; scenario says what kind of conversation it is.
+/// Recents and favorites store both as one tag ("Casual · About someone") so older entries,
+/// which only have a tone, keep decoding and matching unchanged.
+/// Scenarios cover only what tone can't: formality lives in tone, and anything else in custom context.
+enum TranslationContextTag {
+    static let separator = " · "
+
+    static let tones = [
+        "", "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
+    ]
+
+    static let scenarios = [
+        "", "About someone", "Asking a favor", "Apologizing", "Venting", "Flirting"
+    ]
+
+    private static let scenarioGuidance: [String: String] = [
+        "About someone": "The user is talking or gossiping about a third person who is not in the conversation. Refer to them naturally and choose honorifics toward them that fit the relationship.",
+        "Asking a favor": "The user is asking someone for a favor; soften the request the way Japanese speakers naturally do.",
+        "Apologizing": "The user is apologizing; sound sincere and natural.",
+        "Venting": "The user is venting or complaining about something.",
+        "Flirting": "The user is flirting or talking to someone they are dating or interested in."
+    ]
+
+    static func combined(tone: String, scenario: String) -> String {
+        [tone, scenario]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: separator)
+    }
+
+    static func split(_ tag: String?) -> (tone: String, scenario: String) {
+        let trimmed = tag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if scenarios.contains(trimmed) {
+            return ("", trimmed)
+        }
+        guard let range = trimmed.range(of: separator, options: .backwards) else {
+            return (trimmed, "")
+        }
+        let scenario = String(trimmed[range.upperBound...])
+        guard scenarios.contains(scenario) else {
+            return (trimmed, "")
+        }
+        return (String(trimmed[..<range.lowerBound]), scenario)
+    }
+
+    /// The scenario travels in the request's context field, ahead of any custom context,
+    /// within the server's 500-character context limit.
+    static func requestContext(scenario: String, customContext: String, limit: Int = 500) -> String {
+        guard let guidance = scenarioGuidance[scenario] else { return customContext }
+        let line = "Situation: \(guidance)"
+        guard !customContext.isEmpty else { return line }
+        let room = max(limit - line.count - 1, 0)
+        return line + "\n" + String(customContext.prefix(room))
+    }
 }
 
 struct RecentPhraseContextRestorationState: Equatable {
@@ -163,14 +210,13 @@ struct ContentView: View {
     @State private var translationParsingTask: Task<Void, Never>?
     @State private var recentTranslationPrewarmTask: Task<Void, Never>?
     @State private var parsedTranslationSections: [TranslationSection] = []
-    @State private var isToneExpanded = false
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
+    @AppStorage("selectedScenarioTag") private var selectedScenarioTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
     @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
-    @State private var showLanguagePicker = false
     @State private var showPaywall = false
     @State private var selectedVocabWord: String?
     @State private var selectedVocabReading: String?
@@ -181,9 +227,7 @@ struct ContentView: View {
     @State private var showDictionarySheet = false
     @State private var hasStartedDictionaryDatabasePrewarm = false
     @State private var recentChipsFrame: CGRect = .zero
-    @State private var contextChipsFrame: CGRect = .zero
     @State private var isRecentSwipeSuppressingSelection = false
-    @State private var isContextChipSwipeSuppressingSelection = false
     @State private var contextInputFrame: CGRect = .zero
     @State private var transcriptionInputFrame: CGRect = .zero
     private let rootCoordinateSpace = "content-view-root"
@@ -217,9 +261,8 @@ struct ContentView: View {
     }
 
     private let easyJapaneseContextTag = "Easy Japanese"
-    private let contextTags = [
-        "", "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
-    ]
+    private let contextTags = TranslationContextTag.tones
+    private let scenarioTags = TranslationContextTag.scenarios
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
@@ -302,13 +345,16 @@ struct ContentView: View {
                             guard isFocused else { return }
                             revealCard(with: scrollProxy, id: contextScrollID)
                         }
+                        // Bring the translation into view as soon as it starts, so "Translating…"
+                        // is visible instead of waiting below the Pro callout, and again when it lands.
                         .onChange(of: translationService.isTranslating) { isTranslating in
-                            guard !isTranslating,
-                                  !translationService.translatedText.isEmpty,
+                            guard isTranslating || !translationService.translatedText.isEmpty,
                                   !isTranscriptionFocused,
                                   !isContextFocused else { return }
-                            withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
-                                scrollProxy.scrollTo(translationScrollID, anchor: .top)
+                            DispatchQueue.main.async {
+                                withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
+                                    scrollProxy.scrollTo(translationScrollID, anchor: .top)
+                                }
                             }
                         }
                     }
@@ -349,9 +395,6 @@ struct ContentView: View {
                 activeReplyCoachSource = ""
             }) { context in
                 replyCoachSheet(for: context.source)
-            }
-            .sheet(isPresented: $showLanguagePicker) {
-                LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
             }
             .fullScreenCover(isPresented: $showPaywall) {
                 PaywallView()
@@ -680,10 +723,19 @@ struct ContentView: View {
 
     private var contextSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button {
-                withKotobaAnimation(KotobaMotion.expand(reduceMotion)) {
-                    isToneExpanded.toggle()
+            Menu {
+                Picker("Tone", selection: contextToneSelection) {
+                    ForEach(contextTags, id: \.self) { tag in
+                        Text(tag.isEmpty ? "Neutral" : tag).tag(tag)
+                    }
                 }
+                .pickerStyle(.menu)
+                Picker("Scenario", selection: contextScenarioSelection) {
+                    ForEach(scenarioTags, id: \.self) { tag in
+                        Text(tag.isEmpty ? "None" : tag).tag(tag)
+                    }
+                }
+                .pickerStyle(.menu)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     KotobaSymbol(.quote, size: 16)
@@ -691,12 +743,14 @@ struct ContentView: View {
                     Text("Context")
                         .kotobaFont(.sectionHeading)
                         .foregroundStyle(KotobaTheme.textPrimary)
+                    // Brand red marks context that is shaping the translation; neutral stays quiet.
                     Text(appliedContextSummary ?? "Neutral")
                         .kotobaFont(.property)
-                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .foregroundStyle(appliedContextSummary == nil ? KotobaTheme.textSecondary : KotobaTheme.link)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    KotobaSymbol(isToneExpanded ? .chevronUp : .chevronDown, size: 16)
+                    KotobaSymbol(.chevronDown, size: 16)
                         .foregroundStyle(KotobaTheme.textSecondary)
                 }
                 .frame(minHeight: 44)
@@ -705,56 +759,35 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Context, \(appliedContextSummary ?? "Neutral")")
-            .accessibilityValue(isToneExpanded ? "Expanded" : "Collapsed")
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Shows tone presets and custom context")
+            .accessibilityHint("Choose a tone and scenario")
 
-            if isToneExpanded {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Tone")
-                            .kotobaFont(.control)
-                            .foregroundStyle(KotobaTheme.textSecondary)
-
-                        FlowLayout(spacing: 8) {
-                            ForEach(contextTags, id: \.self) { tag in
-                                Button(tag.isEmpty ? "Neutral" : tag) {
-                                    guard !isContextChipSwipeSuppressingSelection else {
-                                        resetContextChipSwipeSuppression()
-                                        return
-                                    }
-                                    guard effectiveContextTag != tag else { return }
-                                    recentPhraseContextRestoration.invalidate()
-                                    selectedContextTag = tag
-                                    triggerContextRetranslation(immediate: true)
-                                }
-                                .buttonStyle(KotobaChoiceStyle(isSelected: effectiveContextTag == tag))
-                            }
-                        }
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: ContextChipsFramePreferenceKey.self,
-                                    value: proxy.frame(in: .global)
-                                )
-                            }
-                        )
-                        .simultaneousGesture(contextChipSwipeSuppressionGesture)
-                        .onPreferenceChange(ContextChipsFramePreferenceKey.self) { frame in
-                            contextChipsFrame = frame
-                        }
-                    }
-
-                    Text("Applied: \(appliedContextSummary ?? "Neutral (default)")")
-                        .kotobaFont(.meta)
-                        .foregroundStyle(KotobaTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    customContextEditor
-                }
-                .transition(.opacity)
-            }
+            customContextEditor
         }
+    }
+
+    private var contextToneSelection: Binding<String> {
+        Binding(
+            get: { normalizedContextTag },
+            set: { tag in
+                guard normalizedContextTag != tag else { return }
+                recentPhraseContextRestoration.invalidate()
+                selectedContextTag = tag
+                triggerContextRetranslation(immediate: true)
+            }
+        )
+    }
+
+    private var contextScenarioSelection: Binding<String> {
+        Binding(
+            get: { normalizedScenarioTag },
+            set: { tag in
+                guard normalizedScenarioTag != tag else { return }
+                recentPhraseContextRestoration.invalidate()
+                selectedScenarioTag = tag
+                triggerContextRetranslation(immediate: true)
+            }
+        )
     }
 
     private var customContextEditor: some View {
@@ -990,23 +1023,45 @@ struct ContentView: View {
 
     @ViewBuilder
     private var translateButton: some View {
-        if submitButtonStyle == "text" {
-            Button("Translate") {
-                submitTranscription()
+        let isTranslating = translationService.isTranslating
+        Group {
+            if submitButtonStyle == "text" {
+                Button {
+                    guard !isTranslating else { return }
+                    submitTranscription()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isTranslating {
+                            translateButtonSpinner
+                        }
+                        Text(isTranslating ? "Translating…" : "Translate")
+                    }
+                }
+            } else {
+                Button {
+                    guard !isTranslating else { return }
+                    submitTranscription()
+                } label: {
+                    if isTranslating {
+                        translateButtonSpinner
+                    } else {
+                        KotobaSymbol(.arrowUp, size: 20)
+                    }
+                }
             }
-            .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
-            .disabled(translationService.isTranslating)
-            .accessibilityLabel("Translate")
-        } else {
-            Button {
-                submitTranscription()
-            } label: {
-                KotobaSymbol(.arrowUp, size: 20)
-            }
-            .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
-            .disabled(translationService.isTranslating)
-            .accessibilityLabel("Translate")
         }
+        .buttonStyle(.kotoba(.primary, fullWidth: false, minHeight: 44))
+        // Stays at full strength while busy, so the spinner reads as progress rather than a dead button.
+        .allowsHitTesting(!isTranslating)
+        .accessibilityLabel(isTranslating ? "Translating" : "Translate")
+        .accessibilityAddTraits(isTranslating ? .updatesFrequently : [])
+    }
+
+    private var translateButtonSpinner: some View {
+        ProgressView()
+            .controlSize(.small)
+            .tint(KotobaTheme.onAction)
+            .frame(width: 20, height: 20)
     }
 
     // MARK: - Translation
@@ -1287,16 +1342,15 @@ struct ContentView: View {
             actionAwaitingConsent = { requestSuggestReply(japanese: japanese) }
             return
         }
-        let contextTag = effectiveContextTag
-        let customContext = effectiveCustomContext
+        let guidance = requestGuidance(contextTag: effectiveContextTag, customContext: effectiveCustomContext)
         let previousReplies = suggestedReplyHistory[trimmed] ?? []
         suggestReplyService.cancel()
         isSuggestedReplyVisible = true
         suggestReplyService.currentTask = Task { @MainActor in
             let reply = await suggestReplyService.suggest(
                 japanese: trimmed,
-                tone: contextTag,
-                context: customContext,
+                tone: guidance.tone,
+                context: guidance.context,
                 previousReplies: previousReplies
             )
             if let reply {
@@ -1449,8 +1503,7 @@ struct ContentView: View {
         ensureReplyCoachThread(for: trimmed)
         guard canRequestReplyCoachSuggestion(for: trimmed) else { return }
 
-        let contextTag = effectiveContextTag
-        let customContext = effectiveCustomContext
+        let guidance = requestGuidance(contextTag: effectiveContextTag, customContext: effectiveCustomContext)
         activeReplyCoachSource = trimmed
         replyCoachService.cancel()
         let nextSpeaker = nextReplyCoachSpeaker(for: trimmed)
@@ -1459,8 +1512,8 @@ struct ContentView: View {
             guard let suggestion = await replyCoachService.suggest(
                 thread: replyCoachMessages(for: trimmed),
                 nextSpeaker: nextSpeaker,
-                tone: contextTag,
-                context: customContext
+                tone: guidance.tone,
+                context: guidance.context
             ) else { return }
 
             var messages = replyCoachMessages(for: trimmed)
@@ -1756,11 +1809,12 @@ struct ContentView: View {
 
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: resetOutput)
+        let guidance = requestGuidance(contextTag: contextTag, customContext: customContext)
         translationService.currentTask = Task { @MainActor in
             await translationService.translate(
                 text: trimmedText,
-                tone: contextTag,
-                context: customContext,
+                tone: guidance.tone,
+                context: guidance.context,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
                 resetOutput: resetOutput
@@ -1819,7 +1873,7 @@ struct ContentView: View {
         translationService.errorMessage = nil
         restoreSuggestedReply(for: suggestedReplySource(from: phrase.translatedText))
         let restoredCustomContext = phrase.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        selectedContextTag = phrase.contextTag ?? ""
+        applyContextTag(phrase.contextTag)
         translationContext = restoredCustomContext
         appliedCustomContext = restoredCustomContext
         primeCacheForVariants(of: phrase)
@@ -1880,7 +1934,7 @@ struct ContentView: View {
         translationService.errorMessage = nil
         restoreSuggestedReply(for: suggestedReplySource(from: translation.translatedText))
         let restoredCustomContext = translation.customContext?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        selectedContextTag = translation.contextTag ?? ""
+        applyContextTag(translation.contextTag)
         translationContext = restoredCustomContext
         appliedCustomContext = restoredCustomContext
         cacheCurrentTranslation(
@@ -1920,24 +1974,6 @@ struct ContentView: View {
         }
     }
 
-    private var contextChipSwipeSuppressionGesture: some Gesture {
-        // Any drag past the threshold — horizontal, vertical, or diagonal —
-        // counts as a swipe/scroll, so a chip tap is never triggered mid-gesture.
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { _ in
-                isContextChipSwipeSuppressingSelection = true
-            }
-            .onEnded { _ in
-                resetContextChipSwipeSuppression()
-            }
-    }
-
-    private func resetContextChipSwipeSuppression() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            isContextChipSwipeSuppressingSelection = false
-        }
-    }
-
     private func applyCustomContext() {
         let trimmed = translationContext.trimmingCharacters(in: .whitespacesAndNewlines)
         guard featureGate.customContextDecision(for: trimmed) == .allowed else {
@@ -1960,6 +1996,7 @@ struct ContentView: View {
     private var currentContextSelection: TranslationContextSelection {
         TranslationContextSelection(
             selectedContextTag: selectedContextTag,
+            selectedScenarioTag: selectedScenarioTag,
             translationContext: translationContext,
             appliedCustomContext: appliedCustomContext
         )
@@ -1980,6 +2017,7 @@ struct ContentView: View {
         }
 
         selectedContextTag = previousSelection.selectedContextTag
+        selectedScenarioTag = previousSelection.selectedScenarioTag
         translationContext = previousSelection.translationContext
         appliedCustomContext = previousSelection.appliedCustomContext
     }
@@ -2014,8 +2052,30 @@ struct ContentView: View {
         appliedCustomContext.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var normalizedScenarioTag: String {
+        let tag = selectedScenarioTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A scenario saved before the list was trimmed falls back to none.
+        return scenarioTags.contains(tag) ? tag : ""
+    }
+
+    /// Tone and scenario together; this is what recents, favorites, and the cache key on.
     private var effectiveContextTag: String {
-        normalizedContextTag
+        TranslationContextTag.combined(tone: normalizedContextTag, scenario: normalizedScenarioTag)
+    }
+
+    private func applyContextTag(_ contextTag: String?) {
+        let parts = TranslationContextTag.split(contextTag)
+        selectedContextTag = parts.tone
+        selectedScenarioTag = parts.scenario
+    }
+
+    /// Splits a stored tag back into the tone and context the translation endpoints expect.
+    private func requestGuidance(contextTag: String, customContext: String) -> (tone: String, context: String) {
+        let parts = TranslationContextTag.split(contextTag)
+        return (
+            parts.tone,
+            TranslationContextTag.requestContext(scenario: parts.scenario, customContext: customContext)
+        )
     }
 
     private var effectiveCustomContext: String {
@@ -2089,8 +2149,12 @@ struct ContentView: View {
     }
 
     private var sourceLanguageSelector: some View {
-        Button {
-            showLanguagePicker = true
+        Menu {
+            Picker("Input language", selection: $selectedLanguageRaw) {
+                ForEach(SupportedLanguage.allCases) { language in
+                    Text("\(language.displayName) \(language.flag)").tag(language.rawValue)
+                }
+            }
         } label: {
             KotobaLinkLabel(title: "Change", icon: .chevronDown)
         }

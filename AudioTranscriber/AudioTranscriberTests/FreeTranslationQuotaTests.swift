@@ -335,6 +335,41 @@ final class TranslationIdentityStoreTests: XCTestCase {
         XCTAssertTrue(updatedEnglish?.variants.contains { $0.translatedText == "easy English" } ?? false)
     }
 
+    func testContextTagCombinesAndSplitsToneAndScenario() {
+        XCTAssertEqual(TranslationContextTag.combined(tone: "Casual", scenario: "Venting"), "Casual · Venting")
+        XCTAssertEqual(TranslationContextTag.combined(tone: "", scenario: "Venting"), "Venting")
+        XCTAssertEqual(TranslationContextTag.combined(tone: "Formal", scenario: ""), "Formal")
+
+        for tone in TranslationContextTag.tones {
+            for scenario in TranslationContextTag.scenarios {
+                let parts = TranslationContextTag.split(
+                    TranslationContextTag.combined(tone: tone, scenario: scenario)
+                )
+                XCTAssertEqual(parts.tone, tone)
+                XCTAssertEqual(parts.scenario, scenario)
+            }
+        }
+
+        // Tags saved before scenarios existed are a tone alone.
+        XCTAssertEqual(TranslationContextTag.split("Keigo formal").tone, "Keigo formal")
+        XCTAssertEqual(TranslationContextTag.split("Keigo formal").scenario, "")
+        XCTAssertEqual(TranslationContextTag.split(nil).tone, "")
+    }
+
+    func testScenarioContextStaysWithinServerLimit() {
+        XCTAssertEqual(TranslationContextTag.requestContext(scenario: "", customContext: "my boss"), "my boss")
+
+        let scenarioOnly = TranslationContextTag.requestContext(scenario: "Venting", customContext: "")
+        XCTAssertTrue(scenarioOnly.hasPrefix("Situation: "))
+
+        let long = TranslationContextTag.requestContext(
+            scenario: "About someone",
+            customContext: String(repeating: "a", count: 500)
+        )
+        XCTAssertEqual(long.count, 500)
+        XCTAssertTrue(long.hasPrefix("Situation: "))
+    }
+
     func testClearingRestoredRecentPhraseReturnsToPreviousContext() {
         let casualSelection = TranslationContextSelection(
             selectedContextTag: "Casual",
