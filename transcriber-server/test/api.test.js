@@ -544,8 +544,8 @@ const IOS_CONTENT_VIEW = new URL("../../AudioTranscriber/AudioTranscriber/Conten
 
 test("translate prompt defines every Context tag the iOS app sends", { skip: !existsSync(IOS_CONTENT_VIEW) }, async () => {
   const source = readFileSync(IOS_CONTENT_VIEW, "utf8");
-  const list = source.match(/private let contextTags = \[([^\]]*)\]/);
-  assert.ok(list, "contextTags not found in ContentView.swift");
+  const list = source.match(/static let tones = \[([^\]]*)\]/);
+  assert.ok(list, "TranslationContextTag.tones not found in ContentView.swift");
   const tags = [...list[1].matchAll(/"([^"]*)"/g)].map((match) => match[1]).filter(Boolean);
   assert.ok(tags.length >= 8, `Unexpected tag list: ${tags.join(", ")}`);
 

@@ -152,6 +152,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPaywall = false
     @State private var showLanguagePicker = false
+    @State private var showAcknowledgements = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var versionTapCount = 0
     @State private var lastVersionTap = Date.distantPast
@@ -207,6 +208,9 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showLanguagePicker) {
                 LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
+            }
+            .sheet(isPresented: $showAcknowledgements) {
+                AcknowledgementsView()
             }
         }
         .navigationViewStyle(.stack)
@@ -447,6 +451,10 @@ struct SettingsView: View {
                 UIApplication.shared.open(SubscriptionLinks.termsOfUse)
             }
             .accessibilityHint("Opens in Safari")
+            KotobaSeparator()
+            SettingsLinkRow(label: "Acknowledgements") {
+                showAcknowledgements = true
+            }
         }
     }
 
@@ -461,6 +469,116 @@ struct SettingsView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             withKotobaAnimation(KotobaMotion.fade(reduceMotion)) { showsInkingOctopus = false }
+        }
+    }
+}
+
+/// Credits the dictionary data and open-source software Kotoba ships with, as their
+/// licenses require.
+private struct AcknowledgementsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private struct Credit: Identifiable {
+        let title: String
+        let text: String
+        let link: URL
+        var id: String { title }
+    }
+
+    private let dataCredits = [
+        Credit(
+            title: "JMdict and KANJIDIC2",
+            text: "The dictionary uses the JMdict and KANJIDIC2 files. These files are the property of the Electronic Dictionary Research and Development Group and are used in conformance with the Group’s licence (Creative Commons Attribution-ShareAlike 4.0).",
+            link: URL(string: "https://www.edrdg.org/edrdg/licence.html")!
+        ),
+        Credit(
+            title: "KanjiVG",
+            text: "Stroke order diagrams come from KanjiVG, copyright © Ulrich Apel, licensed under Creative Commons Attribution-ShareAlike 3.0.",
+            link: URL(string: "https://kanjivg.tagaini.net")!
+        ),
+        Credit(
+            title: "Tatoeba",
+            text: "Example sentences come from the Tatoeba Project, licensed under Creative Commons Attribution 2.0 France.",
+            link: URL(string: "https://tatoeba.org/en/terms_of_use")!
+        ),
+    ]
+
+    private let softwareCredits = [
+        Credit(
+            title: "Inter",
+            text: "Typeface by Rasmus Andersson, licensed under the SIL Open Font License 1.1.",
+            link: URL(string: "https://rsms.me/inter/")!
+        ),
+        Credit(
+            title: "Lucide",
+            text: "Icons licensed under the ISC License.",
+            link: URL(string: "https://lucide.dev/license")!
+        ),
+        Credit(
+            title: "GRDB.swift",
+            text: "SQLite toolkit by Gwendal Roué, licensed under the MIT License.",
+            link: URL(string: "https://github.com/groue/GRDB.swift")!
+        ),
+        Credit(
+            title: "Zstandard",
+            text: "Compression library by Meta Platforms, licensed under the BSD License.",
+            link: URL(string: "https://github.com/facebook/zstd")!
+        ),
+        Credit(
+            title: "Google ML Kit",
+            text: "Handwriting recognition by Google, used under the ML Kit Terms of Service.",
+            link: URL(string: "https://developers.google.com/ml-kit/terms")!
+        ),
+    ]
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                KotobaTheme.canvas
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 32) {
+                        KotobaPageHeader("Acknowledgements") {
+                            Button("Done") { dismiss() }
+                                .buttonStyle(.kotobaTertiary)
+                        }
+                        creditSection("Dictionary data", credits: dataCredits)
+                        creditSection("Software", credits: softwareCredits)
+                    }
+                    .kotobaReadingWidth()
+                    .kotobaPageInsets()
+                    .padding(.top, 16)
+                    .padding(.bottom, 40)
+                }
+            }
+            .navigationBarHidden(true)
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func creditSection(_ title: String, credits: [Credit]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            KotobaSectionHeading(title)
+            ForEach(credits) { credit in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(credit.title)
+                        .kotobaFont(.listTitle, weight: .semibold)
+                        .foregroundStyle(KotobaTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(credit.text)
+                        .kotobaFont(.listPreview)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link(destination: credit.link) {
+                        KotobaLinkLabel(title: "Website and license", icon: .externalLink)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(credit.title) website and license")
+                    .accessibilityHint("Opens in Safari")
+                }
+                .padding(.vertical, 4)
+            }
         }
     }
 }

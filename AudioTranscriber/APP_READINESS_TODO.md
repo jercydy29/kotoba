@@ -50,7 +50,7 @@
   - [x] `APP_ATTEST_BUNDLE_ID`
   - [x] `APP_ATTEST_ALLOW_DEVELOPMENT`
 - [x] Keep `APP_ATTEST_REQUIRED=false` until the new iOS build is tested on a real device (a Release build with a sandbox Pro purchase worked on the iPhone 16, October 2).
-- [ ] After real-device verification, set `APP_ATTEST_REQUIRED=true`. On October 2 production still accepted the old shared secret. The owner has to change this variable; Claude is not permitted to write Vercel secrets.
+- [x] After real-device verification, set `APP_ATTEST_REQUIRED=true`. Confirmed on October 7: an unauthenticated production request gets `invalid_app_attest`, which the server only returns when App Attest is required.
 
 ## Backend Deploy
 
@@ -112,3 +112,9 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
   - Not linked: User Content › Other User Content (App Functionality, Analytics); Usage Data › Product Interaction; Diagnostics › Performance Data, Other Diagnostic Data; Other Data (all Analytics and App Functionality, from Google ML Kit).
   - Compare with Xcode's privacy report (Organizer › archive › Generate Privacy Report) before submitting.
 - [x] No rewarded ads or AdMob in v1, so tracking, ATT, the manifest, and the policy stay as they are.
+- [x] Credit the bundled data and libraries: Settings › About › Acknowledgements names JMdict/KANJIDIC2 (EDRDG, CC BY-SA 4.0), KanjiVG (CC BY-SA 3.0), Tatoeba (CC BY 2.0 FR), Inter, Lucide, GRDB, Zstandard, and ML Kit, with links (October 7, 2026).
+
+## Known test failures
+
+- Six `DictionaryDatabaseSearchTests` (12 assertions) fail on iOS 27, the same six recorded before the redesign: search order for "easy", "so", and one exact-match case, and three furigana-tokenizer cases (来ます, 念のため, 何を). The tokenizer cases cover the on-device fallback only; translations get readings from the server and example sentences from the dictionary. Not a release blocker.
+- iOS 27 simulators are arm64 only and ML Kit has no arm64 simulator slice, so unit tests run on the physical iPhone, where `PaywallStoreKitTests` (StoreKit test sessions) cannot run.
