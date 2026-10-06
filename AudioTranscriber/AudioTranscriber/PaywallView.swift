@@ -2,6 +2,9 @@ import SwiftUI
 import StoreKit
 
 struct PaywallView: View {
+    /// After onboarding: adds "Continue with Free" and starts on the plan with a free trial.
+    var offersFreePlan = false
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var storeKit: StoreKitManager
     @State private var selectedPlan: Plan = .monthly
@@ -107,11 +110,15 @@ struct PaywallView: View {
         .onChange(of: storeKit.isLoadingProducts) { isLoading in
             if !isLoading { selectAvailablePlanIfNeeded() }
         }
+        .onChange(of: storeKit.introOfferEligible) { _ in
+            selectTrialPlanIfOffered()
+        }
         .task {
             if storeKit.monthlyProduct == nil || storeKit.yearlyProduct == nil {
                 await storeKit.loadProducts()
             }
             selectAvailablePlanIfNeeded()
+            selectTrialPlanIfOffered()
         }
         .alert("No purchase found", isPresented: $showRestoreEmptyAlert) {
             Button("OK", role: .cancel) { }
@@ -188,6 +195,20 @@ struct PaywallView: View {
                 .buttonStyle(.kotobaPrimary)
                 .padding(.top, 4)
             }
+
+            if offersFreePlan {
+                VStack(spacing: 2) {
+                    Button("Continue with Free") { dismiss() }
+                        .buttonStyle(.kotobaTertiary)
+                        .disabled(storeKit.purchaseInFlight)
+                    Text("\(FreeTranslationQuota.defaultLimit) translations a day. Upgrade anytime in Settings.")
+                        .kotobaFont(.meta)
+                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -262,6 +283,16 @@ struct PaywallView: View {
             selectedPlan = .monthly
         } else if storeKit.yearlyProduct != nil {
             selectedPlan = .yearly
+        }
+    }
+
+    /// After onboarding the free trial leads, so the plan that carries it starts selected.
+    private func selectTrialPlanIfOffered() {
+        guard offersFreePlan else { return }
+        if storeKit.freeTrial(for: storeKit.yearlyProduct) != nil {
+            selectedPlan = .yearly
+        } else if storeKit.freeTrial(for: storeKit.monthlyProduct) != nil {
+            selectedPlan = .monthly
         }
     }
 

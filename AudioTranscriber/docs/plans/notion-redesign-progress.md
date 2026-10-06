@@ -345,6 +345,17 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   and control roles; its frames, tints, counter, and red uppercase button stay. Tags
   elsewhere are back to sentence case. The font attempt remains in history (`d2e9870`).
 
+## Kotoba Pro after onboarding — October 7, 2026
+
+- User agreed to offer Pro once, right after onboarding. Tapping Start records the AI
+  agreement, then the same cover fades to `PaywallView(offersFreePlan: true)` for anyone
+  not subscribed. `hasSeenIntroPaywall` keeps it to once, including "View intro again".
+- This paywall adds "Continue with Free" with the daily free limit under the plans, and
+  starts on whichever plan has a free trial this Apple ID can use. Close, Continue with
+  Free, or subscribing all close the cover and complete onboarding. The limit, Pro-feature,
+  and Settings paywalls are unchanged.
+- Simulator build passed. Not yet checked: the flow on screen, large text, VoiceOver.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

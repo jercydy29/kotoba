@@ -24,11 +24,12 @@ struct KotobaApp: App {
                     get: { !hasCompletedOnboarding },
                     set: { isPresented in if !isPresented { hasCompletedOnboarding = true } }
                 )) {
-                    OnboardingView { allowsAI in
-                        if allowsAI { hasAIConsent = true }
-                        hasCompletedOnboarding = true
-                    }
+                    OnboardingFlow(
+                        onAgreement: { allowsAI in if allowsAI { hasAIConsent = true } },
+                        onFinish: { hasCompletedOnboarding = true }
+                    )
                     .tint(KotobaTheme.link)
+                    .environmentObject(storeKit)
                 }
         }
     }

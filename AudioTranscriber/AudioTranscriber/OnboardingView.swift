@@ -6,6 +6,41 @@ enum KotobaOnboarding {
     /// Set when the user allows Kotoba to send their text to DeepSeek. Translation asks
     /// again (see `ContentView`) until this is true.
     static let aiConsentKey = "aiProcessingConsent"
+    /// Set when Kotoba Pro has been offered after onboarding, so it's offered only once.
+    static let introPaywallSeenKey = "hasSeenIntroPaywall"
+}
+
+/// The first-launch cover: onboarding, then Kotoba Pro once for people who aren't subscribed.
+/// Closing the paywall closes the cover, which is what marks onboarding complete.
+struct OnboardingFlow: View {
+    /// Called when the user agrees on the last page, before Pro is offered.
+    let onAgreement: (Bool) -> Void
+    /// Called when the flow ends without the paywall.
+    let onFinish: () -> Void
+
+    @EnvironmentObject private var storeKit: StoreKitManager
+    @AppStorage(KotobaOnboarding.introPaywallSeenKey) private var hasSeenIntroPaywall = false
+    @State private var showsPaywall = false
+
+    var body: some View {
+        ZStack {
+            if showsPaywall {
+                PaywallView(offersFreePlan: true)
+                    .transition(.opacity)
+            } else {
+                OnboardingView { allowsAI in
+                    onAgreement(allowsAI)
+                    if hasSeenIntroPaywall || storeKit.isEntitled {
+                        onFinish()
+                    } else {
+                        hasSeenIntroPaywall = true
+                        withKotobaAnimation(KotobaMotion.move(KotobaMotion.reduceMotion)) { showsPaywall = true }
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+    }
 }
 
 /// Four short pages shown once on first launch, laid out like the landing page: a framed,
