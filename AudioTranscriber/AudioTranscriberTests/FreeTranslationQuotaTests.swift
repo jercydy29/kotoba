@@ -1141,6 +1141,67 @@ final class FlashcardImportFormatTests: XCTestCase {
         XCTAssertThrowsError(try AnkiPackageReader.table(from: Data("not a zip".utf8), suggestedDeckName: nil))
     }
 
+    func testPackageWithEmptyCompressedDataIsRejected() {
+        // A deflated collection that claims 100 bytes but stores none.
+        let name = Array("collection.anki2".utf8)
+        var zip = Data()
+        zip.appendLittleEndian(UInt32(0x0403_4B50))
+        zip.append(Data(count: 4))
+        zip.appendLittleEndian(UInt16(8))
+        zip.append(Data(count: 8))
+        zip.appendLittleEndian(UInt32(0))
+        zip.appendLittleEndian(UInt32(100))
+        zip.appendLittleEndian(UInt16(name.count))
+        zip.appendLittleEndian(UInt16(0))
+        zip.append(contentsOf: name)
+
+        let directoryOffset = zip.count
+        zip.appendLittleEndian(UInt32(0x0201_4B50))
+        zip.append(Data(count: 6))
+        zip.appendLittleEndian(UInt16(8))
+        zip.append(Data(count: 8))
+        zip.appendLittleEndian(UInt32(0))
+        zip.appendLittleEndian(UInt32(100))
+        zip.appendLittleEndian(UInt16(name.count))
+        zip.append(Data(count: 12))
+        zip.appendLittleEndian(UInt32(0))
+        zip.append(contentsOf: name)
+        let directorySize = zip.count - directoryOffset
+
+        zip.appendLittleEndian(UInt32(0x0605_4B50))
+        zip.append(Data(count: 4))
+        zip.appendLittleEndian(UInt16(1))
+        zip.appendLittleEndian(UInt16(1))
+        zip.appendLittleEndian(UInt32(directorySize))
+        zip.appendLittleEndian(UInt32(directoryOffset))
+        zip.appendLittleEndian(UInt16(0))
+
+        XCTAssertThrowsError(try AnkiPackageReader.table(from: zip, suggestedDeckName: nil))
+    }
+
+    func testPackageWithOutOfRangeZip64OffsetIsRejected() {
+        // A Zip64 locator whose offset is near Int.max, so adding to it would overflow.
+        var zip = Data()
+        zip.appendLittleEndian(UInt32(0x0706_4B50))
+        zip.appendLittleEndian(UInt32(0))
+        zip.appendLittleEndian(UInt64(Int64.max - 1))
+        zip.appendLittleEndian(UInt32(1))
+        zip.appendLittleEndian(UInt32(0x0605_4B50))
+        zip.append(Data(count: 6))
+        zip.appendLittleEndian(UInt16(0xFFFF))
+        zip.appendLittleEndian(UInt32(0))
+        zip.appendLittleEndian(UInt32(0xFFFF_FFFF))
+        zip.appendLittleEndian(UInt16(0))
+
+        XCTAssertThrowsError(try AnkiPackageReader.table(from: zip, suggestedDeckName: nil))
+    }
+
     private static let legacyPackage = "UEsDBBQAAAAIAO8ER12X+/KtLgIAAABAAAAQAAAAY29sbGVjdGlvbi5hbmtpMu3YT2vTYBwH8CdtxooauzChhx32kMNYsTi7zelmKW5SQdxF3UXEQ5qkITR5npE8HZbSQ8tO+goEwaOXHTz4djwJ+jZ8klXWP0+ZIGOX76fN0/b78Hvyy5NT+vrlYSA82uJxZAu6RZaIppEnlBJC9NHxV37qt0Yup5N7n74ZabGhk9vfjY+GfmkNAAAAAADAlRno+cVSqaQNfGE3Q8+xYzfJBv3pq8b+UYMe7R8cNmgW0fXApQETnu/F9DgOIjvu0rbXrVA2NsG4oKwThhXqKlMez6bl4Voua+P0btaGzL0kG/ITbWTR/Db8jpwR3nsxdrpI2UTEFekNmukkTFEhbD+ZXrsVujNZIkNFuZN0orlnbIXp4ooNtIU9uX55+FxbLC0va6fd8/vFQ/nOTd4rHs7fIicW/7odNHHmt3wiM0XDoqtI1Rsaqq7Y4aw1taOjE8oWvXBmt13Pac+GilUU96+cPptrxYDINwAAAAAAAAD8r8EdrUgKhYImD3O4YJrmzV6/Z1W3tjd3dh8+2KluV3etPdqzAld+TMQVajE78mRsHdhJ4FgySP92kcHb3tiU005neJwt0K/Qi7lnMWfiYvJ+/12/38te6fN/rviVFH/KAQAAAAAAAACu017uFjEXCgXjjSEHf1N79CX340XNDU7qvz6f1TbSL6tNzttrrJkcP64F9XXGO6xc2wjqK9qodiWrrZ7X/v5wtupyP33+J0vXfXkAAAAAAAAAcJX+AFBLAwQUAAAACADvBEddQ7+mowQAAAACAAAABQAAAG1lZGlhq64FAFBLAQIUAxQAAAAIAO8ER12X+/KtLgIAAABAAAAQAAAAAAAAAAAAAACkgQAAAABjb2xsZWN0aW9uLmFua2kyUEsBAhQDFAAAAAgA7wRHXUO/pqMEAAAAAgAAAAUAAAAAAAAAAAAAAIABXAIAAG1lZGlhUEsFBgAAAAACAAIAcQAAAIMCAAAAAA=="
     private static let modernPackage = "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"
+}
+
+private extension Data {
+    mutating func appendLittleEndian<T: FixedWidthInteger>(_ value: T) {
+        Swift.withUnsafeBytes(of: value.littleEndian) { append(contentsOf: $0) }
+    }
 }

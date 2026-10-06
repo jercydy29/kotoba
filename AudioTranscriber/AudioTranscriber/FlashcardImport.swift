@@ -834,6 +834,7 @@ struct ZipArchive {
             return Data(compressed)
         case 8:
             guard entry.uncompressedSize > 0 else { return Data() }
+            guard !compressed.isEmpty else { throw FlashcardImportError.damagedPackage }
             var output = Data(count: entry.uncompressedSize)
             let written = output.withUnsafeMutableBytes { destination in
                 compressed.withUnsafeBytes { source in
@@ -859,6 +860,10 @@ struct ZipArchive {
 private struct ByteReader {
     let data: Data
 
+    /// No real package has a size or offset near this (1 TB), and capping values here keeps
+    /// the offset arithmetic on them from overflowing.
+    private static let maximumValue: UInt64 = 1 << 40
+
     func bytes(_ offset: Int, count: Int) throws -> Data.SubSequence {
         guard offset >= 0, count >= 0, offset + count <= data.count else { throw FlashcardImportError.damagedPackage }
         let start = data.startIndex + offset
@@ -874,7 +879,7 @@ private struct ByteReader {
         for (shift, byte) in try bytes(offset, count: count).enumerated() {
             value |= UInt64(byte) << (8 * UInt64(shift))
         }
-        guard value <= UInt64(Int.max) else { throw FlashcardImportError.damagedPackage }
+        guard value <= Self.maximumValue else { throw FlashcardImportError.damagedPackage }
         return Int(value)
     }
 }
