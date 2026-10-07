@@ -149,6 +149,7 @@ class SuggestReplyService: ObservableObject {
                 }
                 return reply
             } else if let errorMsg = json?["error"] as? String {
+                StoreKitManager.noteServerError(detail: json?["detail"])
                 if activeRequestID == requestID {
                     errorMessage = errorMsg
                     suggestedTranslation = ""
@@ -307,6 +308,7 @@ class ReplyCoachService: ObservableObject {
                 }
                 return suggestion
             } else if let errorMsg = json?["error"] as? String {
+                StoreKitManager.noteServerError(detail: json?["detail"])
                 if activeRequestID == requestID {
                     errorMessage = errorMsg
                 }

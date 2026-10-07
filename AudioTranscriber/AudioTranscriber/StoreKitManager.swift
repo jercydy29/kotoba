@@ -10,6 +10,17 @@ final class StoreKitManager: ObservableObject {
 
     private static let subscribedKey = "isSubscribed"
 
+    /// Posted when the server finds no active subscription on a request, so the app rechecks
+    /// its own instead of showing Pro until the next launch.
+    nonisolated static let serverFoundNoSubscription = Notification.Name("KotobaServerFoundNoSubscription")
+
+    /// Server error details that mean the request was treated as a free user's.
+    nonisolated static func noteServerError(detail: Any?) {
+        guard let detail = detail as? String,
+              ["free_quota_exhausted", "subscription_inactive"].contains(detail) else { return }
+        NotificationCenter.default.post(name: serverFoundNoSubscription, object: nil)
+    }
+
     @Published private(set) var monthlyProduct: Product?
     @Published private(set) var yearlyProduct: Product?
     @Published private(set) var isEntitled: Bool = false
@@ -21,6 +32,8 @@ final class StoreKitManager: ObservableObject {
     @Published var lastErrorMessage: String?
 
     private var updatesTask: Task<Void, Never>?
+    private var expiryTask: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
 
     init() {
         updatesTask = Task { [weak self] in
@@ -29,11 +42,23 @@ final class StoreKitManager: ObservableObject {
             }
         }
 
+        // An ending subscription produces no transaction update, so recheck whenever the app
+        // returns and whenever the server treats a request as free.
+        for name in [UIApplication.didBecomeActiveNotification, Self.serverFoundNoSubscription] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in await self?.refreshEntitlements() }
+            })
+        }
+
         Task { await loadProducts() }
         Task { await refreshEntitlements() }
     }
 
-    deinit { updatesTask?.cancel() }
+    deinit {
+        updatesTask?.cancel()
+        expiryTask?.cancel()
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     // MARK: - Public
 
@@ -107,16 +132,21 @@ final class StoreKitManager: ObservableObject {
 
     func refreshEntitlements() async {
         var entitled = false
+        var latestExpiry: Date?
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                Self.allProductIDs.contains(transaction.productID),
                transaction.revocationDate == nil,
                !(transaction.isUpgraded) {
                 entitled = true
+                if let expiry = transaction.expirationDate {
+                    latestExpiry = max(latestExpiry ?? expiry, expiry)
+                }
             }
         }
         isEntitled = entitled
         syncFlag()
+        scheduleRefresh(after: latestExpiry)
         await refreshIntroOfferEligibility()
     }
 
@@ -150,6 +180,20 @@ final class StoreKitManager: ObservableObject {
         case .unverified:
             lastErrorMessage = "Could not verify your purchase."
             return false
+        }
+    }
+
+    /// Rechecks just after the subscription is due to end while the app is open. A renewal
+    /// arrives through `Transaction.updates`; an expiry only shows up on the next check.
+    private func scheduleRefresh(after expiry: Date?) {
+        expiryTask?.cancel()
+        // A past expiry that is still entitled (billing grace) waits for the other triggers.
+        guard let expiry, expiry > Date() else { return }
+        let nanoseconds = UInt64((expiry.timeIntervalSinceNow + 2) * 1_000_000_000)
+        expiryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            guard !Task.isCancelled else { return }
+            await self?.refreshEntitlements()
         }
     }
 

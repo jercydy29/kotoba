@@ -1,5 +1,6 @@
 import StoreKit
 import StoreKitTest
+import UIKit
 import XCTest
 @testable import AudioTranscriber
 
@@ -26,6 +27,7 @@ final class PaywallStoreKitTests: XCTestCase {
         session.clearTransactions()
         session.askToBuyEnabled = false
         session.failTransactionsEnabled = false
+        session.timeRate = .realTime
         if let savedSubscribedFlag {
             UserDefaults.standard.set(savedSubscribedFlag, forKey: "isSubscribed")
         } else {
@@ -87,6 +89,82 @@ final class PaywallStoreKitTests: XCTestCase {
         XCTAssertFalse(manager.isEntitled)
         XCTAssertNotNil(manager.lastErrorMessage)
         XCTAssertFalse(manager.purchaseInFlight)
+    }
+
+    func testSubscriptionEndingWhileTheAppIsOpenDropsPro() async throws {
+        guard #available(iOS 16.4, *) else { throw XCTSkip("Ten-second renewals need iOS 16.4") }
+        // Every subscription period lasts ten seconds, and this one won't renew.
+        session.timeRate = .oneRenewalEveryTenSeconds
+        let manager = StoreKitManager()
+        await waitForProducts(manager)
+        let yearly = try XCTUnwrap(manager.yearlyProduct)
+        let purchased = await manager.purchase(yearly)
+        XCTAssertTrue(purchased)
+        var transactionID: UInt64?
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result { transactionID = transaction.id }
+        }
+        try session.disableAutoRenewForTransaction(identifier: UInt(try XCTUnwrap(transactionID)))
+        let proofWhileActive = await AppAttestClient.currentSubscription()
+        XCTAssertNotNil(proofWhileActive)
+
+        // Nothing else happens: no relaunch, no return to the app, no server reply.
+        await waitUntil(seconds: 25) { !manager.isEntitled }
+
+        XCTAssertFalse(manager.isEntitled)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: "isSubscribed"))
+        let proofAfterEnd = await AppAttestClient.currentSubscription()
+        XCTAssertNil(proofAfterEnd)
+    }
+
+    func testServerFindingNoSubscriptionRechecksPro() async throws {
+        let manager = try await purchasedYearlyThenCleared()
+
+        StoreKitManager.noteServerError(detail: "free_quota_exhausted")
+        await waitUntil(seconds: 5) { !manager.isEntitled }
+
+        XCTAssertFalse(manager.isEntitled)
+    }
+
+    func testReturningToTheAppRechecksPro() async throws {
+        let manager = try await purchasedYearlyThenCleared()
+
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        await waitUntil(seconds: 5) { !manager.isEntitled }
+
+        XCTAssertFalse(manager.isEntitled)
+    }
+
+    func testOnlyFreeUserServerErrorsAskForARecheck() {
+        let recheck = XCTNSNotificationExpectation(name: StoreKitManager.serverFoundNoSubscription)
+        StoreKitManager.noteServerError(detail: "subscription_inactive")
+        wait(for: [recheck], timeout: 1)
+
+        let noRecheck = XCTNSNotificationExpectation(name: StoreKitManager.serverFoundNoSubscription)
+        noRecheck.isInverted = true
+        StoreKitManager.noteServerError(detail: "rate_limited")
+        StoreKitManager.noteServerError(detail: nil)
+        wait(for: [noRecheck], timeout: 0.5)
+    }
+
+    /// A Pro manager whose purchase is then removed without a transaction update, so it still
+    /// shows Pro until something makes it recheck.
+    private func purchasedYearlyThenCleared() async throws -> StoreKitManager {
+        let manager = StoreKitManager()
+        await waitForProducts(manager)
+        let yearly = try XCTUnwrap(manager.yearlyProduct)
+        let purchased = await manager.purchase(yearly)
+        XCTAssertTrue(purchased)
+        session.clearTransactions()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertTrue(manager.isEntitled, "Expected Pro to stay until a recheck")
+        return manager
+    }
+
+    private func waitUntil(seconds: Int, _ condition: () -> Bool) async {
+        for _ in 0..<(seconds * 10) where !condition() {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
     }
 
     /// `StoreKitManager` starts loading in `init`; wait for that load (or a retry) to finish.

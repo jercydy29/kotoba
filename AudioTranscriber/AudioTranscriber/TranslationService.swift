@@ -232,6 +232,7 @@ class TranslationService: ObservableObject {
                 }
 
                 let json = try? JSONSerialization.jsonObject(with: errorData) as? [String: Any]
+                StoreKitManager.noteServerError(detail: json?["detail"])
                 if let errorMsg = json?["error"] as? String {
                     if activeRequestID == requestID {
                         errorMessage = errorMsg
