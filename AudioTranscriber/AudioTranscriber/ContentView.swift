@@ -476,6 +476,13 @@ struct ContentView: View {
                 recentPhraseContextRestoration.invalidateIfLanguageChanged(to: newValue)
                 speechRecognizer.currentLocale = newValue
             }
+            .onChange(of: isSubscribed) { subscribed in
+                // Limit messages from the free plan no longer apply once Pro is active.
+                guard subscribed else { return }
+                translationService.clearPlanLimitError()
+                suggestReplyService.clearPlanLimitError()
+                replyCoachService.clearPlanLimitError()
+            }
             .onChange(of: scenePhase) { newValue in
                 if newValue == .active {
                     refreshFreeTranslationQuota()

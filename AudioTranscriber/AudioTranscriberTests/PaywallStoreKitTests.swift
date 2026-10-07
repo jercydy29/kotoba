@@ -178,3 +178,44 @@ final class PaywallStoreKitTests: XCTestCase {
         }
     }
 }
+
+/// Buying Pro clears limit messages that only applied to the free plan, and nothing else.
+@MainActor
+final class PlanLimitMessageTests: XCTestCase {
+    private let quotaMessage = "Your five free translations are used for today."
+
+    func testBuyingProClearsTheFreeTranslationLimitMessage() {
+        let translation = TranslationService()
+        translation.showServerError(quotaMessage, detail: "free_quota_exhausted")
+
+        translation.clearPlanLimitError()
+
+        XCTAssertNil(translation.errorMessage)
+    }
+
+    func testBuyingProClearsSuggestionAndCoachLimitMessages() {
+        let suggestions = SuggestReplyService()
+        suggestions.showServerError("Daily suggestion limit reached. Please try again tomorrow.", detail: "rate_limited")
+        let coach = ReplyCoachService()
+        coach.showServerError("This subscription is no longer active.", detail: "subscription_inactive")
+
+        suggestions.clearPlanLimitError()
+        coach.clearPlanLimitError()
+
+        XCTAssertNil(suggestions.errorMessage)
+        XCTAssertNil(coach.errorMessage)
+    }
+
+    func testBuyingProKeepsOtherErrors() {
+        let translation = TranslationService()
+        translation.showServerError("Text exceeds 500 character limit", detail: nil)
+        translation.clearPlanLimitError()
+        XCTAssertEqual(translation.errorMessage, "Text exceeds 500 character limit")
+
+        // A newer error that replaced the limit message stays too.
+        translation.showServerError(quotaMessage, detail: "free_quota_exhausted")
+        translation.errorMessage = "No response from server."
+        translation.clearPlanLimitError()
+        XCTAssertEqual(translation.errorMessage, "No response from server.")
+    }
+}

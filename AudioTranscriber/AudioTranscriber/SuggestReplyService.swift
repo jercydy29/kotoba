@@ -47,6 +47,19 @@ class SuggestReplyService: ObservableObject {
     @Published var suggestedTranslation = ""
     @Published var isLoading = false
     @Published var errorMessage: String?
+    /// The shown error when it came from a free-plan limit, so buying Pro can clear it.
+    private var planLimitErrorMessage: String?
+
+    func showServerError(_ message: String, detail: Any?) {
+        errorMessage = message
+        planLimitErrorMessage = StoreKitManager.isPlanLimitError(detail: detail) ? message : nil
+    }
+
+    /// Clears the error if it is still the free-plan limit message.
+    func clearPlanLimitError() {
+        if let message = planLimitErrorMessage, errorMessage == message { errorMessage = nil }
+        planLimitErrorMessage = nil
+    }
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
     private var activeRequestID = UUID()
@@ -151,7 +164,7 @@ class SuggestReplyService: ObservableObject {
             } else if let errorMsg = json?["error"] as? String {
                 StoreKitManager.noteServerError(detail: json?["detail"])
                 if activeRequestID == requestID {
-                    errorMessage = errorMsg
+                    showServerError(errorMsg, detail: json?["detail"])
                     suggestedTranslation = ""
                 }
             } else {
@@ -182,6 +195,19 @@ class ReplyCoachService: ObservableObject {
     @Published var pendingTranslation = ""
     @Published var isLoading = false
     @Published var errorMessage: String?
+    /// The shown error when it came from a free-plan limit, so buying Pro can clear it.
+    private var planLimitErrorMessage: String?
+
+    func showServerError(_ message: String, detail: Any?) {
+        errorMessage = message
+        planLimitErrorMessage = StoreKitManager.isPlanLimitError(detail: detail) ? message : nil
+    }
+
+    /// Clears the error if it is still the free-plan limit message.
+    func clearPlanLimitError() {
+        if let message = planLimitErrorMessage, errorMessage == message { errorMessage = nil }
+        planLimitErrorMessage = nil
+    }
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/suggest-reply"
     private var activeRequestID = UUID()
@@ -310,7 +336,7 @@ class ReplyCoachService: ObservableObject {
             } else if let errorMsg = json?["error"] as? String {
                 StoreKitManager.noteServerError(detail: json?["detail"])
                 if activeRequestID == requestID {
-                    errorMessage = errorMsg
+                    showServerError(errorMsg, detail: json?["detail"])
                 }
             } else {
                 if activeRequestID == requestID {

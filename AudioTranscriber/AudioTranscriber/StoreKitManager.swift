@@ -14,6 +14,12 @@ final class StoreKitManager: ObservableObject {
     /// its own instead of showing Pro until the next launch.
     nonisolated static let serverFoundNoSubscription = Notification.Name("KotobaServerFoundNoSubscription")
 
+    /// Server error details whose messages depend on the plan, so buying Pro clears them.
+    nonisolated static func isPlanLimitError(detail: Any?) -> Bool {
+        guard let detail = detail as? String else { return false }
+        return ["free_quota_exhausted", "subscription_inactive", "rate_limited"].contains(detail)
+    }
+
     /// Server error details that mean the request was treated as a free user's.
     nonisolated static func noteServerError(detail: Any?) {
         guard let detail = detail as? String,

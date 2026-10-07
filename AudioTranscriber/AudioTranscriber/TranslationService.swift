@@ -37,6 +37,19 @@ class TranslationService: ObservableObject {
     @Published var translatedText = ""
     @Published var isTranslating = false
     @Published var errorMessage: String?
+    /// The shown error when it came from a free-plan limit, so buying Pro can clear it.
+    private var planLimitErrorMessage: String?
+
+    func showServerError(_ message: String, detail: Any?) {
+        errorMessage = message
+        planLimitErrorMessage = StoreKitManager.isPlanLimitError(detail: detail) ? message : nil
+    }
+
+    /// Clears the error if it is still the free-plan limit message.
+    func clearPlanLimitError() {
+        if let message = planLimitErrorMessage, errorMessage == message { errorMessage = nil }
+        planLimitErrorMessage = nil
+    }
 
     private let serverURL = "https://transcriber-gamma.vercel.app/api/translate"
     private var activeRequestID = UUID()
@@ -235,7 +248,7 @@ class TranslationService: ObservableObject {
                 StoreKitManager.noteServerError(detail: json?["detail"])
                 if let errorMsg = json?["error"] as? String {
                     if activeRequestID == requestID {
-                        errorMessage = errorMsg
+                        showServerError(errorMsg, detail: json?["detail"])
                     }
                 } else {
                     if activeRequestID == requestID {
