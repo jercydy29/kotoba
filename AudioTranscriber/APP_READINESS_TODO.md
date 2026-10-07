@@ -117,4 +117,5 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 ## Known test failures
 
 - Six `DictionaryDatabaseSearchTests` (12 assertions) fail on iOS 27, the same six recorded before the redesign: search order for "easy", "so", and one exact-match case, and three furigana-tokenizer cases (来ます, 念のため, 何を). The tokenizer cases cover the on-device fallback only; translations get readings from the server and example sentences from the dictionary. Not a release blocker.
-- iOS 27 simulators are arm64 only and ML Kit has no arm64 simulator slice, so unit tests run on the physical iPhone, where `PaywallStoreKitTests` (StoreKit test sessions) cannot run.
+- iOS 27 simulators are arm64 only and ML Kit has no arm64 simulator slice, so the workspace can't run on them. Run the suite from a scratch copy without CocoaPods (drop `libPods`, the Pods xcconfigs, the `[CP]` phases, and the arm64 simulator exclusion; ML Kit is skipped by `#if canImport`) on the Kotoba UI QA simulator, with `-test-timeouts-enabled YES`. On October 7, 2026: 150 passed, 7 failed (the six above, plus the next item).
+- `PaywallStoreKitTests.testLoadsBothPlansWithLocalizedPricesAndVerifiedTrialEligibility` fails in a full run because it runs after a test that buys the monthly plan, and the StoreKit test session still counts the trial as used. It passes on its own.
