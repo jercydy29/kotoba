@@ -452,7 +452,7 @@ struct SettingsView: View {
             }
             .accessibilityHint("Opens in Safari")
             KotobaSeparator()
-            SettingsLinkRow(label: "Acknowledgements") {
+            SettingsLinkRow(label: "Credits") {
                 showAcknowledgements = true
             }
         }
@@ -539,7 +539,7 @@ private struct AcknowledgementsView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 32) {
-                        KotobaPageHeader("Acknowledgements") {
+                        KotobaPageHeader("Credits") {
                             Button("Done") { dismiss() }
                                 .buttonStyle(.kotobaTertiary)
                         }
