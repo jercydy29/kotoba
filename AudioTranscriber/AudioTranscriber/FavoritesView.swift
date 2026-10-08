@@ -478,21 +478,26 @@ private struct FlashcardDecksTab: View {
 
     private var deckList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+            // The subtitle sits on its own line. Beside the buttons, its wrapping and the
+            // buttons' ViewThatFits sized each other, and returning from a deck could leave
+            // that layout re-measuring forever, freezing the app.
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: 12) {
                     Text("Decks")
                         .kotobaFont(.sectionHeading)
                         .foregroundStyle(KotobaTheme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Choose a deck to practice")
-                        .kotobaFont(.meta)
-                        .foregroundStyle(KotobaTheme.textSecondary)
+                        .fixedSize()
+                    Spacer(minLength: 8)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { deckListActions }
+                        VStack(alignment: .trailing, spacing: 8) { deckListActions }
+                    }
                 }
-                Spacer(minLength: 8)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { deckListActions }
-                    VStack(alignment: .trailing, spacing: 8) { deckListActions }
-                }
+                Text("Choose a deck to practice")
+                    .kotobaFont(.meta)
+                    .foregroundStyle(KotobaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .kotobaPageInsets()
             .padding(.top, 8)
