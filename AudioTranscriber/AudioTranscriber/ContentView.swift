@@ -1100,13 +1100,6 @@ struct ContentView: View {
                             KotobaSymbol(.checkCircle, size: 18, label: "Translation complete")
                                 .foregroundStyle(KotobaTheme.successText)
                         }
-
-                        KotobaIconButton(
-                            icon: copiedId == "all" ? .check : .copy,
-                            label: copiedId == "all" ? "Copied full translation" : "Copy full translation"
-                        ) {
-                            copyTranslationContent(translationService.translatedText, id: "all")
-                        }
                     }
 
                     if let japanese = filteredSections.first(where: { $0.kind == .japanese }) {
