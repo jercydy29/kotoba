@@ -746,6 +746,40 @@ final class TranslationResponseParserTests: XCTestCase {
 }
 
 final class FlashcardGradeStorageTests: XCTestCase {
+    func testShuffleKeepsAnsweredCardsInPlaceAndMixesOnlyTheRest() {
+        let ids = (0..<6).map { _ in UUID() }
+        let grades = [ids[0]: true, ids[1]: false]
+
+        for _ in 0..<50 {
+            let order = FlashcardGradeStorage.orderKeepingAnswered(ids, grades: grades, avoidingFirst: ids[2])
+            XCTAssertEqual(Array(order.prefix(2)), [ids[0], ids[1]], "Answered cards stay first and done")
+            XCTAssertEqual(Set(order.dropFirst(2)), Set(ids[2...]), "Only unanswered cards are mixed")
+            XCTAssertNotEqual(order[2], ids[2], "The card on screen does not come straight back")
+        }
+    }
+
+    func testShuffleMixesTheRemainingCards() {
+        let ids = (0..<8).map { _ in UUID() }
+        let orders = Set((0..<30).map { _ in
+            FlashcardGradeStorage.orderKeepingAnswered(ids, grades: [:], avoidingFirst: nil)
+        })
+        XCTAssertGreaterThan(orders.count, 1)
+    }
+
+    func testReviewingMissedCardsAsksOnlyThoseAndKeepsKnownOnesDone() {
+        let ids = (0..<5).map { _ in UUID() }
+        let finished = [ids[0]: true, ids[1]: false, ids[2]: true, ids[3]: false, ids[4]: true]
+        let missed = Set(finished.filter { !$0.value }.keys)
+
+        let kept = FlashcardGradeStorage.removingGrades(for: missed, from: finished)
+        let order = FlashcardGradeStorage.orderKeepingAnswered(ids, grades: kept, avoidingFirst: nil)
+
+        XCTAssertEqual(kept, [ids[0]: true, ids[2]: true, ids[4]: true])
+        XCTAssertEqual(Array(order.prefix(3)), [ids[0], ids[2], ids[4]])
+        XCTAssertEqual(Set(order.suffix(2)), missed)
+        XCTAssertFalse(FlashcardGradeStorage.isDeckFinished(wordIDs: ids, grades: kept))
+    }
+
     func testGradesSurviveFavoritesViewRecreation() {
         let firstID = UUID()
         let secondID = UUID()

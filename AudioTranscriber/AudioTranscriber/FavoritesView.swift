@@ -1319,6 +1319,12 @@ private struct FlashcardsTab: View {
         orderedCards.reduce(0) { $0 + (grades[$1.id] != nil ? 1 : 0) }
     }
 
+    private var remainingCount: Int { orderedCards.count - gradedCount }
+
+    private var missedCount: Int {
+        orderedCards.reduce(0) { $0 + ((grades[$1.id] == false) ? 1 : 0) }
+    }
+
     var body: some View {
         // The container stays put while branches swap, so its change handlers still run
         // when a deck gets its first card and no branch is on screen yet.
@@ -1456,12 +1462,22 @@ private struct FlashcardsTab: View {
                 StudyProgressBar(fraction: fraction)
                     .accessibilityHidden(true)
 
+                if missedCount > 0 {
+                    Button {
+                        reviewMissed()
+                    } label: {
+                        Label("Review the \(missedCount) you missed", icon: .retry)
+                    }
+                    .buttonStyle(.kotobaPrimary)
+                    .accessibilityHint("Asks only the cards you didn’t know. Cards you knew stay counted.")
+                }
+
                 Button {
                     studyAgain()
                 } label: {
                     Label("Study again", icon: .restart)
                 }
-                .buttonStyle(.kotobaPrimary)
+                .buttonStyle(missedCount > 0 ? .kotobaSecondary : .kotobaPrimary)
                 .accessibilityHint("Shuffles this deck and clears this round’s answers")
             }
             .kotobaReadingWidth()
@@ -1473,7 +1489,9 @@ private struct FlashcardsTab: View {
     private var progressRow: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Card \(currentPosition + 1) of \(orderedCards.count)")
+                // Counts finished cards, so the bar and the label always agree and only move
+                // forward (going back a card un-answers it).
+                Text("\(gradedCount) of \(orderedCards.count) done")
                     .kotobaFont(.control)
                     .monospacedDigit()
                     .foregroundStyle(KotobaTheme.textPrimary)
@@ -1482,7 +1500,6 @@ private struct FlashcardsTab: View {
                     .accessibilityHidden(true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityValue("\(gradedCount) answered")
 
             if let onEditCard, let card = currentCard {
                 KotobaIconButton(icon: .pencil, label: "Edit card") {
@@ -1490,11 +1507,12 @@ private struct FlashcardsTab: View {
                 }
             }
 
-            KotobaIconButton(icon: .shuffle, label: "Shuffle flashcards") {
+            KotobaIconButton(icon: .shuffle, label: "Shuffle remaining cards") {
                 shuffleCard()
             }
-            .disabled(cards.count < 2)
-            .opacity(cards.count < 2 ? 0.5 : 1)
+            .accessibilityHint("Mixes the cards you haven’t answered. Answered cards stay done.")
+            .disabled(remainingCount < 2)
+            .opacity(remainingCount < 2 ? 0.5 : 1)
         }
     }
 
@@ -1773,19 +1791,34 @@ private struct FlashcardsTab: View {
         isAnswerVisible = false
     }
 
+    /// Mixes only the cards still to answer; answered cards keep their places and stay done.
     private func shuffleCard() {
-        guard cards.count > 1 else { return }
-
-        let currentID = currentCard?.id
-        var shuffledIDs = cards.map(\.id).shuffled()
-        if shuffledIDs.first == currentID, let first = shuffledIDs.first {
-            shuffledIDs.removeFirst()
-            shuffledIDs.append(first)
-        }
+        guard remainingCount > 1 else { return }
+        let answeredCount = gradedCount
+        let order = FlashcardGradeStorage.orderKeepingAnswered(
+            orderedCards.map(\.id),
+            grades: grades,
+            avoidingFirst: currentCard?.id
+        )
         withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
-            saveDeckOrderIDs(shuffledIDs)
+            saveDeckOrderIDs(order)
             isAnswerVisible = false
-            currentIndex = 0
+            currentIndex = answeredCount
+        }
+    }
+
+    /// Asks again only the cards marked "Didn't know"; the ones known stay counted.
+    private func reviewMissed() {
+        let ids = orderedCards.map(\.id)
+        let missed = Set(ids.filter { grades[$0] == false })
+        guard !missed.isEmpty else { return }
+        let kept = FlashcardGradeStorage.removingGrades(for: missed, from: grades)
+        let order = FlashcardGradeStorage.orderKeepingAnswered(ids, grades: kept, avoidingFirst: nil)
+        withKotobaAnimation(KotobaMotion.reveal(reduceMotion)) {
+            saveDeckOrderIDs(order)
+            grades = kept
+            isAnswerVisible = false
+            currentIndex = ids.count - missed.count
         }
     }
 
@@ -1916,6 +1949,28 @@ enum FlashcardGradeStorage {
 
     static func isDeckFinished(wordIDs: [UUID], grades: [UUID: Bool]) -> Bool {
         !wordIDs.isEmpty && wordIDs.allSatisfy { grades[$0] != nil }
+    }
+
+    /// The order for carrying on with a round: answered cards keep their places and stay
+    /// done, and the cards still to answer follow in random order, not starting with
+    /// `currentID` when another card can go first.
+    static func orderKeepingAnswered<Generator: RandomNumberGenerator>(
+        _ ids: [UUID],
+        grades: [UUID: Bool],
+        avoidingFirst currentID: UUID?,
+        using generator: inout Generator
+    ) -> [UUID] {
+        let answered = ids.filter { grades[$0] != nil }
+        var remaining = ids.filter { grades[$0] == nil }.shuffled(using: &generator)
+        if remaining.count > 1, remaining.first == currentID {
+            remaining.append(remaining.removeFirst())
+        }
+        return answered + remaining
+    }
+
+    static func orderKeepingAnswered(_ ids: [UUID], grades: [UUID: Bool], avoidingFirst currentID: UUID?) -> [UUID] {
+        var generator = SystemRandomNumberGenerator()
+        return orderKeepingAnswered(ids, grades: grades, avoidingFirst: currentID, using: &generator)
     }
 }
 
