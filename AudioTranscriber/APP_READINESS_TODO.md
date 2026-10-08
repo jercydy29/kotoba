@@ -54,9 +54,9 @@
 
 ## Backend Deploy
 
-- [ ] Merge/rebase server work onto `main`.
-- [ ] Confirm `main` includes translation tier support.
-- [ ] Push server `main` to GitHub.
+- [x] Merge/rebase server work onto `main` (the monorepo's `main` carries `transcriber-server/`, October 8, 2026).
+- [x] Confirm `main` includes translation tier support (only `standard` remains since `translate:mini` was removed on October 2).
+- [x] Push server `main` to GitHub. Production still deploys with the Vercel CLI, not from Git.
 - [x] Confirm Vercel production deploy succeeds (2026-09-29, deployed with the Vercel CLI from `transcriber-server/`).
 - [x] Smoke test production `/api/translate`.
 - [x] Smoke test production `/api/suggest-reply`.
@@ -67,8 +67,8 @@
 - [x] Confirm iOS test bundle build succeeds.
 - [x] Confirm Debug physical iPhone build/install/launch works with personal-team signing.
 - [x] Confirm Debug translation path no longer tries App Attest registration.
-- [ ] Test App Attest flow on a physical iPhone.
-- [ ] Confirm translation works without the old shared secret.
+- [x] Test App Attest flow on a physical iPhone (production log on October 8, 2026: `appAttest: verified`).
+- [x] Confirm translation works without the old shared secret (same log: `authMethod: app_attest`).
 - [ ] Confirm suggest-reply works without the old shared secret.
 - [ ] Confirm rate-limit errors display acceptably in the app.
 
