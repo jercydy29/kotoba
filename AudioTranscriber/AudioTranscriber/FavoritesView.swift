@@ -748,20 +748,23 @@ private struct FlashcardImportSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         KotobaSectionHeading("Destination")
 
-                        HStack(alignment: .center, spacing: 12) {
+                        ImportMenuRow {
                             Text("Existing deck")
                                 .kotobaFont(.property)
                                 .foregroundStyle(KotobaTheme.textSecondary)
-                            Spacer(minLength: 8)
-                            Picker("Existing deck", selection: $selectedDeckID) {
-                                ForEach(store.flashcardDecks) { deck in
-                                    Text(deck.name).tag(deck.id)
+                        } value: {
+                            ImportMenuValue(
+                                value: store.flashcardDecks.first { $0.id == selectedDeckID }?.name ?? "Choose…",
+                                label: "Existing deck"
+                            ) {
+                                Picker("Existing deck", selection: $selectedDeckID) {
+                                    ForEach(store.flashcardDecks) { deck in
+                                        Text(deck.name).tag(deck.id)
+                                    }
                                 }
                             }
-                            .pickerStyle(.menu)
                             .disabled(!newDeckName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                        .frame(minHeight: 44)
 
                         VStack(alignment: .leading, spacing: 6) {
                             KotobaFieldLabel("Or create a new deck")
@@ -868,22 +871,25 @@ private struct FlashcardImportSheet: View {
     }
 
     private func fieldPicker(_ title: String, selection: Binding<Int?>, optional: Bool) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        ImportMenuRow {
             Text(title)
                 .kotobaFont(.property)
                 .foregroundStyle(KotobaTheme.textPrimary)
-            Spacer(minLength: 8)
-            Picker(title, selection: selection) {
-                if optional || selection.wrappedValue == nil {
-                    Text(optional ? "None" : "Choose…").tag(Int?.none)
-                }
-                ForEach(table.columns.indices, id: \.self) { index in
-                    Text(columnLabel(index)).tag(Int?.some(index))
+        } value: {
+            ImportMenuValue(
+                value: selection.wrappedValue.map(columnLabel) ?? (optional ? "None" : "Choose…"),
+                label: title
+            ) {
+                Picker(title, selection: selection) {
+                    if optional || selection.wrappedValue == nil {
+                        Text(optional ? "None" : "Choose…").tag(Int?.none)
+                    }
+                    ForEach(table.columns.indices, id: \.self) { index in
+                        Text(columnLabel(index)).tag(Int?.some(index))
+                    }
                 }
             }
-            .pickerStyle(.menu)
         }
-        .frame(minHeight: 44)
     }
 
     /// The column name plus a sample, so unnamed columns like “Column 2” are recognizable.
@@ -936,6 +942,57 @@ enum FlashcardEditorTarget: Identifiable {
 }
 
 /// Adds or edits one hand-made card. Examples follow the same length limits as CSV import.
+/// A title with its menu value beside it, or below it at accessibility text sizes so long
+/// values wrap between words instead of inside them.
+private struct ImportMenuRow<Title: View, Value: View>: View {
+    @ViewBuilder let title: () -> Title
+    @ViewBuilder let value: () -> Value
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                title()
+                value()
+            }
+        } else {
+            HStack(alignment: .center, spacing: 12) {
+                title()
+                Spacer(minLength: 8)
+                value()
+            }
+            .frame(minHeight: 44)
+        }
+    }
+}
+
+/// A menu showing its current value as text that wraps onto more lines. A menu-style
+/// `Picker` keeps one line's height when its label wraps, so the next row drew over it.
+private struct ImportMenuValue<Content: View>: View {
+    let value: String
+    let label: String
+    @ViewBuilder let content: () -> Content
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Menu(content: content) {
+            HStack(alignment: .center, spacing: 4) {
+                Text(value)
+                    .kotobaFont(.property)
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                KotobaSymbol(.chevronsUpDown, size: 14)
+            }
+            .foregroundStyle(isEnabled ? KotobaTheme.link : KotobaTheme.textSecondary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+    }
+}
+
 private struct FlashcardEditorSheet: View {
     @ObservedObject var store: FavoritesStore
     let target: FlashcardEditorTarget

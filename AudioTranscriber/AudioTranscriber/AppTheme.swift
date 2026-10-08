@@ -467,6 +467,7 @@ enum KotobaIcon: String, CaseIterable {
     case chevronRight = "chevron-right"
     case chevronDown = "chevron-down"
     case chevronUp = "chevron-up"
+    case chevronsUpDown = "chevrons-up-down"
     case info
     case alert = "circle-alert"
     case warning = "triangle-alert"
