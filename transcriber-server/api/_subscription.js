@@ -53,6 +53,26 @@ function logFailure(stage, error) {
   }));
 }
 
+// Apple outages, throttling and network errors; 4xx such as bad credentials still fail closed.
+const RETRYABLE_API_ERRORS = new Set([4040002, 4040004, 4040006, 5000001]);
+function isTransientAppleFailure(error) {
+  const status = error?.httpStatusCode;
+  return status === undefined || status === 429 || status >= 500 || RETRYABLE_API_ERRORS.has(error?.apiError);
+}
+
+// Returns null when Apple is still unreachable after one retry.
+async function lookupStatuses(client, originalId) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await client.getAllSubscriptionStatuses(originalId); }
+    catch (error) {
+      if (!isTransientAppleFailure(error)) throw error;
+      logFailure(attempt ? "status_lookup_unavailable" : "status_lookup_retry", error);
+      if (attempt) return null;
+      await new Promise((resolve) => setTimeout(resolve, process.env.NODE_ENV === "test" ? 0 : 300));
+    }
+  }
+}
+
 function eligibleProduct(transaction) {
   return PRODUCTS.has(transaction.productId) && transaction.type === "Auto-Renewable Subscription"
     && !transaction.revocationDate && !transaction.isUpgraded;
@@ -96,9 +116,12 @@ export async function authorizeSubscription(req, res) {
   if (!cached || cached.checkedUntil <= Date.now() || expiresAt <= Date.now()) {
     try {
       // Re-check current Apple status; a previously signed transaction may have been refunded.
-      const status = await client.getAllSubscriptionStatuses(originalId);
+      const status = await lookupStatuses(client, originalId);
       expiresAt = 0;
-      for (const group of status.data || []) {
+      // While Apple is down, trust the Apple-signed proof until its own expiry; only a refund
+      // made during the outage goes unnoticed, and the one-minute cache rechecks Apple soon.
+      if (!status && transaction.expiresDate > Date.now()) expiresAt = transaction.expiresDate;
+      for (const group of status?.data || []) {
         for (const entry of group.lastTransactions || []) {
           if (![1, 4].includes(entry.status) || !entry.signedTransactionInfo) continue;
           const current = await verifier.verifyAndDecodeTransaction(entry.signedTransactionInfo);
@@ -113,6 +136,7 @@ export async function authorizeSubscription(req, res) {
           }
         }
       }
+      if (!status && !expiresAt) throw new Error("Apple unavailable and signed transaction expired");
       if (!expiresAt) return res.status(403).json({ error: "This subscription is no longer active.", detail: "subscription_inactive" });
       // Cache only a minute; all devices presenting one purchase share its abuse allowance.
       if (cache.size >= 1000) cache.delete(cache.keys().next().value);

@@ -97,6 +97,7 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [x] App privacy manifest `PrivacyInfo.xcprivacy` (UserDefaults `CA92.1`; no tracking).
 - [x] Purpose strings mention Apple speech processing; `ITSAppUsesNonExemptEncryption = NO`.
 - [x] Server accepts App Review/TestFlight sandbox purchases in production (`_subscription.js`).
+- [x] Pro keeps working through Apple status outages (October 8, 2026): Apple's status API answered 500 / `5000001` for a sandbox purchase and the app showed "Subscription verification is temporarily unavailable." The server now retries once, then trusts the verified signed transaction until its expiry. Wrong credentials still return 503.
 - [ ] Before opening a public TestFlight link, add a separate device or daily limit for sandbox purchases; until then only invited testers and our sandbox accounts can use them.
 - [x] Server logs no longer quote model output (translation text).
 - [x] Removed the "Coming Soon" rating placeholder.

@@ -55,12 +55,44 @@ test("inactive, refunded, wrong-product and unverified subscriptions cannot gran
   assert.equal(res.statusCode, 401);
 });
 
-test("Apple outage and missing verification config fail closed without charging free credits", async () => {
-  setup(); installServices({ failAPI: true });
-  const request = proRequest(), res = response();
-  await authorizeSubscription(request, res);
-  assert.equal(res.statusCode, 503);
-  assert.equal(request.subscription, undefined);
+test("Apple outage retries, then trusts the unexpired signed proof; bad credentials and config fail closed", async () => {
+  const apple = (httpStatusCode, apiError) => Object.assign(new Error(""), { httpStatusCode, apiError });
+  const run = async (failures, transaction = {}) => {
+    setup(); installServices({ transaction });
+    let lookups = 0;
+    globalThis.__subscriptionTestServices.client.getAllSubscriptionStatuses = async () => {
+      if (lookups++ < failures.length) throw failures[lookups - 1];
+      return { data: [{ lastTransactions: [{ status: 1, signedTransactionInfo: "current" }] }] };
+    };
+    const request = proRequest(), res = response();
+    await authorizeSubscription(request, res);
+    return { request, res, lookups };
+  };
+
+  // One Apple 500 (the 5000001 seen in production) is retried and Apple's answer is used.
+  let result = await run([apple(500, 5000001)]);
+  assert.equal(result.lookups, 2);
+  assert.equal(result.request.subscription.originalTransactionId, "purchase-1");
+
+  // Apple still failing: the verified, unexpired proof keeps Pro working.
+  for (const failure of [apple(500, 5000001), apple(503), apple(429), new Error("offline")]) {
+    result = await run([failure, failure]);
+    assert.equal(result.lookups, 2);
+    assert.equal(result.res.statusCode, 200);
+    assert.ok(result.request.subscription.expiresAt > Date.now());
+  }
+
+  // Wrong credentials never retry or fall back.
+  result = await run([apple(401, 4010000)]);
+  assert.equal(result.lookups, 1);
+  assert.equal(result.res.statusCode, 503);
+  assert.equal(result.request.subscription, undefined);
+
+  // An outage cannot extend a proof that has already expired; Apple must confirm a renewal.
+  result = await run([apple(500, 5000001), apple(500, 5000001)], { expiresDate: Date.now() - 1 });
+  assert.equal(result.res.statusCode, 503);
+  assert.equal(result.request.subscription, undefined);
+
   delete globalThis.__subscriptionTestServices;
   const missing = response(); await authorizeSubscription(proRequest(), missing);
   assert.equal(missing.statusCode, 503);
