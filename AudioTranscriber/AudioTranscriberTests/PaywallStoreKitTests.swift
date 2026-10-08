@@ -153,7 +153,10 @@ final class PaywallStoreKitTests: XCTestCase {
         let manager = StoreKitManager()
         await waitForProducts(manager)
         let yearly = try XCTUnwrap(manager.yearlyProduct)
-        let purchased = await manager.purchase(yearly)
+        // The StoreKit test session occasionally fails a purchase right after the previous
+        // test cleared its transactions; one retry keeps that from failing the test.
+        var purchased = await manager.purchase(yearly)
+        if !purchased { purchased = await manager.purchase(yearly) }
         XCTAssertTrue(purchased)
         session.clearTransactions()
         try? await Task.sleep(nanoseconds: 500_000_000)

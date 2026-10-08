@@ -292,8 +292,10 @@ private struct FlashcardDecksTab: View {
 
     @State private var selectedDeckID: UUID?
     @State private var showFileImporter = false
-    @State private var importTable: FlashcardImportTable?
-    @State private var showImportSheet = false
+    /// The sheet opens from the loaded table itself, so it can never open without one. A
+    /// separate flag could open it empty, which showed a blank white sheet.
+    @State private var importItem: ImportItem?
+    @State private var isReadingImport = false
     @State private var importError: String?
     @State private var importTask: Task<Void, Never>?
     @State private var importSummary: String?
@@ -360,16 +362,17 @@ private struct FlashcardDecksTab: View {
         ) { result in
             handleFileImport(result)
         }
-        .onDisappear { importTask?.cancel() }
-        .sheet(isPresented: $showImportSheet) {
-            if let importTable {
-                FlashcardImportSheet(
-                    table: importTable,
-                    store: store,
-                    preferredDeckID: selectedDeckID
-                ) { summary in
-                    importSummary = summary
-                }
+        .onDisappear {
+            importTask?.cancel()
+            isReadingImport = false
+        }
+        .sheet(item: $importItem) { item in
+            FlashcardImportSheet(
+                table: item.table,
+                store: store,
+                preferredDeckID: selectedDeckID
+            ) { summary in
+                importSummary = summary
             }
         }
         .alert("Couldn’t Import File", isPresented: Binding(
@@ -587,6 +590,16 @@ private struct FlashcardDecksTab: View {
         .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
         .accessibilityHint("Creates an empty deck you can add cards to")
 
+        if isReadingImport {
+            // Anki decks can take a moment to unpack; show that the file is being read.
+            KotobaLoadingLine(text: "Reading file…")
+                .frame(minHeight: 44)
+        } else {
+            importMenu
+        }
+    }
+
+    private var importMenu: some View {
         Menu {
             Button {
                 showFileImporter = true
@@ -642,18 +655,25 @@ private struct FlashcardDecksTab: View {
     /// Parses off the main thread; Anki decks can take a moment to unpack.
     private func loadImportTable(_ read: @escaping @Sendable () throws -> FlashcardImportTable) {
         importTask?.cancel()
+        isReadingImport = true
         importTask = Task { @MainActor in
             do {
                 let table = try await Task.detached(priority: .userInitiated) { try read() }.value
                 guard !Task.isCancelled else { return }
+                isReadingImport = false
                 guard !table.records.isEmpty else { throw ImportFileError.noValidRows }
-                importTable = table
-                showImportSheet = true
+                importItem = ImportItem(table: table)
             } catch {
                 guard !Task.isCancelled else { return }
+                isReadingImport = false
                 importError = error.localizedDescription
             }
         }
+    }
+
+    private struct ImportItem: Identifiable {
+        let id = UUID()
+        let table: FlashcardImportTable
     }
 
     private enum ImportFileError: LocalizedError {
