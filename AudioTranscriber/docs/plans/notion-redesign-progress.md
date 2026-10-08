@@ -349,7 +349,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 
 - User agreed to offer Pro once, right after onboarding. Tapping Start records the AI
   agreement, then the same cover fades to `PaywallView(offersFreePlan: true)` for anyone
-  not subscribed. `hasSeenIntroPaywall` keeps it to once, including "View intro again".
+  not subscribed. `hasSeenIntroPaywall` keeps it to once.
 - This paywall adds "Continue with Free" with the daily free limit under the plans, and
   starts on whichever plan has a free trial this Apple ID can use. Close, Continue with
   Free, or subscribing all close the cover and complete onboarding. The limit, Pro-feature,
@@ -379,6 +379,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 | Physical-device delivery | Done | Signed, installed without uninstalling, launched on the iPhone 16. |
 | Home header: History button and octopus | Done, device build only | Waving octopus (30 pt, scales with Dynamic Type) beside the title; Lucide History button (44 pt) opens History from the header; quota button unchanged for free users; Recent keeps its chips but drops the duplicate View all link; narrow widths stack the quota button under the title row. Built, installed, launched on the iPhone 16; not screenshot-verified. |
 | Translation: remove copy-all | Done, not built | Removed the Translation heading's copy-all button; it copied the raw model JSON (vocabulary, furigana tokens). Japanese Copy and per-section copy buttons remain. Not built or run in this environment (Linux). |
+| Settings: remove "View intro again" | Done, not built | The intro shows once, on first launch. Removed the About row that replayed it; the Pro offer was already once only. Not built or run in this environment (Linux). |
 
 ## Validation boundary
 

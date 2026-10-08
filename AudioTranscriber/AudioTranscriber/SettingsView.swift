@@ -420,15 +420,6 @@ struct SettingsView: View {
                     .padding(.vertical, 8)
                     .transition(.opacity)
             }
-            KotobaSeparator()
-            SettingsLinkRow(label: "View intro again", icon: .sparkles) {
-                // The intro is a full-screen cover on the root view, which can't appear while
-                // this sheet is up, so close Settings first.
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    UserDefaults.standard.set(false, forKey: KotobaOnboarding.completedKey)
-                }
-            }
             if hasAIConsent {
                 KotobaSeparator()
                 SettingsLinkRow(label: "Withdraw translation agreement", icon: .close) {
