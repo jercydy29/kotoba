@@ -4,7 +4,7 @@
 - For iOS app/client Swift work, use `AudioTranscriber/`.
 - For server/API/backend work, use `transcriber-server/`.
 - Do not edit `AudioTranscriber/server` unless explicitly requested.
-- `origin` is the monorepo on GitHub (`jercydy29/kotoba`, formerly `transcriber`). `legacy-backend` is the original backend repository, which the live Vercel backend still deploys from.
+- `origin` is the monorepo on GitHub (`jercydy29/kotoba`, formerly `transcriber`). The live backend (`transcriber-gamma.vercel.app`) is deployed from a Mac with the Vercel CLI, not from Git: `cd transcriber-server && npx -y vercel@latest --prod` (October 2, 2026). It uploads the local folder, so deploy from a clean checkout of the intended commit. `legacy-backend` is the original backend repository and is no longer the deploy source.
 
 ## Current visual direction
 
