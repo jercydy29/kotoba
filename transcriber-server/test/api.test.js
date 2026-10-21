@@ -1170,6 +1170,31 @@ test("suggest reply keeps explicit tone separate from custom context", async () 
   assert.match(calls[0].messages[1].content, /^Tone: Casual\nContext: Talking to a new coworker/);
 });
 
+test("suggest reply lets a mood in custom context carry both speakers", async () => {
+  setTestEnv();
+  const calls = [];
+  installSuggestionMock(calls);
+
+  const res = await call(
+    suggestReplyHandler,
+    makeReq({
+      body: {
+        thread: [{ speaker: "them", text: "明日はどうする？" }],
+        targetSpeaker: "me",
+        customContext: "two people getting into an argument",
+      },
+      headers: { authorization: "Bearer test-secret" },
+    })
+  );
+
+  assert.equal(res.statusCode, 200);
+  const prompt = calls[0].messages[0].content;
+  assert.match(prompt, /both speakers carry that mood, including "Me"/);
+  assert.match(prompt, /Do not use slurs against groups of people/);
+  assert.match(prompt, /can end unresolved/);
+  assert.match(calls[0].messages[1].content, /^Context: two people getting into an argument/);
+});
+
 test("suggest reply ends a practice thread at the last message", async () => {
   setTestEnv();
   const calls = [];

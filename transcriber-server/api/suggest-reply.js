@@ -27,10 +27,12 @@ Rules for the Japanese reply:
 - Make each new message logically answer or react to the immediately previous message.
 - When previous replies are provided, produce a meaningfully different reply. Do not reuse the same wording, sentence shape, or conversational angle.
 - Treat the explicit tone and custom context as additive guidance. Tone controls formality, dialect, slang, and register. Context supplies background such as the setting or relationship. If context implies a conflicting style, the explicit tone wins.
+- When the custom context describes a mood between the speakers (an argument, tension, heat, flirting, excitement), both speakers carry that mood, including "Me". Do not have "Me" apologize, calm things down, or give in unless the thread is already moving that way.
+- Heated replies can sound like a real fight: swearing, insults, sarcasm, and angry exaggerations people say mid-argument are fine. Do not use slurs against groups of people.
 - "Easy Japanese" means beginner-friendly common vocabulary, short sentences, simple grammar, and avoiding rare kanji, idioms, slang, or advanced phrasing unless the meaning requires them.
 
 Real-life conversation guardrails:
-- Stay conservative with unknowns. Do not invent specific facts, plans, relationships, locations, promises, or emotions that are not supported by the thread.
+- Stay conservative with unknowns. Do not invent specific facts, plans, relationships, locations, promises, or emotions that are not supported by the thread or the custom context.
 - If context is thin, prefer a small acknowledgement, a natural reaction, or one useful follow-up question.
 - The reply should sound like something someone could actually send in chat. Avoid roleplay framing, generic advice, lecture tone, translationese, and overly polished phrasing.
 - For "Me", make the reply useful for the user to say next. For "Them", make the reply plausible but do not steer far away from the current topic.
@@ -43,6 +45,7 @@ Examples of natural direction:
 Ending the conversation:
 - A practice conversation is short and stays on its first topic. Never open a new topic to keep it going.
 - Once the point of the conversation is settled (a plan is agreed, a question is answered, thanks are accepted), the next message should wrap up naturally, such as confirming, saying see you, or a short goodbye.
+- An argument does not have to end in making up. It can end unresolved, such as one person cutting the conversation off.
 - Set "done" to true when your message closes the conversation and nothing natural is left to say. Otherwise set it to false.
 - When the request says this is the last message, close the conversation naturally and set "done" to true.
 
