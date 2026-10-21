@@ -103,7 +103,9 @@ Researched September 28, 2026 against the current App Review Guidelines (3.1.2, 
 - [x] Server logs no longer quote model output (translation text).
 - [x] Removed the "Coming Soon" rating placeholder.
 - [x] Fill `[DATE]`, `[OPERATOR LEGAL NAME]`, `[COUNTRY]` in `transcriber-server/public/privacy.html`.
-- [x] Publish it: served by the Vercel project at `https://transcriber-gamma.vercel.app/privacy`. The app links there. `kotoba-app.com` is registered at Cloudflare, but not in either of the owner's known Cloudflare accounts, so it isn't used.
+- [x] Publish it: served by the Vercel project at `https://transcriber-gamma.vercel.app/privacy`. The app links there, and that address keeps working.
+- [x] Domain (October 21, 2026): bought `kotobajapanese.com` on Vercel ($11.25 a year, auto-renew on, expires October 21, 2027) and attached it to the `transcriber` project. It serves the landing page and `/privacy` over HTTPS with a Let's Encrypt certificate that Vercel renews. `www.kotobajapanese.com` redirects to it with a 308. `kotoba-app.com` belongs to someone else; the owner never bought it.
+- [ ] Optional: switch App Store Connect's support and marketing URLs to `https://kotobajapanese.com`. This needs no new build.
 - [ ] Confirm `ekimheng.apps@gmail.com` receives mail (the support address in the app, privacy page, and website).
 - [ ] The server always uses DeepSeek (`deepseek-flash`); there is no provider switch. Have the DeepSeek wording in `privacy.html` reviewed: DeepSeek publishes no API retention period and no commitment against training on API inputs. Update App Store Connect privacy answers to name DeepSeek.
 - [ ] Confirm export compliance: `NO` assumes only exempt encryption (HTTPS, App Attest). ML Kit's SSZipArchive dependency includes AES zip support that Kotoba doesn't use.
