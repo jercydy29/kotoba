@@ -335,39 +335,48 @@ final class TranslationIdentityStoreTests: XCTestCase {
         XCTAssertTrue(updatedEnglish?.variants.contains { $0.translatedText == "easy English" } ?? false)
     }
 
-    func testContextTagCombinesAndSplitsToneAndScenario() {
-        XCTAssertEqual(TranslationContextTag.combined(tone: "Casual", scenario: "Venting"), "Casual · Venting")
-        XCTAssertEqual(TranslationContextTag.combined(tone: "", scenario: "Venting"), "Venting")
-        XCTAssertEqual(TranslationContextTag.combined(tone: "Formal", scenario: ""), "Formal")
-
+    func testStoredContextTagRestoresOnlyItsTone() {
         for tone in TranslationContextTag.tones {
-            for scenario in TranslationContextTag.scenarios {
-                let parts = TranslationContextTag.split(
-                    TranslationContextTag.combined(tone: tone, scenario: scenario)
-                )
-                XCTAssertEqual(parts.tone, tone)
-                XCTAssertEqual(parts.scenario, scenario)
-            }
+            XCTAssertEqual(TranslationContextTag.tone(from: tone), tone)
         }
+        XCTAssertEqual(TranslationContextTag.tone(from: nil), "")
 
-        // Tags saved before scenarios existed are a tone alone.
-        XCTAssertEqual(TranslationContextTag.split("Keigo formal").tone, "Keigo formal")
-        XCTAssertEqual(TranslationContextTag.split("Keigo formal").scenario, "")
-        XCTAssertEqual(TranslationContextTag.split(nil).tone, "")
+        // Tags saved while scenarios existed drop the scenario.
+        XCTAssertEqual(TranslationContextTag.tone(from: "Casual · Flirting"), "Casual")
+        XCTAssertEqual(TranslationContextTag.tone(from: "Keigo formal · About someone"), "Keigo formal")
+        XCTAssertEqual(TranslationContextTag.tone(from: "Venting"), "")
     }
 
-    func testScenarioContextStaysWithinServerLimit() {
-        XCTAssertEqual(TranslationContextTag.requestContext(scenario: "", customContext: "my boss"), "my boss")
+    @MainActor
+    func testPhrasesSavedWithRetiredScenarioMatchTheirTone() {
+        // Build 1 stored favorites like this; Home now asks with the tone alone.
+        let legacyFavorites = #"[{"sourceText":"I am sorry","translatedText":"ごめんね","sourceLanguage":"en-US","contextTag":"Casual · Venting"}]"#
+        defaults.set(Data(legacyFavorites.utf8), forKey: "savedTranslations")
+        let favorites = FavoritesStore(defaults: defaults)
 
-        let scenarioOnly = TranslationContextTag.requestContext(scenario: "Venting", customContext: "")
-        XCTAssertTrue(scenarioOnly.hasPrefix("Situation: "))
+        XCTAssertTrue(favorites.isTranslationSaved(sourceText: "I am sorry", contextTag: "Casual"))
+        favorites.toggleTranslation(sourceText: "I am sorry", translatedText: "ごめんね", contextTag: "Casual")
+        XCTAssertTrue(favorites.translations.isEmpty)
 
-        let long = TranslationContextTag.requestContext(
-            scenario: "About someone",
-            customContext: String(repeating: "a", count: 500)
+        let phrase = RecentPhrase(
+            sourceText: "I am sorry",
+            variants: [RecentTranslationVariant(contextTag: "Casual · Venting", translatedText: "ごめんね")],
+            currentContextTag: "Casual · Venting"
         )
-        XCTAssertEqual(long.count, 500)
-        XCTAssertTrue(long.hasPrefix("Situation: "))
+        let homeIdentity = TranslationIdentity(sourceText: "I am sorry", contextTag: "Casual")
+        XCTAssertTrue(phrase.containsTranslation(matching: homeIdentity, translatedText: "ごめんね"))
+
+        let neutralSelection = TranslationContextSelection(
+            selectedContextTag: "",
+            translationContext: "",
+            appliedCustomContext: ""
+        )
+        var state = RecentPhraseContextRestorationState()
+        state.beginRestoring(phrase, previousSelection: neutralSelection)
+        XCTAssertEqual(
+            state.takeSelectionForClearedEntry(identity: homeIdentity, translatedText: "ごめんね"),
+            neutralSelection
+        )
     }
 
     func testClearingRestoredRecentPhraseReturnsToPreviousContext() {

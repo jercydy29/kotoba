@@ -237,9 +237,9 @@ Permission denied, interruption, recognizer unavailable, empty recognition, and 
 
 ### 9.4 Context, tones, and custom guidance
 
-Present the chosen context as a compact property/choice near input, with existing preset choices available through the current disclosure. Retain their real effect on translation and restoration. Selected tones use a neutral fill and a selected trait, not colored capsules. Use explicit context names without shortening them into cryptic icons.
+Present the chosen context as a compact property/choice near input, with existing preset choices available through the current disclosure. Retain their real effect on translation and restoration. Selected tones use a neutral fill and a selected trait, not colored capsules. Use explicit context names without shortening them into cryptic icons. Tone is the only preset. Translation scenarios (About someone, Asking a favor, Apologizing, Venting, Flirting) were removed because one left on applied to every later, unrelated phrase; a saved tag that includes one restores its tone alone (user decision, October 20, 2026).
 
-Custom context retains its label and Pro indication before interaction. An unavailable field must not look like an ordinary editable field that unexpectedly redirects. Preserve current gating and entered text. When editable, use the shared multiline field, readable example placeholder, and current Set/edit/reset actions. Opening a control, switching appearance, or returning from a sheet must not accidentally retranslate.
+Custom context retains its label and Pro indication before interaction. On the free plan it is one row: the label, a lock “Pro” tag, and a chevron that opens Kotoba Pro, which explains the feature. Subscribers see the label and field without a Pro tag (user decision, October 20, 2026). An unavailable field must not look like an ordinary editable field that unexpectedly redirects. Preserve current gating and entered text. When editable, use the shared multiline field, readable example placeholder, and current Set/edit/reset actions. Opening a control, switching appearance, or returning from a sheet must not accidentally retranslate.
 
 ### 9.5 Translation loading, result, and recovery
 

@@ -21,64 +21,34 @@ private struct InputFramePreferenceKey: PreferenceKey {
 
 struct TranslationContextSelection: Equatable {
     let selectedContextTag: String
-    var selectedScenarioTag = ""
     let translationContext: String
     let appliedCustomContext: String
 }
 
-/// Tone sets how the Japanese sounds; scenario says what kind of conversation it is.
-/// Recents and favorites store both as one tag ("Casual · About someone") so older entries,
-/// which only have a tone, keep decoding and matching unchanged.
-/// Scenarios cover only what tone can't: formality lives in tone, and anything else in custom context.
+/// Tone sets how the Japanese sounds. Recents, favorites, and the translation cache key on it.
 enum TranslationContextTag {
-    static let separator = " · "
-
     static let tones = [
         "", "Formal", "Casual", "Gen Z slang", "Osaka-ben", "Casual keigo", "Keigo formal", "Strict keigo", "Easy Japanese"
     ]
 
-    static let scenarios = [
-        "", "About someone", "Asking a favor", "Apologizing", "Venting", "Flirting"
+    /// Builds from October 7 to 20, 2026 could add a scenario after the tone ("Casual · Flirting").
+    /// Scenarios were removed because one left on applied to every later, unrelated phrase.
+    private static let retiredScenarios: Set<String> = [
+        "About someone", "Asking a favor", "Apologizing", "Venting", "Flirting"
     ]
+    private static let retiredSeparator = " · "
 
-    private static let scenarioGuidance: [String: String] = [
-        "About someone": "The user is talking or gossiping about a third person who is not in the conversation. Refer to them naturally and choose honorifics toward them that fit the relationship.",
-        "Asking a favor": "The user is asking someone for a favor; soften the request the way Japanese speakers naturally do.",
-        "Apologizing": "The user is apologizing; sound sincere and natural.",
-        "Venting": "The user is venting or complaining about something.",
-        "Flirting": "The user is flirting or talking to someone they are dating or interested in."
-    ]
-
-    static func combined(tone: String, scenario: String) -> String {
-        [tone, scenario]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: separator)
-    }
-
-    static func split(_ tag: String?) -> (tone: String, scenario: String) {
+    /// The tone of a stored tag, without any retired scenario.
+    static func tone(from tag: String?) -> String {
         let trimmed = tag?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if scenarios.contains(trimmed) {
-            return ("", trimmed)
+        if retiredScenarios.contains(trimmed) {
+            return ""
         }
-        guard let range = trimmed.range(of: separator, options: .backwards) else {
-            return (trimmed, "")
+        guard let range = trimmed.range(of: retiredSeparator, options: .backwards),
+              retiredScenarios.contains(String(trimmed[range.upperBound...])) else {
+            return trimmed
         }
-        let scenario = String(trimmed[range.upperBound...])
-        guard scenarios.contains(scenario) else {
-            return (trimmed, "")
-        }
-        return (String(trimmed[..<range.lowerBound]), scenario)
-    }
-
-    /// The scenario travels in the request's context field, ahead of any custom context,
-    /// within the server's 500-character context limit.
-    static func requestContext(scenario: String, customContext: String, limit: Int = 500) -> String {
-        guard let guidance = scenarioGuidance[scenario] else { return customContext }
-        let line = "Situation: \(guidance)"
-        guard !customContext.isEmpty else { return line }
-        let room = max(limit - line.count - 1, 0)
-        return line + "\n" + String(customContext.prefix(room))
+        return String(trimmed[..<range.lowerBound])
     }
 }
 
@@ -211,7 +181,6 @@ struct ContentView: View {
     @State private var recentTranslationPrewarmTask: Task<Void, Never>?
     @State private var parsedTranslationSections: [TranslationSection] = []
     @AppStorage("selectedContextTag") private var selectedContextTag = ""
-    @AppStorage("selectedScenarioTag") private var selectedScenarioTag = ""
     @AppStorage("isSubscribed") private var isSubscribed = false
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
@@ -262,7 +231,6 @@ struct ContentView: View {
 
     private let easyJapaneseContextTag = "Easy Japanese"
     private let contextTags = TranslationContextTag.tones
-    private let scenarioTags = TranslationContextTag.scenarios
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
@@ -736,13 +704,7 @@ struct ContentView: View {
                         Text(tag.isEmpty ? "Neutral" : tag).tag(tag)
                     }
                 }
-                .pickerStyle(.menu)
-                Picker("Scenario", selection: contextScenarioSelection) {
-                    ForEach(scenarioTags, id: \.self) { tag in
-                        Text(tag.isEmpty ? "None" : tag).tag(tag)
-                    }
-                }
-                .pickerStyle(.menu)
+                .pickerStyle(.inline)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     KotobaSymbol(.quote, size: 16)
@@ -767,7 +729,7 @@ struct ContentView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Context, \(appliedContextSummary ?? "Neutral")")
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Choose a tone and scenario")
+            .accessibilityHint("Choose a tone")
 
             customContextEditor
         }
@@ -785,28 +747,13 @@ struct ContentView: View {
         )
     }
 
-    private var contextScenarioSelection: Binding<String> {
-        Binding(
-            get: { normalizedScenarioTag },
-            set: { tag in
-                guard normalizedScenarioTag != tag else { return }
-                recentPhraseContextRestoration.invalidate()
-                selectedScenarioTag = tag
-                triggerContextRetranslation(immediate: true)
-            }
-        )
-    }
-
     private var customContextEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            if isSubscribed {
                 Text("Custom context")
                     .kotobaFont(.control)
                     .foregroundStyle(KotobaTheme.textPrimary)
-                KotobaTag(text: "Pro", icon: isSubscribed ? nil : .lock)
-            }
 
-            if isSubscribed {
                 HStack(alignment: .top, spacing: 8) {
                     ZStack(alignment: .topTrailing) {
                         TextField(
@@ -877,18 +824,27 @@ struct ContentView: View {
                     .accessibilityLabel("Set custom context")
                 }
             } else {
-                KotobaCallout(icon: .lock) {
-                    Text("Guide tone, setting, and phrasing with your own context. Included with Kotoba Pro.")
-                        .kotobaFont(.listPreview)
-                        .foregroundStyle(KotobaTheme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        showPaywall = true
-                    } label: {
-                        KotobaLinkLabel(title: "See Kotoba Pro")
+                // One quiet row on the free plan, not a field that redirects; Kotoba Pro explains the feature.
+                Button {
+                    showPaywall = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Custom context")
+                            .kotobaFont(.control)
+                            .foregroundStyle(KotobaTheme.textPrimary)
+                        KotobaTag(text: "Pro", icon: .lock)
+                        Spacer(minLength: 8)
+                        KotobaSymbol(.chevronRight, size: 16)
+                            .foregroundStyle(KotobaTheme.textSecondary)
                     }
-                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Custom context, included with Kotoba Pro")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Shows Kotoba Pro")
             }
         }
     }
@@ -1342,15 +1298,16 @@ struct ContentView: View {
             actionAwaitingConsent = { requestSuggestReply(japanese: japanese) }
             return
         }
-        let guidance = requestGuidance(contextTag: effectiveContextTag, customContext: effectiveCustomContext)
+        let contextTag = effectiveContextTag
+        let customContext = effectiveCustomContext
         let previousReplies = suggestedReplyHistory[trimmed] ?? []
         suggestReplyService.cancel()
         isSuggestedReplyVisible = true
         suggestReplyService.currentTask = Task { @MainActor in
             let reply = await suggestReplyService.suggest(
                 japanese: trimmed,
-                tone: guidance.tone,
-                context: guidance.context,
+                tone: contextTag,
+                context: customContext,
                 previousReplies: previousReplies
             )
             if let reply {
@@ -1503,7 +1460,8 @@ struct ContentView: View {
         ensureReplyCoachThread(for: trimmed)
         guard canRequestReplyCoachSuggestion(for: trimmed) else { return }
 
-        let guidance = requestGuidance(contextTag: effectiveContextTag, customContext: effectiveCustomContext)
+        let contextTag = effectiveContextTag
+        let customContext = effectiveCustomContext
         activeReplyCoachSource = trimmed
         replyCoachService.cancel()
         let nextSpeaker = nextReplyCoachSpeaker(for: trimmed)
@@ -1512,8 +1470,8 @@ struct ContentView: View {
             guard let suggestion = await replyCoachService.suggest(
                 thread: replyCoachMessages(for: trimmed),
                 nextSpeaker: nextSpeaker,
-                tone: guidance.tone,
-                context: guidance.context
+                tone: contextTag,
+                context: customContext
             ) else { return }
 
             var messages = replyCoachMessages(for: trimmed)
@@ -1809,12 +1767,11 @@ struct ContentView: View {
 
         contextRetranslationTask?.cancel()
         translationService.cancelTranslation(clearOutput: resetOutput)
-        let guidance = requestGuidance(contextTag: contextTag, customContext: customContext)
         translationService.currentTask = Task { @MainActor in
             await translationService.translate(
                 text: trimmedText,
-                tone: guidance.tone,
-                context: guidance.context,
+                tone: contextTag,
+                context: customContext,
                 showVocabulary: showVocabulary,
                 sourceLanguage: sourceLanguage,
                 resetOutput: resetOutput
@@ -1996,7 +1953,6 @@ struct ContentView: View {
     private var currentContextSelection: TranslationContextSelection {
         TranslationContextSelection(
             selectedContextTag: selectedContextTag,
-            selectedScenarioTag: selectedScenarioTag,
             translationContext: translationContext,
             appliedCustomContext: appliedCustomContext
         )
@@ -2017,7 +1973,6 @@ struct ContentView: View {
         }
 
         selectedContextTag = previousSelection.selectedContextTag
-        selectedScenarioTag = previousSelection.selectedScenarioTag
         translationContext = previousSelection.translationContext
         appliedCustomContext = previousSelection.appliedCustomContext
     }
@@ -2052,30 +2007,12 @@ struct ContentView: View {
         appliedCustomContext.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var normalizedScenarioTag: String {
-        let tag = selectedScenarioTag.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A scenario saved before the list was trimmed falls back to none.
-        return scenarioTags.contains(tag) ? tag : ""
-    }
-
-    /// Tone and scenario together; this is what recents, favorites, and the cache key on.
     private var effectiveContextTag: String {
-        TranslationContextTag.combined(tone: normalizedContextTag, scenario: normalizedScenarioTag)
+        normalizedContextTag
     }
 
     private func applyContextTag(_ contextTag: String?) {
-        let parts = TranslationContextTag.split(contextTag)
-        selectedContextTag = parts.tone
-        selectedScenarioTag = parts.scenario
-    }
-
-    /// Splits a stored tag back into the tone and context the translation endpoints expect.
-    private func requestGuidance(contextTag: String, customContext: String) -> (tone: String, context: String) {
-        let parts = TranslationContextTag.split(contextTag)
-        return (
-            parts.tone,
-            TranslationContextTag.requestContext(scenario: parts.scenario, customContext: customContext)
-        )
+        selectedContextTag = TranslationContextTag.tone(from: contextTag)
     }
 
     private var effectiveCustomContext: String {

@@ -356,6 +356,34 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
   and Settings paywalls are unchanged.
 - Simulator build passed. Not yet checked: the flow on screen, large text, VoiceOver.
 
+## TestFlight feedback fixes — October 20, 2026
+
+Testers of the first TestFlight build found three things confusing. The user chose these fixes:
+
+- **Translation direction.** Testers read "English · Change" as choosing the output language.
+  The header now reads "English ▾ → Japanese": the source language name, in link color with
+  a chevron, opens the language menu; the arrow and "Japanese" are fixed text.
+- **Scenarios removed.** A scenario stayed on for every later phrase (and after relaunch),
+  so "Flirting" or "Venting" shaped unrelated phrases such as "I am sorry". Tone is the only
+  preset; the Context menu lists the tones directly. Requests send the tone and custom
+  context as they did before October 7. Tags saved with a scenario ("Casual · Flirting")
+  restore their tone alone (`TranslationContextTag.tone(from:)`). The Context row keeps its
+  name because its summary also shows applied custom context.
+- **Pro tag.** Subscribers no longer see a "Pro" tag on Custom context. Free users see one
+  row (label, lock "Pro" tag, chevron) that opens Kotoba Pro, instead of the callout box.
+- Evidence: the CocoaPods workspace builds for a generic iPhone (unsigned Debug, no errors).
+  The suite ran on the Kotoba UI QA simulator from a scratch copy with CocoaPods stripped:
+  166 tests, 159 passed. The 7 failures are the known ones in `APP_READINESS_TODO.md` (six
+  `DictionaryDatabaseSearchTests`, and the StoreKit trial test that fails only in a full run).
+  `testStoredContextTagRestoresOnlyItsTone` replaces the two scenario tests. Screenshots, with
+  the plan and language set by launch arguments: free plan in light mode, Pro plan in dark
+  mode (Portuguese), and free plan at Accessibility XXXL, where the header stacks as
+  "Vietnamese ▾" over "→ Japanese".
+- Device: signed Debug build installed over the existing app (no uninstall) on the iPhone 16
+  (`00008140-001115240C40801C`) and launched ("Launched application with com.jercydy.kotoba").
+- Not checked: the Context menu opened (no tap automation here), the free Custom context row
+  at XXXL (below the fold), VoiceOver, and a TestFlight build.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |
@@ -380,6 +408,7 @@ Visual authority: [complete blueprint](notion-app-redesign-prompt.md). Reference
 | Home header: History button and octopus | Done, device build only | Waving octopus (30 pt, scales with Dynamic Type) beside the title; Lucide History button (44 pt) opens History from the header; quota button unchanged for free users; Recent keeps its chips but drops the duplicate View all link; narrow widths stack the quota button under the title row. Built, installed, launched on the iPhone 16; not screenshot-verified. |
 | Translation: remove copy-all | Done, not built | Removed the Translation heading's copy-all button; it copied the raw model JSON (vocabulary, furigana tokens). Japanese Copy and per-section copy buttons remain. Not built or run in this environment (Linux). |
 | Settings: remove "View intro again" | Done, not built | The intro shows once, on first launch. Removed the About row that replayed it; the Pro offer was already once only. Not built or run in this environment (Linux). |
+| TestFlight feedback: direction, scenarios, Pro tag | Done, simulator verified, installed on iPhone | "English ▾ → Japanese" header, scenarios removed (old tags keep their tone), Pro tag only on the free plan's single row. Built; 159/166 tests pass (7 known failures); screenshots in light, dark, and XXXL. Context menu and VoiceOver not exercised. |
 
 ## Validation boundary
 

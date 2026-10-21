@@ -14,7 +14,8 @@ struct TranslationIdentity: Hashable {
     ) {
         self.sourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         self.sourceLanguage = Self.normalizedSourceLanguage(sourceLanguage)
-        self.contextTag = Self.normalizedOptional(contextTag)
+        // A tag saved with a retired scenario ("Casual · Venting") is the same entry as its tone.
+        self.contextTag = TranslationContextTag.tone(from: contextTag)
         self.customContext = Self.normalizedOptional(customContext)
     }
 
@@ -115,11 +116,11 @@ struct RecentPhrase: Codable, Identifiable, Equatable {
         let normalizedTranslation = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedTranslation.isEmpty else { return false }
 
+        // Tones only, as in TranslationIdentity, so a variant saved with a retired scenario still matches.
         return variants.contains {
-            $0.matches(
-                contextTag: identity.contextTag,
-                customContext: identity.customContext
-            ) && $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedTranslation
+            TranslationContextTag.tone(from: $0.contextTag) == identity.contextTag
+                && $0.customContext == identity.customContext
+                && $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedTranslation
         }
     }
 
