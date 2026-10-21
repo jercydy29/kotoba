@@ -422,15 +422,24 @@ Testers of the first TestFlight build found three things confusing. The user cho
     context row. At AX5 the Context row breaks "Context" and "Neutral" mid-word. That row is
     unchanged since `6f2abad`, so the break predates this change.
   - Not checked: the field with text, recording, and VoiceOver.
-  - The project is still at build 1, which was uploaded on October 8, so the next upload needs
-    build 2 or higher.
+  - Build 1 was uploaded on October 8. At the user's request the project is now at build 2
+    (`CURRENT_PROJECT_VERSION`), so the next upload is 1.0 (2).
   - Favorites saved by build 1 with a scenario tag ("Casual · Venting") no longer matched Home,
     so Save showed them as unsaved and added a duplicate. At the user's request, matching now
     compares tones only. `TranslationIdentity` and `RecentPhrase.containsTranslation` both drop
     a retired scenario, so clearing or deleting such a Recent behaves as before.
-    `testPhrasesSavedWithRetiredScenarioMatchTheirTone` covers this. Phrases saved in another
+    `testPhrasesSavedWithRetiredScenarioMatchTheirTone` covers this. With it, the same run
+    without the dictionary tests is 107 tests, 106 passed (the same known StoreKit failure),
+    and the new test passes. Phrases saved in another
     language still don't match, because Home is English only. That case is left as is; it only
     affects build 1 testers who switched language.
+  - On the iPhone 16, with iPhone Mirroring connected, the committed code passed 99 tests in
+    47 seconds, including the new test, skipping `DictionaryDatabaseSearchTests` and
+    `PaywallStoreKitTests`. A second phone run: 55 dictionary tests (all but the five that
+    clear the real search history) had the same six known failures, and the 8
+    `PaywallStoreKitTests` can't run on a phone (`Kotoba.storekit` is a Mac path), so they
+    stay simulator-only. The app's subscription flag and search history were the same before
+    and after (see `APP_READINESS_TODO.md`).
 
 ## Implementation checklist
 
