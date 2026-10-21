@@ -424,6 +424,9 @@ Testers of the first TestFlight build found three things confusing. The user cho
   - Not checked: the field with text, recording, and VoiceOver.
   - Build 1 was uploaded on October 8. At the user's request the project is now at build 2
     (`CURRENT_PROJECT_VERSION`), so the next upload is 1.0 (2).
+  - Uploaded 1.0 (2) to App Store Connect at 13:09 on October 21, from Xcode Organizer after
+    the Apple account was signed in again. The archive records `uploadedBuildNumber` 2 with no
+    errors or warnings. Processing, test notes, and tester groups are in App Store Connect.
   - Favorites saved by build 1 with a scenario tag ("Casual · Venting") no longer matched Home,
     so Save showed them as unsaved and added a duplicate. At the user's request, matching now
     compares tones only. `TranslationIdentity` and `RecentPhrase.containsTranslation` both drop

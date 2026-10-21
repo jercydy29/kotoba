@@ -86,6 +86,7 @@
 - [x] Draft App Store listing text and App Review notes: `docs/appstore-listing.md` (October 2, 2026). Paste into App Store Connect after confirming the free-trial wording.
 - [ ] Configure TestFlight build metadata.
 - [x] Run Release archive: the build (1.0) is on TestFlight (October 20, 2026).
+- [x] Upload build 1.0 (2) (October 21, 2026): archived with `xcodebuild archive`, uploaded from Xcode Organizer. A command-line upload first failed with "Invalid credentials in keychain … missing Xcode-Username" and "App Store Connect access … is required"; Organizer showed the same error until the Apple account was signed in again.
 - [ ] Run full smoke test on physical device.
 
 ## App Review and Privacy
