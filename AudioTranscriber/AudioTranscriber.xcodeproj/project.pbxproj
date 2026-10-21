@@ -7,51 +7,50 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C3100001 /* AppAttestClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3100002 /* AppAttestClientTests.swift */; };
 		5EE32A55D6E9AC7F222E4717 /* libPods-AudioTranscriber.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */; };
 		A1000001 /* AudioTranscriberApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000001 /* AudioTranscriberApp.swift */; };
 		A1000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000002 /* ContentView.swift */; };
 		A1000003 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000003 /* SpeechRecognizer.swift */; };
 		A1000004 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000005 /* SettingsView.swift */; };
 		A1000005 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000006 /* TranslationService.swift */; };
-		C1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* PrivacyInfo.xcprivacy */; };
 		A1000006 /* RecordIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* RecordIntent.swift */; };
-		F4000001 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000001 /* Inter-Regular.ttf */; };
-		F4000002 /* Inter-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000002 /* Inter-Medium.ttf */; };
-		F4000003 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000003 /* Inter-SemiBold.ttf */; };
-		F4000004 /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000004 /* Inter-Bold.ttf */; };
-		F400000B /* LUCIDE-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F300000B /* LUCIDE-LICENSE.txt */; };
-		T1000006 /* KotobaDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000006 /* KotobaDesignSystemTests.swift */; };
-		T1000007 /* PaywallStoreKitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000007 /* PaywallStoreKitTests.swift */; };
-		F4000009 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F3000009 /* Inter-OFL.txt */; };
-		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A1000009 /* RecentPhraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B /* RecentPhraseStore.swift */; };
 		A100000A /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* FavoritesStore.swift */; };
-		K1000001 /* FlashcardImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = K2000001 /* FlashcardImport.swift */; };
-		K3000003 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = K3000002 /* libzstd */; };
 		A100000B /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D /* FavoritesView.swift */; };
 		A100000C /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000E /* SupportedLanguage.swift */; };
-		A100000D /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F /* LanguagePickerView.swift */; };
 		A100000E /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* PaywallView.swift */; };
 		A100000F /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000014 /* AppTheme.swift */; };
-		A100001B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001C /* OnboardingView.swift */; };
 		A1000010 /* WordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000013 /* WordDetailView.swift */; };
 		A1000011 /* SuggestReplyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000015 /* SuggestReplyService.swift */; };
 		A1000012 /* SpeechPlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000016 /* SpeechPlaybackService.swift */; };
 		A1000013 /* FreeTranslationQuota.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000017 /* FreeTranslationQuota.swift */; };
 		A1000014 /* StoreKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000018 /* StoreKitManager.swift */; };
+		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
+		A100001B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001C /* OnboardingView.swift */; };
 		AA100001 /* AppAttestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200001 /* AppAttestClient.swift */; };
+		C1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* PrivacyInfo.xcprivacy */; };
+		C3100001 /* AppAttestClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3100002 /* AppAttestClientTests.swift */; };
 		D1000002 /* DictionaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000001 /* DictionaryView.swift */; };
 		D1000006 /* ConjugationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000005 /* ConjugationEngine.swift */; };
 		E1000003 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = E1000002 /* GRDB */; };
 		E1000005 /* DictionaryDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000004 /* DictionaryDatabase.swift */; };
 		E1000007 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 		F1000001 /* TranslationResponseParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000001 /* TranslationResponseParser.swift */; };
+		F4000001 /* Inter-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000001 /* Inter-Regular.ttf */; };
+		F4000002 /* Inter-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000002 /* Inter-Medium.ttf */; };
+		F4000003 /* Inter-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000003 /* Inter-SemiBold.ttf */; };
+		F4000004 /* Inter-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3000004 /* Inter-Bold.ttf */; };
+		F4000009 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F3000009 /* Inter-OFL.txt */; };
+		F400000B /* LUCIDE-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F300000B /* LUCIDE-LICENSE.txt */; };
+		K1000001 /* FlashcardImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = K2000001 /* FlashcardImport.swift */; };
+		K3000003 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = K3000002 /* libzstd */; };
 		T1000001 /* DictionaryDatabaseSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000001 /* DictionaryDatabaseSearchTests.swift */; };
+		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
 		T1000003 /* FreeTranslationQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000003 /* FreeTranslationQuotaTests.swift */; };
 		T1000004 /* RecordingStartPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000004 /* RecordingStartPolicyTests.swift */; };
 		T1000005 /* DictionaryAccessLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000005 /* DictionaryAccessLayoutTests.swift */; };
-		T1000002 /* dictionary.db in Resources */ = {isa = PBXBuildFile; fileRef = E1000006 /* dictionary.db */; };
+		T1000006 /* KotobaDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000006 /* KotobaDesignSystemTests.swift */; };
+		T1000007 /* PaywallStoreKitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000007 /* PaywallStoreKitTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,7 +64,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		C3100002 /* AppAttestClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClientTests.swift; sourceTree = "<group>"; };
 		176CDDB502D6F15E0A0CF356 /* libPods-AudioTranscriber.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-AudioTranscriber.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.debug.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.debug.xcconfig"; sourceTree = "<group>"; };
 		A2000001 /* AudioTranscriberApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTranscriberApp.swift; sourceTree = "<group>"; };
@@ -74,27 +72,15 @@
 		A2000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000005 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A2000006 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
-		C2000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A2000007 /* RecordIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordIntent.swift; sourceTree = "<group>"; };
-		F3000001 /* Inter-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Regular.ttf"; sourceTree = "<group>"; };
-		F3000002 /* Inter-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Medium.ttf"; sourceTree = "<group>"; };
-		F3000003 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-SemiBold.ttf"; sourceTree = "<group>"; };
-		F3000004 /* Inter-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Bold.ttf"; sourceTree = "<group>"; };
-		F300000B /* LUCIDE-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LUCIDE-LICENSE.txt"; sourceTree = "<group>"; };
-		T2000006 /* KotobaDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotobaDesignSystemTests.swift; sourceTree = "<group>"; };
-		T2000007 /* PaywallStoreKitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallStoreKitTests.swift; sourceTree = "<group>"; };
-		F3000009 /* Inter-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Inter-OFL.txt"; sourceTree = "<group>"; };
 		A200000B /* RecentPhraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhraseStore.swift; sourceTree = "<group>"; };
 		A200000C /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
-		K2000001 /* FlashcardImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardImport.swift; sourceTree = "<group>"; };
 		A200000D /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
 		A200000E /* SupportedLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedLanguage.swift; sourceTree = "<group>"; };
-		A200000F /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
 		A2000010 /* AudioTranscriber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AudioTranscriber.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2000011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		A2000013 /* WordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDetailView.swift; sourceTree = "<group>"; };
 		A2000014 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
-		A200001C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		A2000015 /* SuggestReplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestReplyService.swift; sourceTree = "<group>"; };
 		A2000016 /* SpeechPlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlaybackService.swift; sourceTree = "<group>"; };
 		A2000017 /* FreeTranslationQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuota.swift; sourceTree = "<group>"; };
@@ -102,18 +88,30 @@
 		A2000019 /* Kotoba.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json.storekit; path = Kotoba.storekit; sourceTree = "<group>"; };
 		A200001A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A200001B /* AudioTranscriber.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AudioTranscriber.entitlements; sourceTree = "<group>"; };
+		A200001C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		AA200001 /* AppAttestClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClient.swift; sourceTree = "<group>"; };
+		C2000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C3100002 /* AppAttestClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClientTests.swift; sourceTree = "<group>"; };
 		D1000001 /* DictionaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryView.swift; sourceTree = "<group>"; };
 		D1000005 /* ConjugationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConjugationEngine.swift; sourceTree = "<group>"; };
 		D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AudioTranscriber.release.xcconfig"; path = "Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber.release.xcconfig"; sourceTree = "<group>"; };
 		E1000004 /* DictionaryDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabase.swift; sourceTree = "<group>"; };
 		E1000006 /* dictionary.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = dictionary.db; sourceTree = "<group>"; };
 		F2000001 /* TranslationResponseParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationResponseParser.swift; sourceTree = "<group>"; };
+		F3000001 /* Inter-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Regular.ttf"; sourceTree = "<group>"; };
+		F3000002 /* Inter-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Medium.ttf"; sourceTree = "<group>"; };
+		F3000003 /* Inter-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-SemiBold.ttf"; sourceTree = "<group>"; };
+		F3000004 /* Inter-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Inter-Bold.ttf"; sourceTree = "<group>"; };
+		F3000009 /* Inter-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Inter-OFL.txt"; sourceTree = "<group>"; };
+		F300000B /* LUCIDE-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LUCIDE-LICENSE.txt"; sourceTree = "<group>"; };
+		K2000001 /* FlashcardImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardImport.swift; sourceTree = "<group>"; };
 		T2000001 /* DictionaryDatabaseSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryDatabaseSearchTests.swift; sourceTree = "<group>"; };
+		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		T2000003 /* FreeTranslationQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeTranslationQuotaTests.swift; sourceTree = "<group>"; };
 		T2000004 /* RecordingStartPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStartPolicyTests.swift; sourceTree = "<group>"; };
 		T2000005 /* DictionaryAccessLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryAccessLayoutTests.swift; sourceTree = "<group>"; };
-		T2000002 /* AudioTranscriberTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AudioTranscriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		T2000006 /* KotobaDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotobaDesignSystemTests.swift; sourceTree = "<group>"; };
+		T2000007 /* PaywallStoreKitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallStoreKitTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -151,7 +149,6 @@
 				6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */,
 				D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -189,7 +186,6 @@
 				K2000001 /* FlashcardImport.swift */,
 				A200000D /* FavoritesView.swift */,
 				A200000E /* SupportedLanguage.swift */,
-				A200000F /* LanguagePickerView.swift */,
 				A2000011 /* PaywallView.swift */,
 				A2000014 /* AppTheme.swift */,
 				A200001C /* OnboardingView.swift */,
@@ -362,9 +358,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-AudioTranscriber/Pods-AudioTranscriber-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -417,7 +417,6 @@
 				K1000001 /* FlashcardImport.swift in Sources */,
 				A100000B /* FavoritesView.swift in Sources */,
 				A100000C /* SupportedLanguage.swift in Sources */,
-				A100000D /* LanguagePickerView.swift in Sources */,
 				A100000E /* PaywallView.swift in Sources */,
 				A100000F /* AppTheme.swift in Sources */,
 				A100001B /* OnboardingView.swift in Sources */,
@@ -505,8 +504,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 6924DB581200DC86661AFEB6 /* Pods-AudioTranscriber.debug.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				APP_ATTEST_ENVIRONMENT = production;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AudioTranscriber/AudioTranscriber.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -542,8 +541,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = D884E1266FCD098E6AA35A75 /* Pods-AudioTranscriber.release.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				APP_ATTEST_ENVIRONMENT = production;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AudioTranscriber/AudioTranscriber.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

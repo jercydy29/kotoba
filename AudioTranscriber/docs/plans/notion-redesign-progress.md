@@ -384,6 +384,54 @@ Testers of the first TestFlight build found three things confusing. The user cho
 - Not checked: the Context menu opened (no tap automation here), the free Custom context row
   at XXXL (below the fold), VoiceOver, and a TestFlight build.
 
+## English only — October 20, 2026
+
+- After the TestFlight fixes, the user chose English as the only input language. Open data has
+  no Japanese dictionary for most of the other 13 (measured with the multilingual JMdict:
+  German, Russian, Spanish, and French cover 57–96% of common words; the rest have none).
+- Removed the language menu from Home (the header is fixed text, "English → Japanese"), the
+  Settings "Voice input" section, and `LanguagePickerView.swift`. Speech recognition stays
+  `en-US`; restoring a Recent or Favorite no longer switches it, so phrases saved earlier in
+  other languages open without changing the mic. A stored `selectedLanguage` value is ignored.
+- `SupportedLanguage` stays for the names and script fallbacks of those saved phrases.
+- Copy: the intro's "Type or speak in your language" and the App Store promotional text draft now
+  say English; the Kotoba Pro footer no longer lists language selection.
+- Evidence: generic iPhone build passed; 166 tests, 159 passed (the same 7 known failures);
+  a simulator screenshot launched with a stored `selectedLanguage` of `ko-KR` shows
+  "English → Japanese". Not checked on screen: Settings without the Voice input section.
+- Device: signed Debug build installed over the existing app on the iPhone 16 and launched
+  (October 21, 2026).
+- October 21: at the user's request, the "English → Japanese" line is gone too; nothing sits
+  above the phrase field. The Recording / Release to cancel / Transcribing… tag moved from
+  that row into the hint line under the field, replacing the hint or character count while
+  it shows, so the field stays put when recording starts. Signed Debug build succeeded and was
+  installed over the existing app on the iPhone 16; launch failed because the phone was locked.
+- October 21: the hint "Type above, or hold the microphone to speak." was removed at the user's
+  request. Translate is now always shown, disabled while the field is empty (or only spaces) or
+  while recording/transcribing, because appearing with the first character grew the row from
+  one line of meta text to 44 pt and pushed everything below it down.
+  Signed Debug build succeeded; installed over the existing app and launched on the iPhone 16.
+- Pre-release check, October 21:
+  - Release build for a generic iPhone (unsigned) succeeded with no app-source warnings.
+  - Tests from the CocoaPods-free copy on the Kotoba UI QA simulator, skipping the 60
+    `DictionaryDatabaseSearchTests` (dictionary code is unchanged; a full run was too slow on the
+    loaded host): 106 run, 105 passed. The failure is the known StoreKit trial test that fails
+    only in a full run.
+  - Simulator screenshots of Home on the free plan with an empty field: light and dark at Large
+    text, and light at AX5. They show no header or hint, a disabled Translate, and the Custom
+    context row. At AX5 the Context row breaks "Context" and "Neutral" mid-word. That row is
+    unchanged since `6f2abad`, so the break predates this change.
+  - Not checked: the field with text, recording, and VoiceOver.
+  - The project is still at build 1, which was uploaded on October 8, so the next upload needs
+    build 2 or higher.
+  - Favorites saved by build 1 with a scenario tag ("Casual · Venting") no longer matched Home,
+    so Save showed them as unsaved and added a duplicate. At the user's request, matching now
+    compares tones only. `TranslationIdentity` and `RecentPhrase.containsTranslation` both drop
+    a retired scenario, so clearing or deleting such a Recent behaves as before.
+    `testPhrasesSavedWithRetiredScenarioMatchTheirTone` covers this. Phrases saved in another
+    language still don't match, because Home is English only. That case is left as is; it only
+    affects build 1 testers who switched language.
+
 ## Implementation checklist
 
 | Area | Status | Evidence / remaining work |

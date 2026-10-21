@@ -142,7 +142,6 @@ struct SettingsView: View {
     @State private var showWithdrawAgreementAlert = false
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
     @AppStorage("showFurigana") private var showFurigana = true
-    @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
     @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue
     @AppStorage("flashcardShowPartOfSpeech") private var flashcardShowPartOfSpeech = true
@@ -151,7 +150,6 @@ struct SettingsView: View {
     @EnvironmentObject private var storeKit: StoreKitManager
     @Environment(\.dismiss) private var dismiss
     @State private var showPaywall = false
-    @State private var showLanguagePicker = false
     @State private var showAcknowledgements = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var versionTapCount = 0
@@ -164,10 +162,6 @@ struct SettingsView: View {
 
     private var buildNumber: String? {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String
-    }
-
-    private var selectedLanguageName: String {
-        SupportedLanguage(rawValue: selectedLanguageRaw)?.displayName ?? selectedLanguageRaw
     }
 
     private var flashcardReadingLabel: String {
@@ -187,7 +181,6 @@ struct SettingsView: View {
                                 .buttonStyle(.kotobaTertiary)
                         }
 
-                        voiceSection
                         appearanceSection
                         translationSection
                         translateButtonSection
@@ -205,9 +198,6 @@ struct SettingsView: View {
             .navigationBarHidden(true)
             .fullScreenCover(isPresented: $showPaywall) {
                 PaywallView()
-            }
-            .sheet(isPresented: $showLanguagePicker) {
-                LanguagePickerView(selectedLanguage: $selectedLanguageRaw)
             }
             .sheet(isPresented: $showAcknowledgements) {
                 AcknowledgementsView()
@@ -246,15 +236,6 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(minHeight: 48)
-    }
-
-    private var voiceSection: some View {
-        section("Voice input", footer: "The language used for speech recognition when you record, and the source language for typed phrases.") {
-            SettingsLinkRow(label: "Voice input language", value: selectedLanguageName) {
-                showLanguagePicker = true
-            }
-            .accessibilityLabel("Voice input language, \(selectedLanguageName)")
-        }
     }
 
     private var appearanceSection: some View {
@@ -326,7 +307,7 @@ struct SettingsView: View {
     }
 
     private var proSection: some View {
-        section("Kotoba Pro", footer: "Voice input, language selection, corrected English, vocabulary extraction, dictionary search, and furigana stay free.") {
+        section("Kotoba Pro", footer: "Voice input, corrected English, vocabulary extraction, dictionary search, and furigana stay free.") {
             VStack(alignment: .leading, spacing: 0) {
                 ProFeatureRow(
                     title: "Unlimited translations",

@@ -37,7 +37,7 @@ This inventory is based on the checkout inspected on September 28. Confirm sourc
 | Area | Preserve |
 | --- | --- |
 | Home | Existing single translation workspace; Settings, Favorites, Dictionary, history, and language entry points; reserved space for bottom controls. |
-| Source input | Manual editing, the current 500-character limit, keyboard submission, clear/cancel behavior, source-language choice, and focus handling. |
+| Source input | Manual editing, the current 500-character limit, keyboard submission, clear/cancel behavior, and focus handling. Input is English only (user decision, October 20, 2026). |
 | Voice | Current hold/arming/record/release/cancel gesture semantics, recording start policy, permission/error recovery, transcription, and App Intent entry points. |
 | Translation | Current request tiers, cancellation, quota rules, result parsing, stale-response protection, Japanese-first result order, optional reference/corrected English, and vocabulary. |
 | Context | Existing free tone presets, custom-context entitlement, set/edit/reset behavior, retranslation triggers, and restoration of context with recent phrases. |
@@ -47,7 +47,7 @@ This inventory is based on the checkout inspected on September 28. Confirm sourc
 | Favorites | Saved sentences and words, restoration, removal, empty states, and durable collection identity. |
 | Flashcards | Deck selection and management, protected Saved Words deck, imports, duplicate policy, reveal/hide, grading, progress restoration, and completion. |
 | Reply Coach | Existing generated Me/Them conversation turns, loading/error/retry behavior, clear/close lifecycle, dictionary access, and cancellation. It is practice content, not messaging to a real recipient. |
-| Settings | Language, System/Light/Dark, display preferences, translate-button preference, flashcard preferences, Pro, support, about, and properly guarded developer tools. |
+| Settings | System/Light/Dark, display preferences, translate-button preference, flashcard preferences, Pro, support, about, and properly guarded developer tools. |
 | StoreKit | Actual products and localized prices, yearly/monthly selection, eligibility-aware copy, purchase/restore states, cancellation/pending/error, and verified entitlement behavior. |
 
 Do not change API endpoints, providers, authentication, App Attest, quotas, subscription product identifiers, databases, file formats, history identity, or request semantics just to obtain a cleaner screen. Do not reintroduce direct Jisho/Tatoeba requests from an old plan. Do not implement new cloud sync, chat sending, a spaced-repetition algorithm, a new quota tier, or a tab-navigation rewrite as part of styling.
@@ -136,7 +136,7 @@ Japanese readability is a core product behavior. Preserve kana/kanji strings, pu
 
 Reserve real scaled vertical space for ruby rather than drawing it over a neighboring line. Test dense kanji, long readings, kana-only entries, mixed Latin/numerals, and multiline examples. Avoid fixed cell heights and fixed reading offsets that clip after a font change. Preserve IME marked text and composition; view refreshes must not reset cursor selection or convert an unfinished Japanese syllable into a submitted request.
 
-Supported source languages include scripts beyond Japanese and Latin. Keep all choices in `SupportedLanguage`, readable localized language names, right-to-left text where needed, and correct speech locales. A flag is not a language identifier; a visible language name must carry the meaning. Do not force unsupported glyphs through Inter or redistribute Apple fonts.
+Kotoba takes English input only (user decision, October 20, 2026): translations, vocabulary, and the dictionary are English, and open data has no Japanese dictionary for most other source languages. `SupportedLanguage` remains so that phrases saved earlier in other languages keep readable names and script fallbacks, including right-to-left text. A flag is not a language identifier; a visible language name must carry the meaning. Do not force unsupported glyphs through Inter or redistribute Apple fonts.
 
 ## 6. Lucide icons
 
@@ -221,9 +221,9 @@ The header holds, from the trailing edge, Settings, History, and the free-uses b
 
 ### 9.2 Typed source, language choice, and keyboard
 
-Label the editor with the selected source language in normal readable case. Use a white/dark canvas field, one clear boundary, and a readable “Type a phrase to translate…” placeholder. Provide the current language-selection action near that label. Keep the existing 500-character behavior and counter; do not silently raise limits or redesign submission semantics.
+Use a white/dark canvas field, one clear boundary, and a readable “Type a phrase to translate…” placeholder. The field has no visible label above it: input is English only, and the user removed the “English → Japanese” line as well (user decisions, October 20–21, 2026), an exception to the shared field label rule. Its accessible name stays “Phrase to translate”. The row below it has no hint text (user decision, October 21, 2026): it shows the recording status while recording and the character count once there is text, so the field does not move. Keep the existing 500-character behavior and counter; do not silently raise limits or redesign submission semantics.
 
-Place Translate at the logical end of the input task. Respect the existing icon/text preference while applying shared geometry; both forms must have at least 44 pt targets and the accessible name Translate. Clear and cancellation controls remain distinct in meaning. Keep the recording instruction outside the placeholder so it does not vanish or truncate before a learner understands it.
+Place Translate at the logical end of the input task. Respect the existing icon/text preference while applying shared geometry; both forms must have at least 44 pt targets and the accessible name Translate. Translate is always shown and is disabled while the field is empty or recording/transcribing, so the row keeps its height as text comes and goes (user decision, October 21, 2026). Clear and cancellation controls remain distinct in meaning. Keep the recording instruction out of the placeholder; the microphone's own label and the no-speech recovery message carry it.
 
 When editing, the last line, cursor, clear control, Translate, and keyboard dismissal must remain reachable. Do not relocate the focused view between branches every time the keyboard appears. Preserve source text through errors, navigation, and entitlement prompts.
 
@@ -311,13 +311,13 @@ Keep the generated nature of turns understandable. This app does not acquire Inb
 
 Use one neutral primary generation action in its reserved area. Loading, disabled, error/retry, clear, close, and cancellation states retain behavior. Long conversations scroll to the relevant turn without fighting deliberate reading. Large text and the dictionary overlay must leave Close and the relevant generation action reachable.
 
-### 9.14 Settings and language picker
+### 9.14 Settings
 
-Keep current settings and persistence keys. Group voice language, appearance, translation display, Translate button preference, flashcards, Pro, support, and about into clear sections. Preserve Form/navigation semantics where useful, while adopting shared text roles and flat neutral surfaces. The Settings page should not repeat the home hero or host a floating dictionary button over preference rows.
+Keep current settings and persistence keys. Group appearance, translation display, Translate button preference, flashcards, Pro, support, and about into clear sections. Preserve Form/navigation semantics where useful, while adopting shared text roles and flat neutral surfaces. The Settings page should not repeat the home hero or host a floating dictionary button over preference rows.
 
 System/Light/Dark stays an actual preference that applies consistently to every custom surface. Native switches retain real values and accessibility. Show current values next to navigation rows. Long toggle descriptions wrap, and controls remain separately operable. Do not replace persisted values or silently reset preferences during the typography migration.
 
-Language selection lists full readable names and a selected indication. Keep every currently supported choice and speech locale. Any decorative flag remains secondary and hidden from duplicate accessibility announcements. Search only appears if already supported or separately requested.
+Settings has no language choice; the voice input section and `LanguagePickerView` were removed with the English-only decision (October 20, 2026).
 
 Support, privacy, terms, version/build, and attribution information must come from the actual configured destinations/data. Do not resurrect placeholder domains from old Settings plans. Keep development-only subscription overrides properly guarded; styling must not expose them in release.
 
@@ -368,7 +368,6 @@ Paths below are relative to the repository root.
 | `AudioTranscriber/AudioTranscriber/WordDetailView.swift` | Word, examples, conjugations, kanji details, stroke-order presentation. |
 | `AudioTranscriber/AudioTranscriber/FavoritesView.swift` | Saved content, decks, import, practice, grading, completion, shared learning rows. |
 | `AudioTranscriber/AudioTranscriber/SettingsView.swift` | Preferences and subscription/support/about entry points. |
-| `AudioTranscriber/AudioTranscriber/LanguagePickerView.swift` | Language list and selection. |
 | `AudioTranscriber/AudioTranscriber/PaywallView.swift` | Presentation only; preserve StoreKit state and actions. |
 | `AudioTranscriber/AudioTranscriber/Fonts/`, `Info.plist`, asset catalog, Xcode project | Consistent Inter registration, licensed Lucide assets, target membership. |
 | `AudioTranscriber/AudioTranscriberTests/` | Existing functional regression tests plus focused shared-resource/behavior validation when needed. |
@@ -406,7 +405,7 @@ Use synthetic phrases and test data for UI evidence. Avoid private recordings/me
 | Details | Word/phrase distinction, long senses/readings, examples, conjugations, kanji/stroke controls, back path and saved state. |
 | Learning | Populated/empty favorites, protected deck, create/rename/import, duplicate policy, reveal/grade/resume/finish at large text. |
 | Coach | Generated turn identity, long conversation, loading/error, clear/close/cancel, dictionary access. |
-| Settings/Pro | Persisted choices, theme changes across sheets, language selection, actual product loading/partial/unavailable, purchase/restore/cancel/pending using test facilities. |
+| Settings/Pro | Persisted choices, theme changes across sheets, actual product loading/partial/unavailable, purchase/restore/cancel/pending using test facilities. |
 | Accessibility | Small supported width, landscape, largest text, Bold Text, VoiceOver order/actions, Increase Contrast, Reduce Motion and Reduce Transparency independently. |
 | Compatibility/delivery | iOS 16 support retained; relevant build/test outcomes; signed physical Kotoba install/launch outcome or exact blocker. |
 

@@ -94,13 +94,6 @@ struct RecentPhraseContextRestorationState: Equatable {
         }
     }
 
-    mutating func invalidateIfLanguageChanged(to sourceLanguage: String) {
-        guard let activeIdentity else { return }
-        if TranslationIdentity.normalizedSourceLanguage(sourceLanguage) != activeIdentity.sourceLanguage {
-            invalidate()
-        }
-    }
-
     mutating func invalidateIfCustomContextDraftChanged(to customContext: String) {
         guard let activeIdentity else { return }
         if customContext.trimmingCharacters(in: .whitespacesAndNewlines) != activeIdentity.customContext {
@@ -185,7 +178,8 @@ struct ContentView: View {
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
-    @AppStorage("selectedLanguage") private var selectedLanguageRaw = SupportedLanguage.english.rawValue
+    /// Kotoba takes English only (October 20, 2026). Phrases saved in other languages keep their own code.
+    private let sourceLanguageCode = SupportedLanguage.english.rawValue
     @State private var showPaywall = false
     @State private var selectedVocabWord: String?
     @State private var selectedVocabReading: String?
@@ -204,10 +198,6 @@ struct ContentView: View {
     private let transcriptionScrollID = "transcription-card"
     private let translationScrollID = "translation-card"
 
-    private var selectedLanguage: SupportedLanguage {
-        SupportedLanguage(rawValue: selectedLanguageRaw) ?? .english
-    }
-
     private var freeUsesRemaining: Int {
         max(freeTranslationLimit - freeTranslationUsageCount, 0)
     }
@@ -219,7 +209,7 @@ struct ContentView: View {
     private var isCurrentTranslationSaved: Bool {
         favorites.isTranslationSaved(
             sourceText: speechRecognizer.transcribedText,
-            sourceLanguage: selectedLanguageRaw,
+            sourceLanguage: sourceLanguageCode,
             contextTag: effectiveContextTag,
             customContext: effectiveCustomContext
         )
@@ -252,7 +242,7 @@ struct ContentView: View {
     }
 
     private var sourceScript: KotobaScript {
-        KotobaScript.forSourceLanguage(selectedLanguageRaw)
+        KotobaScript.forSourceLanguage(sourceLanguageCode)
     }
 
     private let cancelThreshold: CGFloat = 80
@@ -440,10 +430,6 @@ struct ContentView: View {
                 speechPlayback.stop()
                 scheduleParsedTranslationRefresh(for: newValue)
             }
-            .onChange(of: selectedLanguageRaw) { newValue in
-                recentPhraseContextRestoration.invalidateIfLanguageChanged(to: newValue)
-                speechRecognizer.currentLocale = newValue
-            }
             .onChange(of: isSubscribed) { subscribed in
                 // Limit messages from the free plan no longer apply once Pro is active.
                 guard subscribed else { return }
@@ -467,7 +453,6 @@ struct ContentView: View {
             }
             .onAppear {
                 refreshFreeTranslationQuota()
-                speechRecognizer.currentLocale = selectedLanguageRaw
                 wordDetailPresentationOffset = 0
                 scheduleParsedTranslationRefresh(for: translationService.translatedText)
                 prepareInteractionCaches()
@@ -857,21 +842,6 @@ struct ContentView: View {
 
     private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) {
-                    sourceLanguageLabel.fixedSize()
-                    sourceLanguageSelector.fixedSize()
-                    Spacer(minLength: 4)
-                    recordingStatusTag
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    sourceLanguageLabel
-                    sourceLanguageSelector
-                    recordingStatusTag
-                }
-            }
-
             ZStack(alignment: .topTrailing) {
                 TextField(
                     "Phrase to translate",
@@ -943,12 +913,10 @@ struct ContentView: View {
             }
 
             HStack(alignment: .center, spacing: 12) {
-                if speechRecognizer.transcribedText.isEmpty {
-                    Text("Type above, or hold the microphone to speak.")
-                        .kotobaFont(.meta)
-                        .foregroundStyle(KotobaTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
+                // Recording status takes the counter's place, so the field doesn't move when recording starts.
+                if showsRecordingStatus {
+                    recordingStatusTag
+                } else if !speechRecognizer.transcribedText.isEmpty {
                     Text("\(speechRecognizer.transcribedText.count)/500")
                         .kotobaFont(.meta)
                         .monospacedDigit()
@@ -958,19 +926,19 @@ struct ContentView: View {
 
                 Spacer(minLength: 8)
 
-                if showsSourceClearButton {
-                    translateButton
-                }
+                // Always present, so the row keeps its height as text comes and goes.
+                translateButton
+                    .disabled(!canSubmitTranscription)
             }
         }
     }
 
-    private var sourceLanguageLabel: some View {
-        Text(selectedLanguage.displayName)
-            .kotobaFont(.sectionHeading)
-            .foregroundStyle(KotobaTheme.textPrimary)
-            .accessibilityLabel("Source language, \(selectedLanguage.displayName)")
-            .accessibilityAddTraits(.isHeader)
+    private var showsRecordingStatus: Bool {
+        isCancelling || speechRecognizer.isRecording || speechRecognizer.isFinalizing
+    }
+
+    private var canSubmitTranscription: Bool {
+        !showsRecordingStatus && !speechRecognizer.transcribedText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     @ViewBuilder
@@ -1167,7 +1135,7 @@ struct ContentView: View {
         favorites.toggleTranslation(
             sourceText: speechRecognizer.transcribedText,
             translatedText: translationService.translatedText,
-            sourceLanguage: selectedLanguageRaw,
+            sourceLanguage: sourceLanguageCode,
             contextTag: effectiveContextTag,
             customContext: effectiveCustomContext
         )
@@ -1724,7 +1692,7 @@ struct ContentView: View {
         let customContext = effectiveCustomContext
         let context = composedTranslationContext(contextTag: contextTag, customContext: customContext)
         let showVocabulary = true
-        let sourceLanguage = selectedLanguageRaw
+        let sourceLanguage = sourceLanguageCode
         let cacheKey = TranslationCacheKey(
             text: trimmedText,
             context: context,
@@ -1823,8 +1791,6 @@ struct ContentView: View {
         activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
         applyImmediateTranslationSections(for: phrase.translatedText)
-        selectedLanguageRaw = phrase.sourceLanguage
-        speechRecognizer.currentLocale = phrase.sourceLanguage
         speechRecognizer.transcribedText = phrase.sourceText
         translationService.translatedText = phrase.translatedText
         translationService.errorMessage = nil
@@ -1842,7 +1808,7 @@ struct ContentView: View {
     private func handleRecentPhraseDeletion(_ phrase: RecentPhrase) {
         let currentIdentity = TranslationIdentity(
             sourceText: speechRecognizer.transcribedText,
-            sourceLanguage: selectedLanguageRaw,
+            sourceLanguage: sourceLanguageCode,
             contextTag: effectiveContextTag,
             customContext: effectiveCustomContext
         )
@@ -1884,8 +1850,6 @@ struct ContentView: View {
         activeReplyCoachSheet = nil
         activeReplyCoachSource = ""
         applyImmediateTranslationSections(for: translation.translatedText)
-        selectedLanguageRaw = translation.sourceLanguage
-        speechRecognizer.currentLocale = translation.sourceLanguage
         speechRecognizer.transcribedText = translation.sourceText
         translationService.translatedText = translation.translatedText
         translationService.errorMessage = nil
@@ -1961,7 +1925,7 @@ struct ContentView: View {
     private func restoreContextAfterClearingActiveRecentPhrase() {
         let currentIdentity = TranslationIdentity(
             sourceText: speechRecognizer.transcribedText,
-            sourceLanguage: selectedLanguageRaw,
+            sourceLanguage: sourceLanguageCode,
             contextTag: effectiveContextTag,
             customContext: effectiveCustomContext
         )
@@ -2083,22 +2047,6 @@ struct ContentView: View {
                 customContext: variant.customContext
             )
         }
-    }
-
-    private var sourceLanguageSelector: some View {
-        Menu {
-            Picker("Input language", selection: $selectedLanguageRaw) {
-                ForEach(SupportedLanguage.allCases) { language in
-                    Text("\(language.displayName) \(language.flag)").tag(language.rawValue)
-                }
-            }
-        } label: {
-            KotobaLinkLabel(title: "Change", icon: .chevronDown)
-        }
-        .buttonStyle(.plain)
-        .disabled(speechRecognizer.isRecording)
-        .opacity(speechRecognizer.isRecording ? 0.5 : 1.0)
-        .accessibilityLabel("Choose source language, \(selectedLanguage.displayName)")
     }
 
     private func copyTranslationContent(_ text: String, id: String) {

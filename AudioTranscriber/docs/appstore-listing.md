@@ -21,7 +21,7 @@ Speak, translate, and learn
 Can be changed at any time without a new review.
 
 ```
-Speak or type in your language and get natural Japanese with furigana on every word. Save phrases, review flashcards, and practice real replies.
+Speak or type in English and get natural Japanese with furigana on every word. Save phrases, review flashcards, and practice real replies.
 ```
 
 ## Keywords (100)

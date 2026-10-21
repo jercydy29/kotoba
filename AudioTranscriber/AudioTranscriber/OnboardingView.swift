@@ -171,7 +171,7 @@ private struct OnboardingTranslatePage: View {
             label: "Translate",
             tint: OnboardingStyle.sky,
             title: "Say it naturally",
-            message: "Type or speak in your language. Kotoba gives you the Japanese people actually say, in the tone you pick: casual, polite, keigo, or Osaka-ben."
+            message: "Type or speak in English. Kotoba gives you the Japanese people actually say, in the tone you pick: casual, polite, keigo, or Osaka-ben."
         ) { size in
             // The octopus turns the gray English bubble into the Japanese one it says; the
             // bubble centers and text areas are measured from the art.
