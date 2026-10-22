@@ -1146,6 +1146,77 @@ extension View {
     }
 }
 
+/// What one edit of a multi-line field did with line breaks. A vertical `TextField` inserts a line
+/// break on Return instead of running `.onSubmit`, so the edit itself has to tell Return apart from
+/// pasted or dictated text that contains line breaks.
+enum KotobaLineBreakEdit: Equatable {
+    /// Return was pressed; the text has that line break removed.
+    case returnKey(String)
+    /// Line breaks arrived with other text, such as a paste; the text has them turned into spaces.
+    case pasted(String)
+
+    /// Nil when the edit inserted no line break.
+    init?(from oldText: String, to newText: String) {
+        guard newText.contains(where: \.isNewline) else { return nil }
+        let old = Array(oldText)
+        let new = Array(newText)
+        var prefix = 0
+        while prefix < old.count, prefix < new.count, old[prefix] == new[prefix] {
+            prefix += 1
+        }
+        var suffix = 0
+        while suffix < old.count - prefix, suffix < new.count - prefix,
+              old[old.count - 1 - suffix] == new[new.count - 1 - suffix] {
+            suffix += 1
+        }
+        let inserted = new[prefix..<(new.count - suffix)]
+        let lineBreakCount = inserted.filter(\.isNewline).count
+        guard lineBreakCount > 0 else { return nil }
+
+        let before = String(new[..<prefix])
+        let after = String(new[(new.count - suffix)...])
+        // Return inserts one line break at the cursor. When the same keypress accepts an
+        // autocorrection or text replacement, the word before the cursor is replaced as well.
+        let replacedText = prefix < old.count - suffix
+        if lineBreakCount == 1, inserted.last?.isNewline == true, inserted.count == 1 || replacedText {
+            // A lone line break that replaced selected text leaves the text as it was.
+            self = .returnKey(inserted.count == 1 ? oldText : before + String(inserted.dropLast()) + after)
+        } else {
+            let joined = String(inserted).replacingOccurrences(
+                of: #"\h*(?:\R\h*)+"#,
+                with: " ",
+                options: .regularExpression
+            )
+            self = .pasted(before + joined + after)
+        }
+    }
+}
+
+extension View {
+    /// Gives a multi-line field a working Return key: Return runs `onReturn` without leaving a line
+    /// break, and pasted line breaks become spaces without running it.
+    @ViewBuilder
+    func kotobaReturnKey(text: Binding<String>, onReturn: @escaping () -> Void) -> some View {
+        let handle = { (oldText: String, newText: String) in
+            switch KotobaLineBreakEdit(from: oldText, to: newText) {
+            case .returnKey(let cleaned)?:
+                text.wrappedValue = cleaned
+                onReturn()
+            case .pasted(let cleaned)?:
+                text.wrappedValue = cleaned
+            case nil:
+                break
+            }
+        }
+        if #available(iOS 17.0, *) {
+            onChange(of: text.wrappedValue) { oldText, newText in handle(oldText, newText) }
+        } else {
+            // The closure captures the value from the previous update, which is the old text.
+            onChange(of: text.wrappedValue) { [oldText = text.wrappedValue] newText in handle(oldText, newText) }
+        }
+    }
+}
+
 /// Placeholder text in the readable `textQuiet` role. iOS's default placeholder is too faint
 /// for this palette, so pass it as a field's `prompt:`; the field title stays its accessible name.
 func kotobaPrompt(_ text: String) -> Text {

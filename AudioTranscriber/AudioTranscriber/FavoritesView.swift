@@ -815,7 +815,7 @@ private struct FlashcardImportSheet: View {
                         }
                         .frame(minHeight: 44)
                         Text(updateDuplicates
-                             ? "Cards that already exist will have their meanings and examples replaced."
+                             ? "Cards that already exist will take this file’s meanings and examples. Fields the file leaves empty stay as they are."
                              : "Cards that already exist will be skipped and stay unchanged.")
                             .kotobaFont(.meta)
                             .foregroundStyle(updateDuplicates ? KotobaTheme.warningText : KotobaTheme.textSecondary)
@@ -1215,6 +1215,8 @@ private struct FlashcardEditorSheet: View {
                 .focused($focusedField, equals: focus)
                 .submitLabel(next == nil ? .done : .next)
                 .onSubmit { focusedField = next }
+                // Example fields wrap over several lines, where Return inserts a line break instead of submitting.
+                .kotobaReturnKey(text: text) { focusedField = next }
                 .padding(.vertical, limit == nil ? 0 : 12)
                 .kotobaField(focused: focusedField == focus, invalid: isOverLimit)
             if isOverLimit, let limit {

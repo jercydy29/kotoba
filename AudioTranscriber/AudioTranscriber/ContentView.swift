@@ -756,13 +756,12 @@ struct ContentView: View {
                             recentPhraseContextRestoration.invalidateIfCustomContextDraftChanged(to: newValue)
                             if newValue.count > 500 {
                                 translationContext = String(newValue.prefix(500))
-                                return
                             }
-                            if newValue.contains("\n") {
-                                translationContext = newValue.replacingOccurrences(of: "\n", with: "")
-                                isContextFocused = false
-                                applyCustomContext()
-                            }
+                        }
+                        // A pasted note keeps its words apart and waits for Set or Return.
+                        .kotobaReturnKey(text: $translationContext) {
+                            isContextFocused = false
+                            applyCustomContext()
                         }
                         .onSubmit {
                             isContextFocused = false
@@ -859,10 +858,10 @@ struct ContentView: View {
                     if newValue.count > 500 {
                         speechRecognizer.transcribedText = String(newValue.prefix(500))
                     }
-                    if newValue.contains("\n") {
-                        speechRecognizer.transcribedText = newValue.replacingOccurrences(of: "\n", with: "")
-                        submitTranscription()
-                    }
+                }
+                // A paste with line breaks stays in the field instead of spending a translation.
+                .kotobaReturnKey(text: $speechRecognizer.transcribedText) {
+                    submitTranscription()
                 }
                 .onSubmit {
                     submitTranscription()

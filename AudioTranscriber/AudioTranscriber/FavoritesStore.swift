@@ -466,16 +466,22 @@ class FavoritesStore: ObservableObject {
                 case .skip:
                     skipped += 1
                 case .update:
-                    let existingID = flashcardDecks[deckIndex].cards[cardIndex].id
-                    flashcardDecks[deckIndex].cards[cardIndex] = Flashcard(
-                        id: existingID,
-                        word: card.word,
-                        reading: card.reading,
-                        meaning: card.meaning,
-                        example: card.example,
-                        exampleTranslation: card.exampleTranslation
+                    // A field the file doesn't supply (unmapped column or empty cell) keeps its current value.
+                    let existing = flashcardDecks[deckIndex].cards[cardIndex]
+                    let merged = Flashcard(
+                        id: existing.id,
+                        word: existing.word,
+                        reading: existing.reading,
+                        meaning: card.meaning.nilIfEmpty ?? existing.meaning,
+                        example: card.example ?? existing.example,
+                        exampleTranslation: card.exampleTranslation ?? existing.exampleTranslation
                     )
-                    updated += 1
+                    if merged == existing {
+                        skipped += 1
+                    } else {
+                        flashcardDecks[deckIndex].cards[cardIndex] = merged
+                        updated += 1
+                    }
                 }
             } else {
                 flashcardDecks[deckIndex].cards.append(card)

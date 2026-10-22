@@ -235,3 +235,43 @@ final class KotobaDesignSystemTests: XCTestCase {
         return stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 32 }.count
     }
 }
+
+final class KotobaLineBreakEditTests: XCTestCase {
+    func testEditWithoutLineBreakIsIgnored() {
+        XCTAssertNil(KotobaLineBreakEdit(from: "student", to: "student "))
+        XCTAssertNil(KotobaLineBreakEdit(from: "", to: "先生"))
+    }
+
+    func testReturnAtEndRemovesTheLineBreak() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "I am a student", to: "I am a student\n"), .returnKey("I am a student"))
+    }
+
+    func testReturnInsideTheTextRemovesOnlyThatLineBreak() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "aa", to: "a\na"), .returnKey("aa"))
+        XCTAssertEqual(KotobaLineBreakEdit(from: "猫が好き", to: "猫が\n好き"), .returnKey("猫が好き"))
+    }
+
+    func testReturnOverSelectedTextKeepsTheSelection() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "I like cats", to: "I like \n"), .returnKey("I like cats"))
+        XCTAssertEqual(KotobaLineBreakEdit(from: "犬が好きです。", to: "犬が\nです。"), .returnKey("犬が好きです。"))
+    }
+
+    func testReturnThatAcceptsAnAutocorrectionStillCountsAsReturn() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "I like teh", to: "I like the\n"), .returnKey("I like the"))
+        XCTAssertEqual(KotobaLineBreakEdit(from: "omw", to: "On my way!\n"), .returnKey("On my way!"))
+    }
+
+    func testPastedLinesJoinWithSpaces() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "", to: "I am a student\n先生"), .pasted("I am a student 先生"))
+        XCTAssertEqual(KotobaLineBreakEdit(from: "Note: ", to: "Note: one\r\ntwo\n\n three\n"), .pasted("Note: one two three "))
+    }
+
+    func testPasteWithATrailingLineBreakIsNotReturn() {
+        XCTAssertEqual(KotobaLineBreakEdit(from: "", to: "student\n"), .pasted("student "))
+    }
+
+    func testExistingLineBreaksAreLeftAlone() {
+        XCTAssertNil(KotobaLineBreakEdit(from: "line one\nline two", to: "line one\nline two!"))
+        XCTAssertEqual(KotobaLineBreakEdit(from: "line one\nline two", to: "line one\nline two\n"), .returnKey("line one\nline two"))
+    }
+}

@@ -196,6 +196,8 @@ struct DictionaryView: View {
             .background(KotobaTheme.canvas.ignoresSafeArea(.all))
             .compositingGroup()
             .contentShape(Rectangle())
+            // The detail screens cover the search page; keep VoiceOver from reaching it underneath.
+            .accessibilityHidden(showDetail || selectedKanjiDetail != nil)
             .overlay {
                 if let snapshot = currentDetailSnapshot {
                     WordDetailView(
@@ -207,6 +209,7 @@ struct DictionaryView: View {
                         updateCurrentDetail(word: word, reading: reading)
                     }
                     .allowsHitTesting(showDetail)
+                    .accessibilityHidden(!showDetail || selectedKanjiDetail != nil)
                     .offset(x: detailOverlayOffset)
                     .animation(KotobaMotion.move(reduceMotion), value: detailOverlayOffset)
                     .zIndex(1)
@@ -427,7 +430,14 @@ struct DictionaryView: View {
             }
             guard !Task.isCancelled else { return }
 
-            let result = await recognizeHandwritingCandidates(from: drawing, preContext: preContext)
+            let result = await recognizeHandwritingCandidates(from: drawing, preContext: preContext) { message in
+                await MainActor.run {
+                    guard activeHandwritingRecognitionID == recognitionID else { return }
+                    handwritingCandidates = []
+                    handwritingMessage = message
+                    restoreHandwritingCompositionBase()
+                }
+            }
             guard !Task.isCancelled else { return }
 
             await MainActor.run {
@@ -476,12 +486,18 @@ struct DictionaryView: View {
         scheduleLiveSearch(for: newQuery)
     }
 
-    private func recognizeHandwritingCandidates(from drawing: PKDrawing, preContext: String) async -> HandwritingRecognitionResult {
+    /// `onModelDownload` shows a status while the handwriting model downloads; the result arrives afterwards.
+    private func recognizeHandwritingCandidates(
+        from drawing: PKDrawing,
+        preContext: String,
+        onModelDownload: @escaping @Sendable (String) async -> Void
+    ) async -> HandwritingRecognitionResult {
 #if canImport(MLKitDigitalInkRecognition)
         if MLKitJapaneseHandwritingRecognizer.shared.isAvailable {
             return await MLKitJapaneseHandwritingRecognizer.shared.recognize(
                 drawing: drawing,
-                preContext: preContext
+                preContext: preContext,
+                onModelDownload: onModelDownload
             )
         }
 #endif
@@ -2044,6 +2060,9 @@ private actor MLKitJapaneseHandwritingRecognizer {
     private var downloadInProgress = false
     private var downloadFailed = false
     private var downloadObservers: [NSObjectProtocol] = []
+    private var downloadWaiters: [CheckedContinuation<Bool, Never>] = []
+
+    private static let retryMessage = "Retrying Japanese handwriting download. Check your connection."
 
     private init() {
         guard let modelIdentifier = DigitalInkRecognitionModelIdentifier(forLanguageTag: "ja") else {
@@ -2060,17 +2079,22 @@ private actor MLKitJapaneseHandwritingRecognizer {
         self.recognizer = DigitalInkRecognizer.digitalInkRecognizer(options: options)
     }
 
-    func recognize(drawing: PKDrawing, preContext: String) async -> HandwritingRecognitionResult {
+    func recognize(
+        drawing: PKDrawing,
+        preContext: String,
+        onModelDownload: @Sendable (String) async -> Void
+    ) async -> HandwritingRecognitionResult {
         guard !drawing.strokes.isEmpty else { return .success([]) }
         guard let model, let recognizer else { return .failure("Japanese handwriting unavailable") }
 
         let modelManager = ModelManager.modelManager()
-        guard modelManager.isModelDownloaded(model) else {
+        if !modelManager.isModelDownloaded(model) {
             let retrying = downloadFailed
             requestModelDownloadIfNeeded(model, modelManager: modelManager)
-            return .failure(retrying
-                ? "Retrying Japanese handwriting download. Check your connection."
-                : "Downloading Japanese handwriting model...")
+            await onModelDownload(retrying ? Self.retryMessage : "Downloading Japanese handwriting model...")
+            // Read this drawing as soon as the model arrives instead of waiting for another stroke.
+            guard await waitForModelDownload() else { return .failure(Self.retryMessage) }
+            guard !Task.isCancelled else { return .success([]) }
         }
 
         let ink = Self.ink(from: drawing)
@@ -2117,11 +2141,19 @@ private actor MLKitJapaneseHandwritingRecognizer {
         _ = modelManager.download(model, conditions: conditions)
     }
 
+    /// True when the download requested by `recognize` succeeded.
+    private func waitForModelDownload() async -> Bool {
+        guard downloadInProgress else { return !downloadFailed }
+        return await withCheckedContinuation { downloadWaiters.append($0) }
+    }
+
     private func finishModelDownload(failed: Bool) {
         downloadInProgress = false
         downloadFailed = failed
         downloadObservers.forEach { NotificationCenter.default.removeObserver($0) }
         downloadObservers.removeAll()
+        downloadWaiters.forEach { $0.resume(returning: !failed) }
+        downloadWaiters.removeAll()
     }
 
     private static func ink(from drawing: PKDrawing) -> Ink {

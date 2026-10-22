@@ -1045,6 +1045,54 @@ final class FlashcardDeckStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testImportUpdateKeepsFieldsTheFileDoesNotSupply() throws {
+        let store = FavoritesStore(defaults: defaults)
+        let deck = try XCTUnwrap(store.createDeck(named: "Animals"))
+        store.addCard(Flashcard(
+            word: "犬", reading: "いぬ", meaning: "dog, hound",
+            example: "犬が好きです。", exampleTranslation: "I like dogs."
+        ), to: deck.id)
+        store.addCard(Flashcard(
+            word: "猫", reading: "ねこ", meaning: "cat",
+            example: "猫が寝ています。", exampleTranslation: "The cat is sleeping."
+        ), to: deck.id)
+        store.addCard(Flashcard(word: "鳥", reading: "とり", meaning: "bird"), to: deck.id)
+        let parseResult = try FlashcardCSVParser.parseResult(
+            "Word,Reading,Meaning\n犬,いぬ,doggy (updated)\n猫,ねこ,cat\n鳥,とり,bird"
+        )
+
+        let outcome = store.importCards(parseResult.rows, into: deck.id, duplicatePolicy: .update)
+
+        XCTAssertEqual(outcome, FlashcardImportResult(added: 0, updated: 1, skipped: 2))
+        let cards = try XCTUnwrap(store.flashcardDecks.first { $0.id == deck.id }?.cards)
+        let dog = try XCTUnwrap(cards.first { $0.word == "犬" })
+        XCTAssertEqual(dog.meaning, "doggy (updated)")
+        XCTAssertEqual(dog.example, "犬が好きです。")
+        XCTAssertEqual(dog.exampleTranslation, "I like dogs.")
+        XCTAssertEqual(cards.first { $0.word == "猫" }?.example, "猫が寝ています。")
+    }
+
+    @MainActor
+    func testImportUpdateReplacesExamplesTheFileSupplies() throws {
+        let store = FavoritesStore(defaults: defaults)
+        let deck = try XCTUnwrap(store.createDeck(named: "Animals"))
+        store.addCard(Flashcard(
+            word: "犬", reading: "いぬ", meaning: "dog",
+            example: "犬が好きです。", exampleTranslation: "I like dogs."
+        ), to: deck.id)
+        // The example cell is filled; the translation cell is empty and keeps the current value.
+        let row = FlashcardImportRow(
+            word: "犬", reading: "いぬ", meaning: "dog", example: "犬を飼っています。", exampleTranslation: nil
+        )
+
+        XCTAssertEqual(store.importCards([row], into: deck.id, duplicatePolicy: .update).updated, 1)
+        let dog = try XCTUnwrap(store.flashcardDecks.first { $0.id == deck.id }?.cards.first)
+        XCTAssertEqual(dog.example, "犬を飼っています。")
+        XCTAssertEqual(dog.exampleTranslation, "I like dogs.")
+        XCTAssertEqual(store.importCards([row], into: deck.id, duplicatePolicy: .update).skipped, 1)
+    }
+
+    @MainActor
     func testImportStoresEligibleCSVExamplesWithoutChangingTheirContent() throws {
         let store = FavoritesStore(defaults: defaults)
         let deck = try XCTUnwrap(store.createDeck(named: "Imported"))

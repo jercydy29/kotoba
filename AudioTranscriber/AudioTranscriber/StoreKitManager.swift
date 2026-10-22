@@ -214,7 +214,7 @@ final class StoreKitManager: ObservableObject {
 enum SubscriptionLinks {
     /// Apple's standard licensed application end user license agreement.
     static let termsOfUse = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    static let privacyPolicy = URL(string: "https://transcriber-gamma.vercel.app/privacy")!
+    static let privacyPolicy = URL(string: "https://kotobajapanese.com/privacy")!
     private static let appStoreSubscriptions = URL(string: "https://apps.apple.com/account/subscriptions")!
 
     /// Kotoba's numeric Apple ID from App Store Connect (App Information › Apple ID).
