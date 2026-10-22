@@ -75,7 +75,7 @@ Requests from Japan enter Vercel in Osaka (`kix1`) and run in Washington (`iad1`
 
 Changes:
 - App: `AppAttestClient` prefetches the next challenge after each signed request and uses it while it is under 4 minutes old (the server keeps challenges 5 minutes), so a translation skips the challenge round trip. Tests: `testNextRequestUsesTheChallengePrefetchedAfterThePreviousOne`, `testPrefetchedChallengeOlderThanFourMinutesIsReplaced`. On the phone, each launch now shows a second challenge request right after the warm-up's. Using it on a translation is covered by the tests, not seen on the phone (no translations left that day). The prefetched challenge lives in memory, so a relaunch fetches a new one. Ships in the next app build.
-- Server: Apple's subscription status is reused for 10 minutes instead of 1 (a refund can take up to 10 minutes to end Pro); a proof trusted during an Apple outage is still rechecked after 1 minute. Test added; `npm test` 73 of 73. Needs a production deploy to take effect.
+- Server: Apple's subscription status is reused for 10 minutes instead of 1 (a refund can take up to 10 minutes to end Pro); a proof trusted during an Apple outage is still rechecked after 1 minute. Test added; `npm test` 73 of 73. Committed in `41729c3` and deployed to production on October 23, 2026 at 01:13 JST from a clean checkout; kotobajapanese.com and transcriber-gamma.vercel.app both point at it, the challenge endpoint answers 200 and an unauthenticated translate 401. Not yet seen on a real Pro translation.
 
 App tests on the iPhone after these changes: 166 ran, 160 passed; the 6 failures are the known `DictionaryDatabaseSearchTests`.
 
