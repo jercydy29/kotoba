@@ -47,7 +47,13 @@ actor AppAttestClient {
     private let session: URLSession
     private let defaults: UserDefaults
     private let subscriptionProvider: @Sendable () async -> String?
+    private let now: @Sendable () -> Date
     private var registrationTask: Task<String, Error>?
+    /// The next request's challenge, fetched in the background so a translation skips that round trip.
+    private var prefetchedChallenge: (value: String, fetchedAt: Date)?
+    private var challengePrefetchTask: Task<Void, Never>?
+    /// The server keeps a challenge for 5 minutes; a prefetched one is used only in its first 4.
+    private static let prefetchedChallengeLifetime: TimeInterval = 4 * 60
     private var requestInFlight = false
     private var waitingRequests: [(UUID, CheckedContinuation<Void, Error>)] = []
 
@@ -56,13 +62,15 @@ actor AppAttestClient {
         service: AppAttestServicing = DCAppAttestService.shared,
         defaults: UserDefaults = .standard,
         baseURL: URL = URL(string: "https://transcriber-gamma.vercel.app/api")!,
-        subscriptionProvider: @escaping @Sendable () async -> String? = { await AppAttestClient.currentSubscription() }
+        subscriptionProvider: @escaping @Sendable () async -> String? = { await AppAttestClient.currentSubscription() },
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.session = session
         self.service = service
         self.defaults = defaults
         self.baseURL = baseURL
         self.subscriptionProvider = subscriptionProvider
+        self.now = now
     }
 
     // Serialize signing through response headers. Actor isolation alone allows
@@ -158,7 +166,7 @@ actor AppAttestClient {
         }
         if let proof = await subscriptionProvider() { object["subscriptionTransaction"] = proof }
         let keyID = try await registeredKeyID()
-        object["challenge"] = try await requestChallenge()
+        object["challenge"] = try await nextChallenge()
         let payload = try Self.signedPayload(path: path, body: object)
         try Task.checkCancellation()
         let assertion = try await makeAssertion(keyID: keyID, payload: payload)
@@ -236,6 +244,32 @@ actor AppAttestClient {
 
         defaults.set(keyID, forKey: keyIDStorageKey)
         return keyID
+    }
+
+    /// A challenge for a signed request: the prefetched one while it is fresh, otherwise a new one.
+    /// Either way, the following request's challenge starts loading in the background.
+    private func nextChallenge() async throws -> String {
+        await challengePrefetchTask?.value
+        let prefetched = prefetchedChallenge
+        prefetchedChallenge = nil
+        let challenge: String
+        if let prefetched, now().timeIntervalSince(prefetched.fetchedAt) < Self.prefetchedChallengeLifetime {
+            challenge = prefetched.value
+        } else {
+            challenge = try await requestChallenge()
+        }
+        prefetchChallenge()
+        return challenge
+    }
+
+    private func prefetchChallenge() {
+        guard prefetchedChallenge == nil, challengePrefetchTask == nil else { return }
+        challengePrefetchTask = Task {
+            // Best effort: on failure the next request fetches its own challenge.
+            let challenge = try? await requestChallenge()
+            if let challenge { prefetchedChallenge = (challenge, now()) }
+            challengePrefetchTask = nil
+        }
     }
 
     private func requestChallenge() async throws -> String {

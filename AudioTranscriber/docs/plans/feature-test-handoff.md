@@ -59,6 +59,30 @@ Not tested: the handwriting download-failure message; a multi-line paste into Cu
 
 Out of scope (owner's call): one-character words never show examples; needs a dictionary rebuild.
 
+## Translation speed (October 22, 2026, night)
+
+Measured from Vercel's `api_timing` logs (the hobby plan keeps them under an hour) on two real translations from the iPhone 16, warm server:
+
+| Step | Short phrase | Full sentence |
+|---|---|---|
+| App Attest + rate limit | 54 ms | 33 ms |
+| Apple subscription lookup (not timed; the unexplained gap) | ~350 ms | ~0 ms (cached) |
+| DeepSeek stream opens / first token / full answer | 356 / 998 / 1,325 ms | 371 / 749 / 1,260 ms |
+| Vocabulary check after the answer | 361 ms | 1,997 ms (1,642 ms second AI call) |
+| Server total | 2.1 s | 3.3 s |
+
+Requests from Japan enter Vercel in Osaka (`kix1`) and run in Washington (`iad1`). A challenge takes 5 ms on the server but 0.3–1.0 s round trip from Japan. Redis calls take 3–5 ms, so Redis is near `iad1`: moving only the function to Tokyo would make each of the ~5 Redis calls cross the Pacific. Sudachi warm-up on a cold instance takes about 13 s in the background.
+
+Changes:
+- App: `AppAttestClient` prefetches the next challenge after each signed request and uses it while it is under 4 minutes old (the server keeps challenges 5 minutes), so a translation skips the challenge round trip. Tests: `testNextRequestUsesTheChallengePrefetchedAfterThePreviousOne`, `testPrefetchedChallengeOlderThanFourMinutesIsReplaced`. On the phone, each launch now shows a second challenge request right after the warm-up's. Using it on a translation is covered by the tests, not seen on the phone (no translations left that day). The prefetched challenge lives in memory, so a relaunch fetches a new one. Ships in the next app build.
+- Server: Apple's subscription status is reused for 10 minutes instead of 1 (a refund can take up to 10 minutes to end Pro); a proof trusted during an Apple outage is still rechecked after 1 minute. Test added; `npm test` 73 of 73. Needs a production deploy to take effect.
+
+App tests on the iPhone after these changes: 166 ran, 160 passed; the 6 failures are the known `DictionaryDatabaseSearchTests`.
+
+Model: `deepseek-flash` has been DeepSeek-V4.1-Flash-1017 since October 17, 2026; DeepSeek updates it in place, and the API rejected `deepseek-flash-1017` and `deepseek-v4.1-flash-1017` on October 23. The timings above already ran on it. Translation quality on 1017 hasn't been checked with `scripts/eval-translation.mjs`.
+
+Not done: the vocabulary second AI call (shows the vocabulary list up to 1.6 s later when it runs) and DeepSeek's 356–371 ms before streaming starts.
+
 ## To test, in this order
 
 1. **Purchases:** Restore Purchases (Kotoba should stay Pro, no error).
@@ -80,4 +104,4 @@ Out of scope (owner's call): one-character words never show examples; needs a di
 
 ## After testing
 
-The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was archived on October 22, 2026 and still needs uploading (Xcode Organizer worked for build 2). Then attach build 3 on the version page, select both subscriptions, and click Add for Review.
+The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was uploaded on October 22, 2026 and shows Ready to Submit in TestFlight. Next: attach build 3 on the version page, select both subscriptions, and click Add for Review.

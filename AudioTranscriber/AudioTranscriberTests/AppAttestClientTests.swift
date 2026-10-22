@@ -67,6 +67,13 @@ private final class AttestTestProtocol: URLProtocol {
     override func stopLoading() { lock.withLock { stopped = true } }
 }
 
+private final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date(timeIntervalSince1970: 1_800_000_000)
+    func now() -> Date { lock.withLock { current } }
+    func advance(_ seconds: TimeInterval) { lock.withLock { current += seconds } }
+}
+
 final class AppAttestClientTests: XCTestCase {
     private var suite: String!
     private var defaults: UserDefaults!
@@ -194,6 +201,48 @@ final class AppAttestClientTests: XCTestCase {
         _ = try await next.value
         XCTAssertEqual(state.requests.count, 2)
         XCTAssertEqual(state.peakActive, 1)
+    }
+
+    func testNextRequestUsesTheChallengePrefetchedAfterThePreviousOne() async throws {
+        state.unknownKey = false
+        _ = try await client.data(for: request(), body: Data("{}".utf8))
+        let fetchedBefore = try await challengeCountAfterPrefetch()
+        _ = try await client.data(for: request(), body: Data("{}".utf8))
+        let used = try challengeNumber(in: state.requests[1])
+        XCTAssertLessThanOrEqual(used, fetchedBefore, "The second request fetched its challenge instead of using the prefetched one")
+        XCTAssertNotEqual(used, try challengeNumber(in: state.requests[0]))
+    }
+
+    func testPrefetchedChallengeOlderThanFourMinutesIsReplaced() async throws {
+        let clock = TestClock()
+        client = AppAttestClient(session: session, service: service, defaults: defaults,
+                                baseURL: URL(string: "https://test.invalid/api")!,
+                                subscriptionProvider: { nil }, now: { clock.now() })
+        state.unknownKey = false
+        _ = try await client.data(for: request(), body: Data("{}".utf8))
+        let fetchedBefore = try await challengeCountAfterPrefetch()
+        clock.advance(4 * 60 + 1)
+        _ = try await client.data(for: request(), body: Data("{}".utf8))
+        XCTAssertGreaterThan(try challengeNumber(in: state.requests[1]), fetchedBefore)
+    }
+
+    /// Waits for the background prefetch that follows a request, then returns how many challenges exist.
+    private func challengeCountAfterPrefetch() async throws -> Int {
+        for _ in 0..<200 {
+            let count = state.lock.withLock { state.challenges }
+            if count >= 2 { return count }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("No challenge was prefetched")
+        return 0
+    }
+
+    private func challengeNumber(in request: URLRequest) throws -> Int {
+        let envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: try requestBody(request)) as? [String: String])
+        let signed = try XCTUnwrap(envelope["signedPayload"]).data(using: .utf8)!
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: signed) as? [String: Any])
+        let challenge = try XCTUnwrap((payload["body"] as? [String: Any])?["challenge"] as? String)
+        return try XCTUnwrap(Int(challenge.replacingOccurrences(of: "challenge-", with: "")))
     }
 
     private func requestBody(_ request: URLRequest) throws -> Data {

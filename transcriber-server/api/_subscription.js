@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { AppStoreServerAPIClient, Environment, SignedDataVerifier, VerificationStatus } from "@apple/app-store-server-library";
 
 const PRODUCTS = new Set(["kotoba.pro.monthly", "kotoba.pro.yearly"]);
+// How long Apple's answer is reused before asking again. Each lookup adds about 350 ms to a
+// translation, so a confirmed status is kept 10 minutes: a refund can go unnoticed that long.
+// A proof trusted during an Apple outage is rechecked after a minute.
+const STATUS_RECHECK_MS = 10 * 60_000;
+const OUTAGE_RECHECK_MS = 60_000;
 const cache = new Map();
 let configured;
 
@@ -119,7 +124,7 @@ export async function authorizeSubscription(req, res) {
       const status = await lookupStatuses(client, originalId);
       expiresAt = 0;
       // While Apple is down, trust the Apple-signed proof until its own expiry; only a refund
-      // made during the outage goes unnoticed, and the one-minute cache rechecks Apple soon.
+      // made during the outage goes unnoticed, and the outage recheck asks Apple again soon.
       if (!status && transaction.expiresDate > Date.now()) expiresAt = transaction.expiresDate;
       for (const group of status?.data || []) {
         for (const entry of group.lastTransactions || []) {
@@ -138,9 +143,10 @@ export async function authorizeSubscription(req, res) {
       }
       if (!status && !expiresAt) throw new Error("Apple unavailable and signed transaction expired");
       if (!expiresAt) return res.status(403).json({ error: "This subscription is no longer active.", detail: "subscription_inactive" });
-      // Cache only a minute; all devices presenting one purchase share its abuse allowance.
+      // All devices presenting one purchase share this entry and its abuse allowance.
       if (cache.size >= 1000) cache.delete(cache.keys().next().value);
-      cache.set(cacheKey, { expiresAt, checkedUntil: Math.min(Date.now() + 60_000, expiresAt) });
+      const recheckMs = status ? STATUS_RECHECK_MS : OUTAGE_RECHECK_MS;
+      cache.set(cacheKey, { expiresAt, checkedUntil: Math.min(Date.now() + recheckMs, expiresAt) });
     } catch (error) {
       logFailure("status_lookup", error);
       return res.status(503).json({ error: "Subscription verification is temporarily unavailable.", detail: "subscription_unavailable" });

@@ -36,6 +36,51 @@ test("verified Pro passes the old daily cap; burst safeguard applies across devi
   }
 });
 
+test("Apple's status is reused for 10 minutes; a proof trusted during an outage for 1 minute", async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    setup(); installServices();
+    let lookups = 0, failAPI = false;
+    globalThis.__subscriptionTestServices.client.getAllSubscriptionStatuses = async () => {
+      lookups += 1;
+      if (failAPI) throw new Error("offline");
+      return { data: [{ lastTransactions: [{ status: 1, signedTransactionInfo: "current" }] }] };
+    };
+    const authorize = async () => {
+      const request = proRequest(), res = response();
+      await authorizeSubscription(request, res);
+      assert.equal(res.statusCode, 200);
+    };
+
+    await authorize();
+    now += 9 * 60_000;
+    await authorize();
+    assert.equal(lookups, 1);
+    now += 2 * 60_000;
+    await authorize();
+    assert.equal(lookups, 2);
+
+    // During an outage the proof is trusted, and Apple is asked again a minute later.
+    setup(); installServices();
+    globalThis.__subscriptionTestServices.client.getAllSubscriptionStatuses = async () => {
+      lookups += 1;
+      if (failAPI) throw new Error("offline");
+      return { data: [{ lastTransactions: [{ status: 1, signedTransactionInfo: "current" }] }] };
+    };
+    lookups = 0; failAPI = true;
+    await authorize();
+    assert.equal(lookups, 2);
+    failAPI = false;
+    now += 61_000;
+    await authorize();
+    assert.equal(lookups, 3);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test("inactive, refunded, wrong-product and unverified subscriptions cannot grant Pro", async () => {
   for (const scenario of [
     { transaction: { expiresDate: Date.now() - 1 } },
