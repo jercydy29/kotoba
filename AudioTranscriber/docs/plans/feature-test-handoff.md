@@ -80,4 +80,4 @@ Out of scope (owner's call): one-character words never show examples; needs a di
 
 ## After testing
 
-The App Store Connect side is ready except attaching a build. The owner still has to choose build 2 (recommended, already uploaded) or build 3 (with the dictionary change, needs archive and upload), then select both subscriptions on the version page and click Add for Review.
+The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was archived on October 22, 2026 and still needs uploading (Xcode Organizer worked for build 2). Then attach build 3 on the version page, select both subscriptions, and click Add for Review.
