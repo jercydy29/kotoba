@@ -4,7 +4,7 @@ The owner asked for every untested feature of Kotoba to be tested on the real iP
 
 ## Phone state now
 
-- Kotoba on the phone is a **developer build** (Debug, installed with `devicectl`) of the build 4 code (October 23, 2026).
+- Kotoba on the phone is **TestFlight build 1.0 (4)**, installed over the developer build on October 23, 2026; app data was kept.
 - Purchases: signed out of Media & Purchases; signed in to the sandbox tester Kotoba Tester1 (`kimhenge754+kotoba1@gmail.com`, region Japan). The sandbox Pro subscription had lapsed again on October 23 at 10:20 ("5 free translations left today"); it came back on its own once that morning. Prices show in yen.
 - Refined English is off on the phone: its saved setting was cleared on October 23 to test the new default.
 - When the phone runner is released after idling, `phone_reconnect` once; the owner may need to unlock the phone.
@@ -86,6 +86,10 @@ Not done: the vocabulary second AI call (shows the vocabulary list up to 1.6 s l
 ## Refined English off by default (October 23, 2026)
 
 The owner asked for Refined English to be hidden unless turned on. `showCorrectedEnglish` now defaults to `false` in `ContentView.swift`, `SettingsView.swift` and `FavoritesView.swift`. A saved value still wins, so anyone who has touched the switch keeps their choice; the owner's phone had `true` saved. **Device ✅:** a temporary debug hook cleared the saved value (34 saved settings became 33, nothing else changed); Settings then showed Show corrected English off with Show furigana still on, and reopening "Good morning" from History showed no Refined English. The hook was removed and the phone reinstalled. Reply coach still starts from the corrected English when the server sends one. No unit test: the default is an `@AppStorage` literal.
+
+## TestFlight build 4 check (October 23, 2026)
+
+Installed 1.0 (4) from TestFlight on the iPhone 16 (324.2 MB). Passed: app data kept (history, Recent, dictionary history); Settings shows Version 1.0 (4) and Show corrected English off; a free translation ("Nice to meet you" → はじめまして) worked with no Refined English and the counter went from 5 to 4; dictionary search "neko" found 猫. Server logs: App Attest verified for the Release build, a second (prefetched) challenge at launch, and the translation used the prefetched challenge (the next one reached the server 4 ms before the translation started). Not checked: the paywall (Claude Code's permission check blocked opening it as a purchase action). Test entries (the translation and the "neko" dictionary search) were deleted.
 
 ## To test, in this order
 
