@@ -140,7 +140,7 @@ struct SettingsView: View {
     @AppStorage("isSubscribed") private var isSubscribed = false
     @AppStorage(KotobaOnboarding.aiConsentKey) private var hasAIConsent = false
     @State private var showWithdrawAgreementAlert = false
-    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = false
     @AppStorage("showFurigana") private var showFurigana = true
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
     @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue

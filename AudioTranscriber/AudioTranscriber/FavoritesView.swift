@@ -2025,7 +2025,7 @@ private struct SentenceCardRow: View {
     let onOpenInTranslator: (() -> Void)?
 
     private var isExpanded: Bool { expandedId == translation.id }
-    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = false
     @AppStorage("isSubscribed") private var isSubscribed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

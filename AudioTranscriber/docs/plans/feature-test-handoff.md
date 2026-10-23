@@ -4,9 +4,9 @@ The owner asked for every untested feature of Kotoba to be tested on the real iP
 
 ## Phone state now
 
-- Kotoba on the phone is a **developer build** (Debug, installed with `devicectl`) of build 1.0 (2) plus one uncommitted change in `AudioTranscriber/AudioTranscriber/DictionaryView.swift` (`.accessibilityHidden` on the covered search page). Flashcard, import, and other code is identical to TestFlight build 2.
-- Purchases: signed out of Media & Purchases; signed in to the sandbox tester Kotoba Tester1 (`kimhenge754+kotoba1@gmail.com`, region Japan). A sandbox **Pro free trial is active**, so all Pro features are unlocked. Prices show in yen.
-- The paywall was open on screen when this handoff was written.
+- Kotoba on the phone is a **developer build** (Debug, installed with `devicectl`) of the build 4 code (October 23, 2026).
+- Purchases: signed out of Media & Purchases; signed in to the sandbox tester Kotoba Tester1 (`kimhenge754+kotoba1@gmail.com`, region Japan). The sandbox Pro subscription had lapsed again on October 23 at 10:20 ("5 free translations left today"); it came back on its own once that morning. Prices show in yen.
+- Refined English is off on the phone: its saved setting was cleared on October 23 to test the new default.
 - When the phone runner is released after idling, `phone_reconnect` once; the owner may need to unlock the phone.
 
 ## Already tested (don't repeat)
@@ -83,6 +83,10 @@ Model: `deepseek-flash` has been DeepSeek-V4.1-Flash-1017 since October 17, 2026
 
 Not done: the vocabulary second AI call (shows the vocabulary list up to 1.6 s later when it runs) and DeepSeek's 356–371 ms before streaming starts.
 
+## Refined English off by default (October 23, 2026)
+
+The owner asked for Refined English to be hidden unless turned on. `showCorrectedEnglish` now defaults to `false` in `ContentView.swift`, `SettingsView.swift` and `FavoritesView.swift`. A saved value still wins, so anyone who has touched the switch keeps their choice; the owner's phone had `true` saved. **Device ✅:** a temporary debug hook cleared the saved value (34 saved settings became 33, nothing else changed); Settings then showed Show corrected English off with Show furigana still on, and reopening "Good morning" from History showed no Refined English. The hook was removed and the phone reinstalled. Reply coach still starts from the corrected English when the server sends one. No unit test: the default is an `@AppStorage` literal.
+
 ## To test, in this order
 
 1. **Purchases:** Restore Purchases (Kotoba should stay Pro, no error).
@@ -104,4 +108,4 @@ Not done: the vocabulary second AI call (shows the vocabulary list up to 1.6 s l
 
 ## After testing
 
-The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was uploaded on October 22, 2026 and shows Ready to Submit in TestFlight. Next: attach build 3 on the version page, select both subscriptions, and click Add for Review.
+The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was uploaded on October 22, 2026. On October 23 the owner chose build 1.0 (4) for the first submission instead: it adds the challenge prefetch and Refined English off by default. Next: upload build 4, attach it on the version page instead of build 3, select both subscriptions, and click Add for Review.

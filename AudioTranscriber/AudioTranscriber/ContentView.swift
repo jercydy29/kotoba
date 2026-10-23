@@ -221,7 +221,7 @@ struct ContentView: View {
 
     private let easyJapaneseContextTag = "Easy Japanese"
     private let contextTags = TranslationContextTag.tones
-    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = true
+    @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = false
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
 
