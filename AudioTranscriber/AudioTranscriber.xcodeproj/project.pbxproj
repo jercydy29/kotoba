@@ -27,6 +27,7 @@
 		A1000014 /* StoreKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000018 /* StoreKitManager.swift */; };
 		A100001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A200001A /* Assets.xcassets */; };
 		A100001B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001C /* OnboardingView.swift */; };
+		A100001C /* RatingPromptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001D /* RatingPromptPolicy.swift */; };
 		AA100001 /* AppAttestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200001 /* AppAttestClient.swift */; };
 		C1000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* PrivacyInfo.xcprivacy */; };
 		C3100001 /* AppAttestClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3100002 /* AppAttestClientTests.swift */; };
@@ -51,6 +52,7 @@
 		T1000005 /* DictionaryAccessLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000005 /* DictionaryAccessLayoutTests.swift */; };
 		T1000006 /* KotobaDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000006 /* KotobaDesignSystemTests.swift */; };
 		T1000007 /* PaywallStoreKitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000007 /* PaywallStoreKitTests.swift */; };
+		T1000008 /* RatingPromptPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T2000008 /* RatingPromptPolicyTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -89,6 +91,7 @@
 		A200001A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A200001B /* AudioTranscriber.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AudioTranscriber.entitlements; sourceTree = "<group>"; };
 		A200001C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		A200001D /* RatingPromptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingPromptPolicy.swift; sourceTree = "<group>"; };
 		AA200001 /* AppAttestClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClient.swift; sourceTree = "<group>"; };
 		C2000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C3100002 /* AppAttestClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestClientTests.swift; sourceTree = "<group>"; };
@@ -112,6 +115,7 @@
 		T2000005 /* DictionaryAccessLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryAccessLayoutTests.swift; sourceTree = "<group>"; };
 		T2000006 /* KotobaDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotobaDesignSystemTests.swift; sourceTree = "<group>"; };
 		T2000007 /* PaywallStoreKitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallStoreKitTests.swift; sourceTree = "<group>"; };
+		T2000008 /* RatingPromptPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingPromptPolicyTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -176,6 +180,7 @@
 				AA200001 /* AppAttestClient.swift */,
 				F2000001 /* TranslationResponseParser.swift */,
 				A2000017 /* FreeTranslationQuota.swift */,
+				A200001D /* RatingPromptPolicy.swift */,
 				A2000018 /* StoreKitManager.swift */,
 				A2000019 /* Kotoba.storekit */,
 				A200001B /* AudioTranscriber.entitlements */,
@@ -241,6 +246,7 @@
 				T2000005 /* DictionaryAccessLayoutTests.swift */,
 				T2000006 /* KotobaDesignSystemTests.swift */,
 				T2000007 /* PaywallStoreKitTests.swift */,
+				T2000008 /* RatingPromptPolicyTests.swift */,
 			);
 			path = AudioTranscriberTests;
 			sourceTree = "<group>";
@@ -409,6 +415,7 @@
 				AA100001 /* AppAttestClient.swift in Sources */,
 				F1000001 /* TranslationResponseParser.swift in Sources */,
 				A1000013 /* FreeTranslationQuota.swift in Sources */,
+				A100001C /* RatingPromptPolicy.swift in Sources */,
 				A1000014 /* StoreKitManager.swift in Sources */,
 				A1000011 /* SuggestReplyService.swift in Sources */,
 				A1000006 /* RecordIntent.swift in Sources */,
@@ -438,6 +445,7 @@
 				T1000005 /* DictionaryAccessLayoutTests.swift in Sources */,
 				T1000006 /* KotobaDesignSystemTests.swift in Sources */,
 				T1000007 /* PaywallStoreKitTests.swift in Sources */,
+				T1000008 /* RatingPromptPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

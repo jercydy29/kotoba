@@ -4,7 +4,7 @@ The owner asked for every untested feature of Kotoba to be tested on the real iP
 
 ## Phone state now
 
-- Kotoba on the phone is **TestFlight build 1.0 (4)**, installed over the developer build on October 23, 2026; app data was kept.
+- Kotoba on the phone is a **Debug build of 1.0 (4) plus the rating prompt**, installed with `devicectl` over TestFlight build 1.0 (4) on October 23, 2026; app data was kept. Reinstall from TestFlight to get the Release build back.
 - Purchases: signed out of Media & Purchases; signed in to the sandbox tester Kotoba Tester1 (`kimhenge754+kotoba1@gmail.com`, region Japan). The sandbox Pro subscription had lapsed again on October 23 at 10:20 ("5 free translations left today"); it came back on its own once that morning. Prices show in yen.
 - Refined English is off on the phone: its saved setting was cleared on October 23 to test the new default.
 - When the phone runner is released after idling, `phone_reconnect` once; the owner may need to unlock the phone.
@@ -91,6 +91,14 @@ The owner asked for Refined English to be hidden unless turned on. `showCorrecte
 
 Installed 1.0 (4) from TestFlight on the iPhone 16 (324.2 MB). Passed: app data kept (history, Recent, dictionary history); Settings shows Version 1.0 (4) and Show corrected English off; a free translation ("Nice to meet you" → はじめまして) worked with no Refined English and the counter went from 5 to 4; dictionary search "neko" found 猫. Server logs: App Attest verified for the Release build, a second (prefetched) challenge at launch, and the translation used the prefetched challenge (the next one reached the server 4 ms before the translation started). Not checked: the paywall (Claude Code's permission check blocked opening it as a purchase action). Test entries (the translation and the "neko" dictionary search) were deleted.
 
+## Automatic rating prompt (October 23, 2026, for 1.0.1)
+
+Task: `docs/plans/rating-prompt-handoff.md`. The owner chose 3 successful translations rather than 5: free users get 5 a day, so the 5th would land on their last free translation, when the counter shows 0 left. `RatingPromptPolicy.swift` counts every translation that comes back complete, across days and plans, separately from the daily free count, and allows the prompt once per app version (`CFBundleShortVersionString`, kept in `UserDefaults`). The owner then chose to have a later version ask again only 2 weeks after the last request and after 3 more translations, following Apple's Human Interface Guidelines ("Consider allowing at least a week or two between requests, prompting again after people demonstrate additional engagement"). Without that rule, an update could ask on the user's first translation, days after the last request. `ContentView` calls it where a translation succeeds, waits 2 seconds, and calls `requestReview()` only if nothing else is on screen: the paywall, Settings, Favorites, History, the dictionary, a word page, the reply coach, the AI agreement sheet, onboarding, the keyboard, a recording, or another translation. If something is, the next successful translation tries again. Nothing is offered for a rating, and the Settings "Rate on the App Store" row is unchanged. Not committed. The version is still 1.0 and the build number still 4.
+
+Tests on the iPhone: full suite (same skips) with the first version of the policy: 172 ran, 166 passed; the 6 failures are the known `DictionaryDatabaseSearchTests`. After the repeat rule was added (only `RatingPromptPolicy.swift` and its tests changed): `RatingPromptPolicyTests`, 8 of 8 passed. The repeat rule wasn't checked on the phone, because it needs 2 weeks to pass.
+
+**Device ✅** (free plan, Debug build installed with `devicectl`, no uninstall): after translation 1 ("Where is the station?") and translation 2 ("I would like a coffee, please.") no prompt appeared. After translation 3 ("What time does the store open?"), "Enjoying Kotoba? Tap a star to rate it on the App Store." appeared over the translation, with 5 stars and Not Now. It was closed with Not Now, and the 3 test entries were deleted from History. 1 free translation is left for October 23. Not checked on the phone: that a later translation in the same version shows no second prompt (this would use the last free translation; `testReviewIsRequestedAtMostOncePerVersion` covers it), and TestFlight, where Apple never shows the prompt. The phone now has a count of 3 and version "1.0" recorded, but no request date (that build didn't save one), so further 1.0 Debug builds won't show the prompt again, and the first successful translation in 1.0.1 will.
+
 ## To test, in this order
 
 1. **Purchases:** Restore Purchases (Kotoba should stay Pro, no error).
@@ -109,6 +117,7 @@ Installed 1.0 (4) from TestFlight on the iPhone 16 (324.2 MB). Passed: app data 
 - Don't operate payment confirmation sheets; the owner confirms purchases.
 - `wait_task` for Codex was blocked by the permission check; use `get_task` when the owner asks.
 - Record results in `AudioTranscriber/APP_READINESS_TODO.md` (the "Run full smoke test on physical device" item).
+- If `phone_status` says the iPhone is neither on USB nor on a CoreDevice Wi-Fi tunnel, plug it in with USB and unlock it; on October 23 the Wi-Fi tunnel kept dropping and USB fixed it.
 
 ## After testing
 

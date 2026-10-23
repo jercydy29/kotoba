@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -178,6 +179,8 @@ struct ContentView: View {
     @State private var freeTranslationUsageCount = 0
     private let freeTranslationQuota = FreeTranslationQuota()
     private let freeTranslationLimit = FreeTranslationQuota.defaultLimit
+    private let ratingPromptPolicy = RatingPromptPolicy()
+    @Environment(\.requestReview) private var requestReview
     /// Kotoba takes English only (October 20, 2026). Phrases saved in other languages keep their own code.
     private let sourceLanguageCode = SupportedLanguage.english.rawValue
     @State private var showPaywall = false
@@ -1752,6 +1755,8 @@ struct ContentView: View {
                 requestGate.recordSuccessfulTranslation(quota: freeTranslationQuota)
                 refreshFreeTranslationQuota()
             }
+            ratingPromptPolicy.recordSuccessfulTranslation()
+            scheduleRatingPromptIfDue()
             translationCache[cacheKey] = translationService.translatedText
 
             if recordRecent {
@@ -1776,6 +1781,43 @@ struct ContentView: View {
 
     private func refreshFreeTranslationQuota() {
         freeTranslationUsageCount = freeTranslationQuota.count()
+    }
+
+    /// Asks for an App Store rating a moment after a translation lands, never from a tap and never
+    /// over a sheet, the paywall, onboarding, the keyboard, or a recording. Nothing is offered in
+    /// return (App Review Guideline 3.2.2). Settings keeps its own "Rate on the App Store" link.
+    private func scheduleRatingPromptIfDue() {
+        let appVersion = RatingPromptPolicy.currentAppVersion
+        guard ratingPromptPolicy.shouldRequestReview(appVersion: appVersion) else { return }
+
+        Task { @MainActor in
+            // Let the completion check and haptic finish first.
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard isClearForRatingPrompt,
+                  ratingPromptPolicy.shouldRequestReview(appVersion: appVersion) else { return }
+            ratingPromptPolicy.recordReviewRequest(appVersion: appVersion)
+            requestReview()
+        }
+    }
+
+    /// Checked when the delayed prompt fires, not when the translation lands.
+    private var isClearForRatingPrompt: Bool {
+        UIApplication.shared.applicationState == .active
+            && UserDefaults.standard.bool(forKey: KotobaOnboarding.completedKey)
+            && !showPaywall
+            && !showSettings
+            && !showFavorites
+            && !showTranslationHistory
+            && !showDictionarySheet
+            && !showWordDetail
+            && activeReplyCoachSheet == nil
+            && actionAwaitingConsent == nil
+            && !isTranscriptionFocused
+            && !isContextFocused
+            && micGestureState.phase == .idle
+            && !speechRecognizer.isRecording
+            && !speechRecognizer.isFinalizing
+            && !translationService.isTranslating
     }
 
     private func restoreRecentPhrase(_ phrase: RecentPhrase) {
