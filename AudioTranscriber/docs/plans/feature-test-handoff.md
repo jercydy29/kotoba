@@ -121,4 +121,4 @@ Tests on the iPhone: full suite (same skips) with the first version of the polic
 
 ## After testing
 
-The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was uploaded on October 22, 2026. On October 23 the owner chose build 1.0 (4) for the first submission instead: it adds the challenge prefetch and Refined English off by default. Next: upload build 4, attach it on the version page instead of build 3, select both subscriptions, and click Add for Review.
+The App Store Connect side is ready except attaching a build. Build 1.0 (3), with the Session 3 fixes, was uploaded on October 22, 2026. On October 23 the owner chose build 1.0 (4) for the first submission instead: it adds the challenge prefetch and Refined English off by default. Build 4 was uploaded and checked from TestFlight, then submitted for App Review on October 23, 2026 at 13:49 JST together with the Kotoba Pro group and both subscriptions. Status: Waiting for Review; release is automatic on approval. If Apple rejects it, read the App Review message, fix, and resubmit.

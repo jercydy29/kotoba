@@ -26,10 +26,10 @@ Speak or type in English and get natural Japanese with furigana on every word. S
 
 ## Keywords (100)
 
-Comma-separated, no spaces. Words already in the name and subtitle are not repeated.
+Comma-separated, no spaces. Words already in the name and subtitle are not repeated. Changed on October 23, 2026 (see `appstore-aso-research.md`): removed "learn" and "speak", which repeat the subtitle; added "english" and "romaji".
 
 ```
-nihongo,furigana,kanji,dictionary,flashcards,learn,hiragana,katakana,jlpt,keigo,phrases,study,speak
+nihongo,furigana,kanji,dictionary,flashcard,hiragana,katakana,jlpt,keigo,phrase,study,english,romaji
 ```
 
 ## Description (4000)
@@ -59,10 +59,10 @@ Kotoba Pro removes the daily translation limit and adds every learning tool:
 • Custom context: describe the setting and tone in your own words
 • Reply Coach: practice natural back-and-forth replies in Japanese, with readings and translations
 
-Kotoba Pro is available as a monthly or yearly auto-renewing subscription. Payment is charged to your Apple ID at confirmation of purchase. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings.
+Kotoba Pro is available as a monthly or yearly auto-renewing subscription. Payment is charged to your Apple ID at confirmation of purchase. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings. The monthly plan starts with a 1-week free trial for eligible new subscribers; after the trial it renews at the monthly price unless cancelled at least 24 hours before the trial ends.
 
 Terms of Use (Apple standard EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacy Policy: https://transcriber-gamma.vercel.app/privacy
+Privacy Policy: https://kotobajapanese.com/privacy
 ```
 
 Before pasting, confirm against the current build:
@@ -74,9 +74,9 @@ Before pasting, confirm against the current build:
 
 | Field | Value |
 |---|---|
-| Support URL | https://transcriber-gamma.vercel.app/ |
-| Marketing URL (optional) | https://transcriber-gamma.vercel.app/ |
-| Privacy Policy URL | https://transcriber-gamma.vercel.app/privacy |
+| Support URL | https://kotobajapanese.com |
+| Marketing URL (optional) | https://kotobajapanese.com |
+| Privacy Policy URL | https://kotobajapanese.com/privacy |
 
 ## App Review notes
 
