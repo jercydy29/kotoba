@@ -3462,7 +3462,11 @@ final class DictionaryDatabase: Sendable {
         do {
             let rows = try dbQueue.read { db in
                 let exactTerms = exampleSentenceLinkedTerms(for: word, preferredForm: preferredForm)
-                var collected = try fetchExampleSentenceRows(db: db, linkedTerms: exactTerms, limit: limit * 3)
+                var collected = try fetchExampleSentenceRows(
+                    db: db,
+                    linkedTerms: exactTerms,
+                    limit: max(limit * 3, Self.exampleSentenceRankingCandidates)
+                )
 
                 if collected.count < limit {
                     let fallbackTerms = exampleSentenceFallbackTerms(for: word, preferredForm: preferredForm)
@@ -3693,6 +3697,14 @@ final class DictionaryDatabase: Sendable {
         return terms
     }
 
+    /// Shortest linked sentences handed to ranking, so the gloss check has real choices.
+    private static let exampleSentenceRankingCandidates = 40
+    /// Linked sentences sorted by length. The busiest words (彼, 私) link to over 30,000
+    /// sentences, and sorting all of them cold takes a quarter of a second or more.
+    private static let exampleSentenceLinkedPool = 2_000
+    /// Characters a sentence needs besides the word itself to show how it is used.
+    private static let exampleSentenceMinimumContext = 4
+
     private func fetchExampleSentenceRows(
         db: Database,
         linkedTerms: [String],
@@ -3705,13 +3717,18 @@ final class DictionaryDatabase: Sendable {
         for term in linkedTerms {
             args += [term]
         }
-        args += [limit]
+        args += [Self.exampleSentenceLinkedPool, limit]
 
         let rows = try Row.fetchAll(db, sql: """
             SELECT s.id, s.japanese, s.english, s.furigana, sw.word AS matched_word
-            FROM sentences s
-            JOIN sentence_words sw ON sw.sentence_id = s.id
-            WHERE sw.word IN (\(placeholders))
+            FROM (
+                SELECT sentence_id, word
+                FROM sentence_words
+                WHERE word IN (\(placeholders))
+                LIMIT ?
+            ) sw
+            JOIN sentences s ON s.id = sw.sentence_id
+            ORDER BY length(s.japanese), s.id
             LIMIT ?
         """, arguments: args)
 
@@ -3788,12 +3805,13 @@ final class DictionaryDatabase: Sendable {
     ) -> [ExampleSentenceRow] {
         let preferredTerms = exampleSentenceFallbackTerms(for: word, preferredForm: preferredForm)
         let preferredExactTerms = Set(exampleSentenceLinkedTerms(for: word, preferredForm: preferredForm))
+        let glossPattern = exampleSentenceGlossPattern(for: word)
 
         let preferredForm = preferredForm?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return rows.sorted { lhs, rhs in
-            let lhsScore = exampleSentenceScore(lhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm)
-            let rhsScore = exampleSentenceScore(rhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm)
+            let lhsScore = exampleSentenceScore(lhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm, glossPattern: glossPattern)
+            let rhsScore = exampleSentenceScore(rhs, preferredTerms: preferredTerms, preferredExactTerms: preferredExactTerms, preferredForm: preferredForm, glossPattern: glossPattern)
             if lhsScore != rhsScore {
                 return lhsScore > rhsScore
             }
@@ -3804,11 +3822,34 @@ final class DictionaryDatabase: Sendable {
         }
     }
 
+    /// Matches the first sense's English glosses as whole words, plural and verb endings
+    /// included, so a sentence that uses 猫 to mean "cat" ranks above the idiom 猫に小判
+    /// ("pearls before swine").
+    private func exampleSentenceGlossPattern(for word: JishoWord) -> NSRegularExpression? {
+        let glosses = (word.senses.first?.definitions ?? []).compactMap { definition -> String? in
+            var gloss = definition
+            while let note = gloss.range(of: #"\([^()]*\)"#, options: .regularExpression) {
+                gloss.replaceSubrange(note, with: " ")
+            }
+            gloss = gloss.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if gloss.hasPrefix("to ") {
+                gloss.removeFirst(3)
+            }
+            return gloss.isEmpty ? nil : NSRegularExpression.escapedPattern(for: gloss)
+        }
+        guard !glosses.isEmpty else { return nil }
+        return try? NSRegularExpression(
+            pattern: #"\b(?:"# + glosses.joined(separator: "|") + #")(?:s|es|d|ed|ing)?\b"#,
+            options: [.caseInsensitive]
+        )
+    }
+
     private func exampleSentenceScore(
         _ row: ExampleSentenceRow,
         preferredTerms: [String],
         preferredExactTerms: Set<String>,
-        preferredForm: String?
+        preferredForm: String?,
+        glossPattern: NSRegularExpression?
     ) -> Int {
         var score = 0
 
@@ -3829,6 +3870,17 @@ final class DictionaryDatabase: Sendable {
 
         if let preferredForm, row.matchedTerm == preferredForm {
             score += 2_000
+        }
+
+        // Larger than the whole length penalty: the main meaning outranks a shorter idiom.
+        if let glossPattern,
+           glossPattern.firstMatch(in: row.english, range: NSRange(row.english.startIndex..., in: row.english)) != nil {
+            score += 300
+        }
+
+        // A sentence that is little more than the word itself (食べる。) shows no usage.
+        if row.japanese.count - row.matchedTerm.count < Self.exampleSentenceMinimumContext {
+            score -= 200
         }
 
         score -= min(row.japanese.count, 160)

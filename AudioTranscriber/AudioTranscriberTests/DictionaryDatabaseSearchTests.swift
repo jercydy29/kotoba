@@ -467,6 +467,15 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertTrue(sentences.allSatisfy { $0.japanese.contains("猫") })
     }
 
+    func testFlashcardExampleUsesTheWordsMainMeaning() throws {
+        let database = try makeDatabase()
+        // Flashcards ask for one example; it must say "cat", not an idiom like 猫に小判.
+        let sentence = try XCTUnwrap(database.exampleSentences(for: "猫", limit: 1).first)
+
+        XCTAssertTrue(sentence.english.lowercased().contains("cat"), "\(sentence.japanese) | \(sentence.english)")
+        XCTAssertGreaterThanOrEqual(sentence.japanese.count, 5, "Too short to show usage: \(sentence.japanese)")
+    }
+
     func testExampleSentencesAreCachedForDetailWarmup() throws {
         let database = try makeDatabase()
         let word = try XCTUnwrap(database.resolve("内臓"))
