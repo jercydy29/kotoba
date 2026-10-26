@@ -170,7 +170,7 @@ The mascot must not cover content or controls, block touches, or stay on screen 
 | --- | --- |
 | Spacing scale | 4, 8, 12, 16, 20, 24, 32, 40 pt. |
 | Horizontal page inset | 24 pt; 16 pt below approximately 375 pt available width. |
-| Root top spacing | 12–16 pt after the safe-area/navigation region. |
+| Root top spacing | 12–16 pt after the safe-area/navigation region. Where a window has no status bar on top (iPhone Duo shows it at the side), pages that start at the window edge add 8 pt and Home takes the headers' 16 pt, so titles start 24 pt down and line up across columns; on the unfolded Duo held vertically, Home's title row and the Reply Coach cover's header sit on the safe-area edge. Sheets and other iPhones are unchanged (user decisions, October 26, 2026). |
 | Title to first content | 20–24 pt. |
 | Major section separation | 28–32 pt. |
 | Section heading to first row | 10–12 pt. |
@@ -182,6 +182,7 @@ The mascot must not cover content or controls, block touches, or stay on screen 
 | Field / callout / study-card radius | 8 pt. |
 | Practice-message radius | 10 pt, no tail. |
 | Main action height | Usually 48 pt; all interactive targets at least 44 × 44 pt. |
+| Bottom controls on iPhone Duo | The microphone's circle sits on the bottom safe-area edge, with Favorites and Dictionary level with its center; its touch ring is cut flat at the circle's bottom so the home-indicator band stays empty. The Dictionary column's search bar also sits on that edge, and so do the bottom controls of sheets, covers, and column pages: the Dictionary bar's button (its 34 pt clearance counts the safe area), the Dictionary search bar, the flashcard grading row, and Reply Coach's Generate in the left column. While the keyboard is up, only the field being typed in rides above it, 12 pt clear as on iPhone; other bottom controls stay put and the keyboard covers them, as it does Home's mic bar (user decisions, October 26, 2026). |
 | Decorative separator | One device pixel. |
 | Ordinary content shadow | None. |
 

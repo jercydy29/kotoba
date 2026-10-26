@@ -84,6 +84,9 @@ enum KotobaTheme {
     static let pageInset: CGFloat = 24
     static let narrowPageInset: CGFloat = 16
     static let rootTopInset: CGFloat = 12
+    /// Added above a page whose top meets a window edge with no status bar there (iPhone Duo
+    /// shows it at the side). Page titles then start 24 pt down, the same as the side inset.
+    static let bareTopEdgeInset: CGFloat = 8
     static let sectionSpacing: CGFloat = 32
     static let readingWidth: CGFloat = 680
 
@@ -368,11 +371,70 @@ private struct KotobaPageInsetKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+private struct KotobaTopEdgeInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
 extension EnvironmentValues {
     /// The horizontal page inset of the enclosing `kotobaPageInsets()`, or 0 outside one.
     var kotobaPageInset: CGFloat {
         get { self[KotobaPageInsetKey.self] }
         set { self[KotobaPageInsetKey.self] = newValue }
+    }
+
+    /// `KotobaTheme.bareTopEdgeInset` for a page that starts at a window's top edge with no status
+    /// bar there; 0 under a status bar and in sheets, whose card already sets them off the edge.
+    var kotobaTopEdgeInset: CGFloat {
+        get { self[KotobaTopEdgeInsetKey.self] }
+        set { self[KotobaTopEdgeInsetKey.self] = newValue }
+    }
+
+    /// True on an iPhone Duo, where bottom controls sit on the safe-area edge with no padding
+    /// below them (user decision, October 26, 2026), in sheets and covers too. False on other iPhones.
+    var kotobaBottomHugsSafeArea: Bool {
+        get { self[KotobaBottomHugsSafeAreaKey.self] }
+        set { self[KotobaBottomHugsSafeAreaKey.self] = newValue }
+    }
+
+    /// The keyboard regions a page beside a Duo's dictionary column ignores: `.keyboard` while someone
+    /// types in the column, so the page stays put and the keyboard covers its bottom controls. Pages in a
+    /// navigation container apply it inside, where the keyboard avoidance happens.
+    var kotobaIgnoredKeyboardRegions: SafeAreaRegions {
+        get { self[KotobaIgnoredKeyboardRegionsKey.self] }
+        set { self[KotobaIgnoredKeyboardRegionsKey.self] = newValue }
+    }
+}
+
+private struct KotobaIgnoredKeyboardRegionsKey: EnvironmentKey {
+    static let defaultValue: SafeAreaRegions = []
+}
+
+private struct KotobaBottomHugsSafeAreaKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+/// Whether the software keyboard is on screen, from UIKit's keyboard notifications. A view's safe area
+/// does not always include the keyboard (the dictionary column's does not), so iPhone Duo layouts that
+/// change with the keyboard read this instead.
+@MainActor
+final class KotobaKeyboard: ObservableObject {
+    static let shared = KotobaKeyboard()
+
+    @Published private(set) var isVisible = false
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // With a hardware keyboard the software one is parked below the screen.
+            let screenHeight = (notification.object as? UIScreen)?.bounds.height ?? frame.maxY
+            let isVisible = frame.height > 0 && frame.minY < screenHeight - 1
+            Task { @MainActor in self?.isVisible = isVisible }
+        }
     }
 }
 
@@ -434,6 +496,19 @@ func withKotobaAnimation<Result>(_ animation: Animation?, _ body: () throws -> R
     var transaction = Transaction()
     transaction.disablesAnimations = true
     return try withTransaction(transaction, body)
+}
+
+extension View {
+    /// Reports how far a page must start to the right to slide in from off-screen: this view's
+    /// width plus its side safe areas. Use it instead of `UIScreen.main`, which doesn't follow
+    /// the window on resizable displays such as iPhone Duo.
+    func onPageSlideDistanceChange(_ action: @escaping (CGFloat) -> Void) -> some View {
+        onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+        } action: { distance in
+            action(distance)
+        }
+    }
 }
 
 // MARK: - Icons
@@ -919,12 +994,14 @@ struct KotobaCallout<Content: View>: View {
 /// A hairline rule between already distinguishable content.
 struct KotobaSeparator: View {
     var leading: CGFloat = 0
+    var axis: Axis = .horizontal
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let hairline = 1 / max(displayScale, 1)
         Rectangle()
             .fill(KotobaTheme.separator)
-            .frame(height: 1 / max(displayScale, 1))
+            .frame(width: axis == .vertical ? hairline : nil, height: axis == .horizontal ? hairline : nil)
             .padding(.leading, leading)
             .accessibilityHidden(true)
     }

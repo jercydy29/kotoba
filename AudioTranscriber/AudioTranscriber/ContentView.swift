@@ -190,7 +190,14 @@ struct ContentView: View {
     @State private var selectedVocabDetailContext: VocabularyDetailContext?
     @State private var showWordDetail = false
     @State private var wordDetailPresentationOffset: CGFloat = 0
+    @State private var pageSlideDistance: CGFloat = 0
     @State private var showDictionarySheet = false
+    /// Wide windows (an unfolded iPhone Duo) keep the dictionary open in a column beside the translator.
+    @State private var showsDictionaryColumn = false
+    @State private var dictionaryColumnWordRequest: DictionaryWordRequest?
+    @State private var isDictionaryColumnSearchFocused = false
+    private static let dictionaryColumnMinimumWindowWidth: CGFloat = 700
+    private static let dictionaryColumnWidth: CGFloat = 400
     @State private var hasStartedDictionaryDatabasePrewarm = false
     @State private var recentChipsFrame: CGRect = .zero
     @State private var isRecentSwipeSuppressingSelection = false
@@ -227,6 +234,11 @@ struct ContentView: View {
     @AppStorage("showCorrectedEnglish") private var showCorrectedEnglish = false
     @AppStorage("appTheme") private var appTheme = "system"
     @AppStorage("submitButtonStyle") private var submitButtonStyle = "icon"
+#if DEBUG
+    /// Debug only: draws the window's safe area. Turn on like `KotobaDebugForcePro` (see
+    /// `StoreKitManager`), with the key `KotobaDebugShowSafeArea`, then relaunch.
+    @AppStorage("KotobaDebugShowSafeArea") private var showsSafeAreaDebug = false
+#endif
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -255,6 +267,14 @@ struct ContentView: View {
             // Scrolled-to sections stop this far below the top of the screen, clear of the
             // strip behind the clock and battery.
             let scrollClearance = rootProxy.safeAreaInsets.top + 8
+            let topEdgeInset = rootProxy.safeAreaInsets.top < 1 ? KotobaTheme.bareTopEdgeInset : 0
+            // An iPhone Duo: folded, no status bar on top; unfolded, wider than any other iPhone.
+            let isFoldableWindow = UIDevice.current.userInterfaceIdiom == .phone
+                && (topEdgeInset > 0 || rootProxy.size.width >= 600)
+            // Typing in a Duo's dictionary column, the page beside it stays put and the keyboard covers its
+            // bottom controls, as it covers a tab bar; only the search bar rides up (user decision, October 26, 2026).
+            let besideColumnKeyboardRegions: SafeAreaRegions =
+                isFoldableWindow && showsDictionaryColumn && isDictionaryColumnSearchFocused ? .keyboard : []
             ZStack {
                 KotobaTheme.canvas
                     .ignoresSafeArea()
@@ -287,7 +307,7 @@ struct ContentView: View {
                             }
                             .kotobaReadingWidth()
                             .kotobaPageInsets()
-                            .padding(.top, KotobaTheme.rootTopInset)
+                            .padding(.top, homeTopPadding(topEdgeInset: topEdgeInset, isFoldableWindow: isFoldableWindow))
                             .padding(.bottom, 32)
                         }
                         .scrollDismissesKeyboard(.interactively)
@@ -321,10 +341,38 @@ struct ContentView: View {
                     }
 
                     if !isEditingText {
-                        bottomBar
+                        bottomBar(hugsSafeArea: isFoldableWindow)
                     }
                 }
+                // Stays mounted under a column page, so the translator keeps its scroll position.
+                .accessibilityHidden(isColumnPageVisible)
+                .allowsHitTesting(!isColumnPageVisible)
                 .contentShape(Rectangle())
+                .ignoresSafeArea(besideColumnKeyboardRegions, edges: .bottom)
+                .safeAreaInset(edge: .trailing, spacing: 0) {
+                    if showsDictionaryColumn {
+                        HStack(spacing: 0) {
+                            KotobaSeparator(axis: .vertical)
+                            DictionaryView(
+                                isPresented: true,
+                                onDismiss: {},
+                                onSearchFocusChanged: { isDictionaryColumnSearchFocused = $0 },
+                                showsCloseButton: false,
+                                wordRequest: dictionaryColumnWordRequest
+                            )
+                        }
+                        .frame(width: Self.dictionaryColumnWidth)
+                        .environment(\.kotobaTopEdgeInset, topEdgeInset)
+                    }
+                }
+                // Over the translator only. Padding, not the column's safe-area inset, sets the right
+                // edge: navigation containers extend through a safe-area inset, under the dictionary.
+                .overlay {
+                    columnPage
+                        .padding(.trailing, Self.dictionaryColumnWidth)
+                        .environment(\.kotobaTopEdgeInset, topEdgeInset)
+                        .environment(\.kotobaIgnoredKeyboardRegions, besideColumnKeyboardRegions)
+                }
             }
             .coordinateSpace(name: rootCoordinateSpace)
             .simultaneousGesture(
@@ -339,7 +387,14 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
-            .sheet(isPresented: $showFavorites) {
+            // A wide window shows Favorites in the translator's column instead (`columnPage`).
+            // Widening dismisses the sheet without closing Favorites, so only a narrow dismissal clears it.
+            .sheet(isPresented: Binding(
+                get: { showFavorites && !showsDictionaryColumn },
+                set: { isPresented in
+                    if !isPresented && !showsDictionaryColumn { showFavorites = false }
+                }
+            )) {
                 FavoritesView { translation in
                     restoreSavedTranslation(translation)
                 }
@@ -351,11 +406,25 @@ struct ContentView: View {
                     onDelete: handleRecentPhraseDeletion
                 )
             }
-            .fullScreenCover(item: $activeReplyCoachSheet, onDismiss: {
+            .fullScreenCover(item: Binding(
+                get: { showsDictionaryColumn ? nil : activeReplyCoachSheet },
+                set: { context in
+                    if context == nil && !showsDictionaryColumn { activeReplyCoachSheet = nil }
+                }
+            ), onDismiss: {
+                // Widening moves the coach into the column and keeps its request running.
+                guard activeReplyCoachSheet == nil else { return }
                 replyCoachService.cancel()
                 activeReplyCoachSource = ""
             }) { context in
-                replyCoachSheet(for: context.source)
+                // Full screen like Home, so on a Duo its header starts where Home's does.
+                replyCoachSheet(
+                    for: context.source,
+                    headerTopPadding: isFoldableWindow
+                        ? homeTopPadding(topEdgeInset: topEdgeInset, isFoldableWindow: true)
+                        : nil
+                )
+                    .environment(\.kotobaTopEdgeInset, topEdgeInset)
             }
             .fullScreenCover(isPresented: $showPaywall) {
                 PaywallView()
@@ -369,11 +438,19 @@ struct ContentView: View {
                         vocabularyContext: selectedVocabDetailContext,
                         isPresented: $showWordDetail
                     )
+                        .environment(\.kotobaTopEdgeInset, topEdgeInset)
                         .offset(x: wordDetailPresentationOffset)
                         .animation(KotobaMotion.move(reduceMotion), value: wordDetailPresentationOffset)
                         .zIndex(1)
                 }
             }
+#if DEBUG
+            .overlay {
+                if showsSafeAreaDebug {
+                    SafeAreaDebugOverlay(insets: rootProxy.safeAreaInsets, topEdgeInset: topEdgeInset)
+                }
+            }
+#endif
             .sheet(isPresented: Binding(
                 get: { actionAwaitingConsent != nil },
                 set: { isPresented in if !isPresented { actionAwaitingConsent = nil } }
@@ -482,8 +559,16 @@ struct ContentView: View {
             .onChange(of: recentPhrases.phrases) { _ in
                 prewarmRecentTranslationSections()
             }
+            .dictionarySheet(isPresented: $showDictionarySheet)
+            // After every sheet and cover, so their bottom controls also sit on a Duo's safe-area edge.
+            .environment(\.kotobaBottomHugsSafeArea, isFoldableWindow)
         }
-        .dictionarySheet(isPresented: $showDictionarySheet)
+        .onPageSlideDistanceChange { pageSlideDistance = $0 }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width >= Self.dictionaryColumnMinimumWindowWidth
+        } action: { isWide in
+            showsDictionaryColumn = isWide
+        }
     }
 
     private func presentWordDetail(
@@ -503,13 +588,24 @@ struct ContentView: View {
             meaning: meaning
         ) ?? DictionaryDatabase.shared.resolve(word) ?? DictionaryDatabase.shared.resolve(reading)
 
+        // With the dictionary column open, the word opens there and the translation stays in view.
+        if showsDictionaryColumn {
+            dictionaryColumnWordRequest = DictionaryWordRequest(
+                word: word,
+                reading: reading,
+                prefetchedWord: selectedVocabWordData,
+                vocabularyContext: selectedVocabDetailContext
+            )
+            return
+        }
+
         guard animateInFromRight, !reduceMotion else {
             wordDetailPresentationOffset = 0
             showWordDetail = true
             return
         }
 
-        wordDetailPresentationOffset = UIScreen.main.bounds.width
+        wordDetailPresentationOffset = pageSlideDistance
         showWordDetail = true
         withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             wordDetailPresentationOffset = 0
@@ -521,6 +617,43 @@ struct ContentView: View {
         isContextFocused = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         showDictionarySheet = true
+    }
+
+    /// On a wide window, Favorites and Reply Coach open in the translator's column, beside the
+    /// dictionary, instead of a sheet and a full-screen cover. Done returns to the translator.
+    private var isColumnPageVisible: Bool {
+        showsDictionaryColumn && (activeReplyCoachSheet != nil || showFavorites)
+    }
+
+    @ViewBuilder
+    private var columnPage: some View {
+        if showsDictionaryColumn {
+            Group {
+                if let context = activeReplyCoachSheet {
+                    replyCoachSheet(for: context.source)
+                        .id(context.id)
+                } else if showFavorites {
+                    FavoritesView(
+                        onSelectTranslation: { translation in
+                            restoreSavedTranslation(translation)
+                        },
+                        onClose: { showFavorites = false },
+                        onOpenWord: { request in
+                            dictionaryColumnWordRequest = request
+                        }
+                    )
+                }
+            }
+            .environment(\.isBesideDictionaryColumn, true)
+        }
+    }
+
+    /// Home's space above the header. Folded or unfolded wide, a Duo has its status bar at the side,
+    /// so Home takes the page headers' 16 pt plus the bare-edge inset and lines up with the dictionary
+    /// column; unfolded tall, the title row sits on the safe-area edge (user decisions, October 26, 2026).
+    private func homeTopPadding(topEdgeInset: CGFloat, isFoldableWindow: Bool) -> CGFloat {
+        if topEdgeInset > 0 { return 16 + topEdgeInset }
+        return isFoldableWindow ? 0 : KotobaTheme.rootTopInset
     }
 
     // MARK: - Header
@@ -1235,7 +1368,7 @@ struct ContentView: View {
         .accessibilityHint(isSubscribed ? "" : "Included with Kotoba Pro")
     }
 
-    private func replyCoachSheet(for japanese: String) -> some View {
+    private func replyCoachSheet(for japanese: String, headerTopPadding: CGFloat? = nil) -> some View {
         ReplyCoachSheetView(
             messages: replyCoachMessages(for: japanese),
             isActive: activeReplyCoachSource == japanese,
@@ -1246,11 +1379,17 @@ struct ContentView: View {
             canClearThread: canClearReplyCoachThread(for: japanese),
             isFinished: isReplyCoachFinished(for: japanese),
             colorScheme: colorScheme,
+            headerTopPadding: headerTopPadding,
             onAppear: {
                 ensureReplyCoachThread(for: japanese)
             },
             onClose: {
                 activeReplyCoachSheet = nil
+                // The cover ends the session in its onDismiss; the column has no dismissal.
+                if showsDictionaryColumn {
+                    replyCoachService.cancel()
+                    activeReplyCoachSource = ""
+                }
             },
             onClear: {
                 clearReplyCoachThread(for: japanese)
@@ -2161,14 +2300,15 @@ struct ContentView: View {
 
     /// An opaque, separated control area. It sits below the scroll view, so content
     /// always scrolls above it rather than underneath it.
-    private var bottomBar: some View {
+    private func bottomBar(hugsSafeArea: Bool) -> some View {
         VStack(spacing: 0) {
             KotobaSeparator()
 
             // Favorites and Dictionary sit centered in the halves on either side of the mic,
             // so the bar is balanced; Settings lives in the header (user decision, October 1, 2026).
-            ZStack {
-                micButton
+            // On a Duo the mic's circle sits on the safe-area edge and they stay level with it.
+            ZStack(alignment: hugsSafeArea ? .bottom : .center) {
+                micButton(hugsSafeArea: hugsSafeArea)
 
                 HStack(alignment: .center, spacing: 0) {
                     bottomItem(title: "Favorites", icon: .heart) {
@@ -2184,12 +2324,19 @@ struct ContentView: View {
                     Spacer(minLength: micHitTargetSize)
                         .frame(maxWidth: micHitTargetSize)
 
-                    bottomItem(title: "Dictionary", icon: .dictionary, isActive: showDictionarySheet) {
-                        presentDictionary()
+                    if showsDictionaryColumn {
+                        // The dictionary is already open beside the translator; keep the mic centered.
+                        Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        bottomItem(title: "Dictionary", icon: .dictionary, isActive: showDictionarySheet) {
+                            presentDictionary()
+                        }
+                        .accessibilityLabel("Open dictionary")
+                        .frame(maxWidth: .infinity)
                     }
-                    .accessibilityLabel("Open dictionary")
-                    .frame(maxWidth: .infinity)
                 }
+                .frame(height: hugsSafeArea ? micVisualSize : nil)
             }
             .padding(.horizontal, 12)
             .padding(.top, 4)
@@ -2230,7 +2377,7 @@ struct ContentView: View {
 
     // MARK: - Recording Control
 
-    private var micButton: some View {
+    private func micButton(hugsSafeArea: Bool) -> some View {
         ZStack {
             Circle()
                 .fill(micFill)
@@ -2238,8 +2385,14 @@ struct ContentView: View {
 
             micGlyph
         }
-        .frame(width: micHitTargetSize, height: micHitTargetSize)
-        .contentShape(Circle())
+        // On a Duo the circle sits on the safe-area edge, and the touch ring stops at the circle's
+        // bottom so it never reaches into the home-indicator band (user decision, October 26, 2026).
+        .frame(
+            width: micHitTargetSize,
+            height: hugsSafeArea ? (micHitTargetSize + micVisualSize) / 2 : micHitTargetSize,
+            alignment: hugsSafeArea ? .bottom : .center
+        )
+        .contentShape(MicTouchShape())
         // The control follows the user's actual cancellation drag and returns without bounce.
         .offset(x: isMicGestureActive ? clampedDragOffset.width : 0,
                 y: isMicGestureActive ? clampedDragOffset.height : 0)
@@ -2922,6 +3075,25 @@ private extension View {
 
 // MARK: - Reply Coach Conversation
 
+/// The mic's round touch area. In a frame shorter than it is wide, the circle's bottom is cut
+/// flat at the frame's bottom edge.
+private struct MicTouchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let radius = rect.width / 2
+        let center = CGPoint(x: rect.midX, y: rect.minY + radius)
+        let cut = rect.maxY - center.y
+        guard cut < radius else {
+            return Path(ellipseIn: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.width))
+        }
+        let angle = asin(cut / radius)
+        var path = Path()
+        // From the cut's right end over the top to its left end, then straight across.
+        path.addArc(center: center, radius: radius, startAngle: .radians(angle), endAngle: .radians(.pi - angle), clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
 struct ReplyCoachSheetView: View {
     let messages: [ReplyCoachMessage]
     let isActive: Bool
@@ -2932,12 +3104,24 @@ struct ReplyCoachSheetView: View {
     let canClearThread: Bool
     var isFinished = false
     let colorScheme: ColorScheme
+    /// Replaces the page headers' 16 pt plus bare-edge inset above the header.
+    var headerTopPadding: CGFloat? = nil
     let onAppear: () -> Void
     let onClose: () -> Void
     let onClear: () -> Void
     let onGenerate: () -> Void
 
     @State private var showDictionarySheet = false
+    @Environment(\.kotobaTopEdgeInset) private var topEdgeInset
+    @Environment(\.kotobaBottomHugsSafeArea) private var bottomHugsSafeArea
+    @Environment(\.isBesideDictionaryColumn) private var isBesideDictionaryColumn
+    @Environment(\.kotobaIgnoredKeyboardRegions) private var ignoredKeyboardRegions
+
+    /// In a Duo's left column nothing sits below Generate, so it rests on the safe-area edge,
+    /// level with the dictionary column's search bar.
+    private var actionBottomPadding: CGFloat {
+        isBesideDictionaryColumn && bottomHugsSafeArea ? 0 : 12
+    }
 
     var body: some View {
         NavigationStack {
@@ -2959,7 +3143,7 @@ struct ReplyCoachSheetView: View {
                     }
                 }
                 .kotobaPageInsets()
-                .padding(.top, 16)
+                .padding(.top, headerTopPadding ?? 16 + topEdgeInset)
                 .padding(.bottom, 8)
 
                 ReplyCoachConversationList(
@@ -2982,6 +3166,7 @@ struct ReplyCoachSheetView: View {
             }
             .background(KotobaTheme.canvas.ignoresSafeArea())
             .dictionaryAccess(isPresented: $showDictionarySheet)
+            .ignoresSafeArea(ignoredKeyboardRegions, edges: .bottom)
             .navigationBarHidden(true)
         }
         .onAppear(perform: onAppear)
@@ -3005,7 +3190,8 @@ struct ReplyCoachSheetView: View {
         }
         .kotobaReadingWidth()
         .padding(.horizontal, KotobaTheme.pageInset)
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, actionBottomPadding)
         .background(KotobaTheme.canvas)
 #if DEBUG
         .dictionaryAccessLayoutFrame("bottom-action-button")
@@ -3029,7 +3215,8 @@ struct ReplyCoachSheetView: View {
         .disabled(!canRequestSuggestion)
         .kotobaReadingWidth()
         .padding(.horizontal, KotobaTheme.pageInset)
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, actionBottomPadding)
         .background(KotobaTheme.canvas)
         .accessibilityLabel(nextSpeaker == .me ? "Generate my next practice message" : "Generate their next practice message")
 #if DEBUG
@@ -3165,6 +3352,51 @@ private struct ReplyCoachMessageBubbleView: View, Equatable {
 }
 
 #if DEBUG
+/// Debug only: tints each safe-area inset of the window red, outlines the safe area in blue,
+/// and labels the sizes in points.
+private struct SafeAreaDebugOverlay: View {
+    let insets: EdgeInsets
+    let topEdgeInset: CGFloat
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let safeWidth = size.width - insets.leading - insets.trailing
+            let safeHeight = size.height - insets.top - insets.bottom
+            ZStack(alignment: .topLeading) {
+                Color.red.opacity(0.35)
+                    .frame(width: size.width, height: insets.top)
+                Color.red.opacity(0.35)
+                    .frame(width: size.width, height: insets.bottom)
+                    .offset(y: size.height - insets.bottom)
+                Color.red.opacity(0.35)
+                    .frame(width: insets.leading, height: size.height)
+                Color.red.opacity(0.35)
+                    .frame(width: insets.trailing, height: size.height)
+                    .offset(x: size.width - insets.trailing)
+                Rectangle()
+                    .strokeBorder(Color.blue, lineWidth: 2)
+                    .frame(width: safeWidth, height: safeHeight)
+                    .offset(x: insets.leading, y: insets.top)
+                Text("""
+                    window \(Int(size.width)) × \(Int(size.height))
+                    safe area: top \(Int(insets.top)), bottom \(Int(insets.bottom)), \
+                    leading \(Int(insets.leading)), trailing \(Int(insets.trailing))
+                    bare top edge: \(topEdgeInset > 0 ? "yes, +\(Int(topEdgeInset)) pt" : "no")
+                    """)
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .padding(6)
+                    .background(Color.blue)
+                    .offset(x: insets.leading + 8, y: insets.top + safeHeight * 0.45)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 #Preview {
     ContentView()
         .preferredColorScheme(.dark)

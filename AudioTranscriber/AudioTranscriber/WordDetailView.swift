@@ -77,6 +77,8 @@ struct WordDetailView: View {
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
+    @State private var pageSlideDistance: CGFloat = 0
+    @Environment(\.kotobaTopEdgeInset) private var topEdgeInset
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -122,7 +124,7 @@ struct WordDetailView: View {
 
                 VStack(spacing: 0) {
                     topBar
-                        .padding(.top, proxy.safeAreaInsets.top)
+                        .padding(.top, proxy.safeAreaInsets.top + topEdgeInset)
 
                     Group {
                         switch viewState {
@@ -189,6 +191,7 @@ struct WordDetailView: View {
             .simultaneousGesture(edgeSwipeBackGesture(containerWidth: proxy.size.width))
             .simultaneousGesture(scrollLockGesture)
         }
+        .onPageSlideDistanceChange { pageSlideDistance = $0 }
         .fullScreenCover(isPresented: $showPaywall) {
             PaywallView()
         }
@@ -243,7 +246,7 @@ struct WordDetailView: View {
     }
 
     private func dismissDetail() {
-        dismissDetail(to: UIScreen.main.bounds.width)
+        dismissDetail(to: pageSlideDistance)
     }
 
     private func dismissDetail(to containerWidth: CGFloat) {
@@ -366,7 +369,7 @@ struct WordDetailView: View {
     private func presentDictionaryMatch(_ word: JishoWord) {
         guard !isDetailRowSelectionBlocked else { return }
 
-        dictionaryMatchPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
+        dictionaryMatchPresentationOffset = reduceMotion ? 0 : pageSlideDistance
         presentedDictionaryMatch = word
 
         DispatchQueue.main.async {
@@ -385,7 +388,7 @@ struct WordDetailView: View {
         // Show the summary immediately and slide in. The expanded data
         // (compounds + stroke-order SVG) is fetched below and merged in
         // when ready, so the user never sees a loading spinner.
-        kanjiDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
+        kanjiDetailPresentationOffset = reduceMotion ? 0 : pageSlideDistance
         selectedKanjiDetail = kanjiDetail
 
         DispatchQueue.main.async {
@@ -1159,6 +1162,8 @@ struct KanjiCharacterDetailScreen: View {
     @State private var horizontalDragOffset: CGFloat = 0
     @State private var isEdgeSwipeActive = false
     @State private var isScrollLocked = false
+    @State private var pageSlideDistance: CGFloat = 0
+    @Environment(\.kotobaTopEdgeInset) private var topEdgeInset
 
     init(initialDetail: KanjiDetail, isPresented: Binding<Bool>) {
         self.initialDetail = initialDetail
@@ -1177,7 +1182,7 @@ struct KanjiCharacterDetailScreen: View {
 
                 VStack(spacing: 0) {
                     topBar
-                        .padding(.top, proxy.safeAreaInsets.top)
+                        .padding(.top, proxy.safeAreaInsets.top + topEdgeInset)
 
                     detailContent(displayedDetail)
                 }
@@ -1190,6 +1195,7 @@ struct KanjiCharacterDetailScreen: View {
             .simultaneousGesture(edgeSwipeBackGesture(containerWidth: proxy.size.width))
             .simultaneousGesture(scrollLockGesture)
         }
+        .onPageSlideDistanceChange { pageSlideDistance = $0 }
         .task(id: initialDetail.id) {
             await loadKanjiDetail()
         }
@@ -1229,7 +1235,7 @@ struct KanjiCharacterDetailScreen: View {
     }
 
     private func dismissDetail() {
-        dismissDetail(to: UIScreen.main.bounds.width)
+        dismissDetail(to: pageSlideDistance)
     }
 
     private func dismissDetail(to containerWidth: CGFloat) {

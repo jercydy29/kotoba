@@ -3,6 +3,10 @@ import UniformTypeIdentifiers
 
 struct FavoritesView: View {
     var onSelectTranslation: ((SavedTranslation) -> Void)? = nil
+    /// Set when Favorites fills the translator's column on a wide window instead of a sheet.
+    var onClose: (() -> Void)? = nil
+    /// Set when the dictionary column is beside Favorites: a saved word opens there and the list stays in view.
+    var onOpenWord: ((DictionaryWordRequest) -> Void)? = nil
 
     @StateObject private var store = FavoritesStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -15,11 +19,14 @@ struct FavoritesView: View {
     @State private var selectedWordData: JishoWord?
     @State private var selectedWordDetailContext: VocabularyDetailContext?
     @State private var wordDetailPresentationOffset: CGFloat = 0
+    @State private var pageSlideDistance: CGFloat = 0
     @AppStorage("favoritesFlashcardCurrentIndex") private var currentFlashcardIndex = 0
     @AppStorage("favoritesFlashcardGrades") private var flashcardGradesStorage = ""
     @State private var flashcardGrades: [UUID: Bool] = [:]
     @State private var isFlashcardAnswerVisible = false
     @State private var showDictionarySheet = false
+    @Environment(\.kotobaTopEdgeInset) private var topEdgeInset
+    @Environment(\.kotobaIgnoredKeyboardRegions) private var ignoredKeyboardRegions
 
     var body: some View {
         NavigationView {
@@ -30,7 +37,7 @@ struct FavoritesView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 12) {
                         KotobaPageHeader("Favorites") {
-                            Button("Done") { dismiss() }
+                            Button("Done") { close() }
                                 .buttonStyle(.kotobaTertiary)
                         }
 
@@ -51,7 +58,7 @@ struct FavoritesView: View {
                         }
                     }
                     .kotobaPageInsets()
-                    .padding(.top, 16)
+                    .padding(.top, 16 + topEdgeInset)
                     .padding(.bottom, 8)
 
                     if selectedTab == 0 {
@@ -71,9 +78,11 @@ struct FavoritesView: View {
                 // Flashcard study keeps its grading controls at the bottom without a lookup bar.
                 .dictionaryAccess(isPresented: $showDictionarySheet, showsButton: selectedTab != 2)
             }
+            .ignoresSafeArea(ignoredKeyboardRegions, edges: .bottom)
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .onPageSlideDistanceChange { pageSlideDistance = $0 }
         .overlay {
             if showWordDetail {
                 WordDetailView(
@@ -134,7 +143,7 @@ struct FavoritesView: View {
                             onOpenInTranslator: onSelectTranslation.map { openAction in
                                 {
                                     openAction(translation)
-                                    dismiss()
+                                    close()
                                 }
                             }
                         )
@@ -227,16 +236,37 @@ struct FavoritesView: View {
         .contentShape(Rectangle())
     }
 
+    private func close() {
+        if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
+    }
+
     private func presentWordDetail(for savedWord: SavedWord) {
-        selectedWord = savedWord.word
-        selectedReading = savedWord.reading
-        selectedWordDetailContext = VocabularyDetailContext(
+        let context = VocabularyDetailContext(
             word: savedWord.word,
             reading: savedWord.reading,
             meaning: savedWord.meaning
         )
-        selectedWordData = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
-        wordDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
+        let wordData = DictionaryDatabase.shared.resolve(savedWord.word) ?? DictionaryDatabase.shared.resolve(savedWord.reading)
+
+        if let onOpenWord {
+            onOpenWord(DictionaryWordRequest(
+                word: savedWord.word,
+                reading: savedWord.reading,
+                prefetchedWord: wordData,
+                vocabularyContext: context
+            ))
+            return
+        }
+
+        selectedWord = savedWord.word
+        selectedReading = savedWord.reading
+        selectedWordDetailContext = context
+        selectedWordData = wordData
+        wordDetailPresentationOffset = reduceMotion ? 0 : pageSlideDistance
         showWordDetail = true
         withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             wordDetailPresentationOffset = 0
@@ -271,7 +301,7 @@ struct FavoritesView: View {
         ScrollView {
             KotobaEmptyState(icon: icon, title: title, message: message, mascot: .sleep) {
                 Button("Back to translation") {
-                    dismiss()
+                    close()
                 }
                 .buttonStyle(.kotoba(.secondary, fullWidth: false, minHeight: 44))
             }
@@ -1264,6 +1294,7 @@ private struct FlashcardsTab: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.kotobaBottomHugsSafeArea) private var bottomHugsSafeArea
     @AppStorage("flashcardReadingLocation") private var flashcardReadingLocationRaw = FlashcardReadingLocation.front.rawValue
     @AppStorage("flashcardShowPartOfSpeech") private var showPartOfSpeech = true
     @AppStorage("flashcardShowExample") private var showExample = true
@@ -1374,7 +1405,7 @@ private struct FlashcardsTab: View {
                                 .kotobaReadingWidth()
                                 .kotobaPageInsets()
                                 .padding(.top, 12)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, bottomHugsSafeArea ? 0 : 8)
                         }
                     }
                     .padding(.top, 8)

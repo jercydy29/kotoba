@@ -90,11 +90,24 @@ enum HorizontalNavigationGestureProfile {
     }
 }
 
+/// A word chosen outside the dictionary (a translation's vocabulary) to open in the dictionary column.
+struct DictionaryWordRequest: Equatable {
+    let id = UUID()
+    let word: String
+    let reading: String
+    let prefetchedWord: JishoWord?
+    let vocabularyContext: VocabularyDetailContext?
+
+    /// Each tap is a new request, even for the same word.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
 struct DictionaryView: View {
     private struct DetailSnapshot {
         let word: String
         let reading: String
         let prefetchedWord: JishoWord?
+        var vocabularyContext: VocabularyDetailContext? = nil
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -109,6 +122,10 @@ struct DictionaryView: View {
     @State private var detailWord = ""
     @State private var detailReading = ""
     @State private var detailPrefetchedWord: JishoWord?
+    @State private var detailVocabularyContext: VocabularyDetailContext?
+    /// Changes only for an outside word request, so an open detail rebuilds with the new word
+    /// instead of keeping the old one (its onChange reads stale values on iOS 16).
+    @State private var detailViewID = UUID()
     @State private var lastViewedDetail: DetailSnapshot?
     @State private var detailPresentationOffset: CGFloat = 0
     @State private var interactiveReopenOffset: CGFloat = 0
@@ -123,6 +140,10 @@ struct DictionaryView: View {
     @State private var exampleWarmupTask: Task<Void, Never>?
     @State private var selectedKanjiDetail: KanjiDetail?
     @State private var kanjiDetailPresentationOffset: CGFloat = 0
+    @State private var pageSlideDistance: CGFloat = 0
+    @Environment(\.kotobaTopEdgeInset) private var topEdgeInset
+    @Environment(\.kotobaBottomHugsSafeArea) private var bottomHugsSafeArea
+    @ObservedObject private var keyboard = KotobaKeyboard.shared
     @State private var kanjiPresentationRequestID = UUID()
     @State private var inputMode: DictionaryInputMode = .keyboard
     @State private var handwritingDrawing = PKDrawing()
@@ -136,16 +157,28 @@ struct DictionaryView: View {
     var isPresented: Bool
     var onDismiss: () -> Void
     var onDetailPresentationChanged: (Bool) -> Void = { _ in }
+    /// Reports when the search field gains or loses focus, so the page beside the column can stay put under the keyboard.
+    var onSearchFocusChanged: (Bool) -> Void = { _ in }
+    /// False when the dictionary is a permanent side column on a wide window, which has nothing to close.
+    var showsCloseButton: Bool
+    /// A word to open from outside; each new request replaces the word on screen.
+    var wordRequest: DictionaryWordRequest?
 
     init(
         isPresented: Bool,
         onDismiss: @escaping () -> Void,
         onDetailPresentationChanged: @escaping (Bool) -> Void = { _ in },
+        onSearchFocusChanged: @escaping (Bool) -> Void = { _ in },
+        showsCloseButton: Bool = true,
+        wordRequest: DictionaryWordRequest? = nil,
         searchHistoryStore: SearchHistoryStore = .shared
     ) {
         self.isPresented = isPresented
         self.onDismiss = onDismiss
         self.onDetailPresentationChanged = onDetailPresentationChanged
+        self.onSearchFocusChanged = onSearchFocusChanged
+        self.showsCloseButton = showsCloseButton
+        self.wordRequest = wordRequest
         _searchHistory = StateObject(wrappedValue: searchHistoryStore)
     }
 
@@ -161,16 +194,25 @@ struct DictionaryView: View {
         return 0
     }
 
+    /// On a Duo the search bar sits on the safe-area edge. Above the keyboard or the handwriting pad it keeps
+    /// the iPhone's 12 pt, and so does a form sheet with no bottom safe area (user decision, October 26, 2026).
+    private func searchBarBottomPadding(bottomSafeAreaInset: CGFloat) -> CGFloat {
+        let isBottomCovered = keyboard.isVisible || inputMode == .handwriting
+        return bottomHugsSafeArea && bottomSafeAreaInset > 0 && !isBottomCovered ? 0 : 12
+    }
+
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 KotobaPageHeader("Dictionary") {
-                    Button("Done", action: dismissDictionary)
-                        .buttonStyle(.kotobaTertiary)
-                        .accessibilityLabel("Close dictionary")
+                    if showsCloseButton {
+                        Button("Done", action: dismissDictionary)
+                            .buttonStyle(.kotobaTertiary)
+                            .accessibilityLabel("Close dictionary")
+                    }
                 }
                 .kotobaPageInsets()
-                .padding(.top, 16)
+                .padding(.top, 16 + topEdgeInset)
                 .padding(.bottom, 8)
 
                 Group {
@@ -189,7 +231,7 @@ struct DictionaryView: View {
                     searchBar
                         .kotobaPageInsets()
                         .padding(.top, 12)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, searchBarBottomPadding(bottomSafeAreaInset: proxy.safeAreaInsets.bottom))
                 }
                 .background(KotobaTheme.canvas)
             }
@@ -204,10 +246,12 @@ struct DictionaryView: View {
                         initialWord: snapshot.word,
                         initialReading: snapshot.reading,
                         initialWordData: snapshot.prefetchedWord,
+                        vocabularyContext: snapshot.vocabularyContext,
                         isPresented: $showDetail
                     ) { word, reading in
                         updateCurrentDetail(word: word, reading: reading)
                     }
+                    .id(detailViewID)
                     .allowsHitTesting(showDetail)
                     .accessibilityHidden(!showDetail || selectedKanjiDetail != nil)
                     .offset(x: detailOverlayOffset)
@@ -233,6 +277,7 @@ struct DictionaryView: View {
                 }
             }
         }
+        .onPageSlideDistanceChange { pageSlideDistance = $0 }
         .onAppear {
             isSearchFocused = false
             detailPresentationOffset = 0
@@ -256,10 +301,15 @@ struct DictionaryView: View {
             selectedKanjiDetail = nil
             kanjiDetailPresentationOffset = 0
             onDetailPresentationChanged(false)
+            onSearchFocusChanged(false)
         }
         .onChange(of: showDetail) { detailPresented in
             if !detailPresented { detailPresentationOffset = 0 }
             onDetailPresentationChanged(detailPresented)
+        }
+        // Use the passed value: this onChange form runs the previous render's closure, whose wordRequest is stale.
+        .onChange(of: wordRequest) { request in
+            openRequestedWord(request)
         }
         .onChange(of: isPresented) { presented in
             guard presented else { return }
@@ -320,6 +370,7 @@ struct DictionaryView: View {
                         performSearch(addToHistory: true, dismissKeyboard: true)
                     }
                     .onChange(of: isSearchFocused) { focused in
+                        onSearchFocusChanged(focused)
                         if !focused {
                             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                             if trimmed.count >= 2 {
@@ -713,19 +764,26 @@ struct DictionaryView: View {
         word: String,
         reading: String,
         prefetchedWord: JishoWord? = nil,
+        vocabularyContext: VocabularyDetailContext? = nil,
         animateInFromRight: Bool = true
     ) {
         detailWord = word
         detailReading = reading
         detailPrefetchedWord = prefetchedWord
-        lastViewedDetail = DetailSnapshot(word: word, reading: reading, prefetchedWord: prefetchedWord)
+        detailVocabularyContext = vocabularyContext
+        lastViewedDetail = DetailSnapshot(
+            word: word,
+            reading: reading,
+            prefetchedWord: prefetchedWord,
+            vocabularyContext: vocabularyContext
+        )
         guard animateInFromRight, !reduceMotion else {
             detailPresentationOffset = 0
             showDetail = true
             return
         }
 
-        detailPresentationOffset = UIScreen.main.bounds.width
+        detailPresentationOffset = pageSlideDistance
         showDetail = true
         withKotobaAnimation(KotobaMotion.move(reduceMotion)) {
             detailPresentationOffset = 0
@@ -736,7 +794,32 @@ struct DictionaryView: View {
         detailWord = word
         detailReading = reading
         detailPrefetchedWord = nil
-        lastViewedDetail = DetailSnapshot(word: word, reading: reading, prefetchedWord: nil)
+        // Keep a translation's meaning while its own word loads; drop it once the reader moves on.
+        if detailVocabularyContext?.word != word {
+            detailVocabularyContext = nil
+        }
+        lastViewedDetail = DetailSnapshot(
+            word: word,
+            reading: reading,
+            prefetchedWord: nil,
+            vocabularyContext: detailVocabularyContext
+        )
+    }
+
+    private func openRequestedWord(_ wordRequest: DictionaryWordRequest?) {
+        guard let wordRequest else { return }
+        isSearchFocused = false
+        dismissKanjiDetail()
+        if showDetail {
+            detailViewID = UUID()
+        }
+        presentDetail(
+            word: wordRequest.word,
+            reading: wordRequest.reading,
+            prefetchedWord: wordRequest.prefetchedWord,
+            vocabularyContext: wordRequest.vocabularyContext,
+            animateInFromRight: !showDetail
+        )
     }
 
     private func dismissDictionary() {
@@ -748,7 +831,12 @@ struct DictionaryView: View {
 
     private var currentDetailSnapshot: DetailSnapshot? {
         if showDetail {
-            return DetailSnapshot(word: detailWord, reading: detailReading, prefetchedWord: detailPrefetchedWord)
+            return DetailSnapshot(
+                word: detailWord,
+                reading: detailReading,
+                prefetchedWord: detailPrefetchedWord,
+                vocabularyContext: detailVocabularyContext
+            )
         }
 
         if isInteractiveReopenActive {
@@ -945,7 +1033,7 @@ struct DictionaryView: View {
         // Show the summary immediately and slide in. The expanded data
         // (compounds + stroke-order SVG) is fetched below and merged in
         // when ready, so the user never sees a loading spinner.
-        kanjiDetailPresentationOffset = reduceMotion ? 0 : UIScreen.main.bounds.width
+        kanjiDetailPresentationOffset = reduceMotion ? 0 : pageSlideDistance
         selectedKanjiDetail = kanji
 
         DispatchQueue.main.async {
@@ -2258,19 +2346,51 @@ private struct DictionarySheetContent: View {
             isPresented: true,
             onDismiss: { dismiss() }
         )
+        // A sheet's card already sets it off the top edge, wherever it was opened from.
+        .environment(\.kotobaTopEdgeInset, 0)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+private struct BesideDictionaryColumnKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True for a page shown beside the dictionary column on a wide window, which needs no
+    /// Dictionary button of its own.
+    var isBesideDictionaryColumn: Bool {
+        get { self[BesideDictionaryColumnKey.self] }
+        set { self[BesideDictionaryColumnKey.self] = newValue }
     }
 }
 
 private struct DictionaryAccessModifier: ViewModifier {
     @Binding var isPresented: Bool
     let showsButton: Bool
+    @Environment(\.isBesideDictionaryColumn) private var isBesideDictionaryColumn
+    @Environment(\.kotobaBottomHugsSafeArea) private var bottomHugsSafeArea
+    @State private var bottomSafeAreaInset: CGFloat = 0
+    @ObservedObject private var keyboard = KotobaKeyboard.shared
+
+    /// On a Duo the keyboard covers the bar, the way it covers Home's mic bar, instead of lifting it
+    /// (user decision, October 26, 2026). Other iPhones lift it above the keyboard.
+    private var isCoveredByKeyboard: Bool {
+        bottomHugsSafeArea && keyboard.isVisible
+    }
+
+    /// The button keeps the minimum clearance from the screen bottom. A Duo counts the safe area
+    /// toward it, so the button sits on the safe-area edge; other iPhones add it on top.
+    private var bottomPadding: CGFloat {
+        guard bottomHugsSafeArea else { return DictionaryAccessLayout.minimumBottomClearance }
+        return max(0, DictionaryAccessLayout.minimumBottomClearance - bottomSafeAreaInset)
+    }
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsButton {
+                if showsButton && !isBesideDictionaryColumn && !isCoveredByKeyboard {
                     // A reserved, opaque bar rather than a floating button over content.
                     VStack(spacing: 0) {
                         KotobaSeparator()
@@ -2285,10 +2405,16 @@ private struct DictionaryAccessModifier: ViewModifier {
                             Spacer()
                         }
                         .padding(.top, 4)
-                        .padding(.bottom, DictionaryAccessLayout.minimumBottomClearance)
+                        .padding(.bottom, bottomPadding)
                     }
                     .background(KotobaTheme.canvas.ignoresSafeArea(edges: .bottom))
                 }
+            }
+            // Read outside the bar's inset, so the value is the container's own safe area.
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.safeAreaInsets.bottom
+            } action: { inset in
+                bottomSafeAreaInset = inset
             }
             .sheet(isPresented: $isPresented) {
                 DictionarySheetContent()
