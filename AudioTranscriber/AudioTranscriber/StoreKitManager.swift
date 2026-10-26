@@ -150,6 +150,12 @@ final class StoreKitManager: ObservableObject {
                 }
             }
         }
+        #if DEBUG
+        // Shows Pro in simulators, which cannot buy it; the server still treats requests as free.
+        // Turn on by writing it to the app container's plist, not the global domain:
+        // `xcrun simctl spawn booted defaults write "$(xcrun simctl get_app_container booted com.jercydy.kotoba data)/Library/Preferences/com.jercydy.kotoba.plist" KotobaDebugForcePro -bool YES`.
+        if UserDefaults.standard.bool(forKey: "KotobaDebugForcePro") { entitled = true }
+        #endif
         isEntitled = entitled
         syncFlag()
         scheduleRefresh(after: latestExpiry)
