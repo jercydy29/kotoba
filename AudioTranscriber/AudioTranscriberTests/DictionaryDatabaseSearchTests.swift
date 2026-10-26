@@ -458,6 +458,15 @@ final class DictionaryDatabaseSearchTests: XCTestCase {
         XCTAssertTrue(sentences.contains { $0.japanese.contains("変") })
     }
 
+    func testOneCharacterKanjiWordHasExampleSentences() throws {
+        let database = try makeDatabase()
+        let word = try XCTUnwrap(database.resolve("猫"))
+        let sentences = database.exampleSentences(for: word, preferredForm: "猫")
+
+        XCTAssertFalse(sentences.isEmpty)
+        XCTAssertTrue(sentences.allSatisfy { $0.japanese.contains("猫") })
+    }
+
     func testExampleSentencesAreCachedForDetailWarmup() throws {
         let database = try makeDatabase()
         let word = try XCTUnwrap(database.resolve("内臓"))

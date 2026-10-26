@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import tarfile
 import time
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -666,6 +667,46 @@ def link_sentence_words(conn: sqlite3.Connection) -> int:
     return total_links
 
 
+def is_single_kanji(word: str) -> bool:
+    """True for a one-character word written with a kanji (猫, 本, 𩸽)."""
+    if len(word) != 1:
+        return False
+    name = unicodedata.name(word, "")
+    return name.startswith("CJK UNIFIED IDEOGRAPH") or name.startswith("CJK COMPATIBILITY IDEOGRAPH")
+
+
+def link_single_kanji_words(conn: sqlite3.Connection) -> int:
+    """Link one-character kanji words to the sentences whose furigana tokens contain
+    them as a whole token. Substring matching would also link 日 to every 日本 and
+    毎日, so link_sentence_words skips one-character words. One-character kana words
+    are not linked: they are mostly particles and inflection endings (は, た, し).
+    Replaces any earlier one-character links, so it can be run again."""
+    print("\n--- Linking one-character kanji words ---")
+
+    kanji_words = {
+        word for (word,) in conn.execute("SELECT DISTINCT word FROM words WHERE LENGTH(word) = 1")
+        if is_single_kanji(word)
+    }
+    print(f"  One-character kanji words to match: {len(kanji_words)}")
+
+    conn.execute("DELETE FROM sentence_words WHERE LENGTH(word) = 1")
+    sentences = conn.execute(
+        "SELECT id, furigana FROM sentences WHERE furigana IS NOT NULL ORDER BY id"
+    ).fetchall()
+    if not sentences:
+        print("  No furigana tokens — skipping. Run annotate_furigana first.")
+
+    batch: list[tuple[int, str]] = []
+    for sid, furigana in sentences:
+        tokens = {token["s"] for token in json.loads(furigana)}
+        batch.extend((sid, word) for word in sorted(tokens & kanji_words))
+
+    conn.executemany("INSERT INTO sentence_words (sentence_id, word) VALUES (?, ?)", batch)
+    conn.commit()
+    print(f"  One-character kanji links: {len(batch)}")
+    return len(batch)
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -687,6 +728,7 @@ def main() -> None:
     sentence_count = parse_tatoeba(conn)
     furigana_count = annotate_furigana(conn)
     link_count = link_sentence_words(conn)
+    link_count += link_single_kanji_words(conn)
 
     # Create indexes for common queries
     print("\n--- Creating indexes ---")

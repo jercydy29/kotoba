@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "artifact": "dictionary.db",
-  "bytes": 290279424,
-  "sha256": "a53f872622a7728934045134040b8f58ebbdd48f23525a495bd748cc38bef104",
+  "bytes": 300204032,
+  "sha256": "345910d3bd479538b445e4f9ebd07c8174578a0afb0026ae418c5d576b86305c",
   "sqliteUserVersion": 0,
   "tables": [
     "words",

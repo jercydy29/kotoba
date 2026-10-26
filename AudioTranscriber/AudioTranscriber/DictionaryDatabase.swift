@@ -3626,9 +3626,11 @@ final class DictionaryDatabase: Sendable {
         var terms: [String] = []
         var seen = Set<String>()
 
+        // One-character words are allowed: the database links only kanji words of one
+        // character, by whole token, so 猫 does not match inside 子猫.
         func append(_ text: String?) {
             let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard trimmed.count >= 2 else { return }
+            guard !trimmed.isEmpty else { return }
             guard seen.insert(trimmed).inserted else { return }
             terms.append(trimmed)
         }
