@@ -371,6 +371,11 @@ struct DictionaryView: View {
                     }
                     .onChange(of: isSearchFocused) { focused in
                         onSearchFocusChanged(focused)
+                        // A tap on the text itself focuses the field without the box's tap gesture,
+                        // so typing must close the handwriting pad here too.
+                        if focused, inputMode == .handwriting {
+                            switchToKeyboard(focusSearch: false)
+                        }
                         if !focused {
                             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                             if trimmed.count >= 2 {
