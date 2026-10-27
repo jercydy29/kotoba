@@ -264,9 +264,10 @@ struct ContentView: View {
     private let maxDragRadius: CGFloat = 90
     var body: some View {
         GeometryReader { rootProxy in
-            // Scrolled-to sections stop this far below the top of the screen, clear of the
-            // strip behind the clock and battery.
-            let scrollClearance = rootProxy.safeAreaInsets.top + 8
+            // Scrolled-to sections stop this far below the safe-area edge: the strip behind the clock
+            // and battery, or the glass on a Duo with its status bar at the side. `scrollTo` already
+            // measures from that edge.
+            let scrollClearance: CGFloat = 8
             let topEdgeInset = rootProxy.safeAreaInsets.top < 1 ? KotobaTheme.bareTopEdgeInset : 0
             // An iPhone Duo: folded, no status bar on top; unfolded, wider than any other iPhone.
             let isFoldableWindow = UIDevice.current.userInterfaceIdiom == .phone
@@ -3060,16 +3061,19 @@ enum TranslationSectionKind: String, Sendable {
 
 private extension View {
     /// Marks a scroll target `clearance` above this view, so `scrollTo(id, anchor: .top)`
-    /// leaves the view below the strip behind the clock instead of underneath it.
+    /// leaves the view `clearance` below the safe-area edge instead of on it. The marker must take
+    /// part in layout: `scrollTo` ignores a marker placed by an overlay's alignment guide or an
+    /// offset. The negative padding keeps this view's frame, so nothing around it moves.
     func scrollTarget<ID: Hashable>(_ id: ID, clearance: CGFloat) -> some View {
-        overlay(alignment: .top) {
+        VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .frame(width: 1, height: 1)
-                .alignmentGuide(.top) { _ in clearance }
+                .frame(height: clearance)
                 .id(id)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
+            self
         }
+        .padding(.top, -clearance)
     }
 }
 
