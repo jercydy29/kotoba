@@ -1464,6 +1464,18 @@ struct ContentView: View {
     }
 
     private func ensureReplyCoachThread(for japanese: String) {
+#if DEBUG
+        if replyCoachThreads[japanese] == nil, let replies = debugReplyCoachReplies(for: japanese) {
+            replyCoachThreads[japanese] = [
+                ReplyCoachMessage(
+                    speaker: initialReplyCoachSpeaker(),
+                    japanese: japanese,
+                    translation: initialReplyCoachTranslation()
+                )
+            ] + replies
+            return
+        }
+#endif
         if var messages = replyCoachThreads[japanese], !messages.isEmpty {
             if (messages[0].translation ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                let translation = initialReplyCoachTranslation() {
@@ -1487,6 +1499,30 @@ struct ContentView: View {
             )
         ]
     }
+
+#if DEBUG
+    /// Debug only: replays a Reply Coach conversation recorded on a device, for screenshots on
+    /// simulators, which have no App Attest and so get no suggestions. Turn on like
+    /// `KotobaDebugForcePro` (see `StoreKitManager`), with the key `KotobaDebugReplyCoachThread` set
+    /// to a JSON string `{"source": "<Japanese translation>", "replies": [{"speaker": "them" or "me",
+    /// "japanese": "…", "translation": "…", "ends": true}]}`, then relaunch and tap Reply on that translation.
+    private func debugReplyCoachReplies(for japanese: String) -> [ReplyCoachMessage]? {
+        guard let json = UserDefaults.standard.string(forKey: "KotobaDebugReplyCoachThread"),
+              let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              (object["source"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) == japanese,
+              let replies = object["replies"] as? [[String: Any]] else { return nil }
+        return replies.compactMap { reply in
+            guard let speaker = (reply["speaker"] as? String).flatMap(ReplyCoachSpeaker.init(rawValue:)),
+                  let text = reply["japanese"] as? String else { return nil }
+            return ReplyCoachMessage(
+                speaker: speaker,
+                japanese: text,
+                translation: reply["translation"] as? String,
+                endsConversation: reply["ends"] as? Bool ?? false
+            )
+        }
+    }
+#endif
 
     private func replyCoachMessages(for japanese: String) -> [ReplyCoachMessage] {
         replyCoachThreads[japanese] ?? [
